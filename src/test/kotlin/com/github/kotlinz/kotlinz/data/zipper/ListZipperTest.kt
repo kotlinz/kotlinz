@@ -41,6 +41,32 @@ class ListZipperTest : DescribeSpec({
                 z.modify { it * 10 } shouldBe ListZipper(listOf(1, 2), 30, listOf(4, 5))
                 z.set(0).toList() shouldBe listOf(1, 2, 0, 4, 5)
             }
+            it("should use the current sides and focus after copying a moved zipper") {
+                val moved = z.moveTo(1)
+                moved.set(20).end().toList() shouldBe listOf(1, 20, 3, 4, 5)
+                moved.copy(lefts = listOf(0)).right() shouldBe
+                    Maybe.Just(ListZipper(listOf(0, 2), 3, listOf(4, 5)))
+                moved.copy(rights = z.rights).left() shouldBe
+                    Maybe.Just(ListZipper(emptyList(), 1, listOf(2, 4, 5)))
+                moved.toList() shouldBe listOf(1, 2, 3, 4, 5)
+            }
+            it("should keep moved positions independent of mutable input lists") {
+                val lefts = mutableListOf(1)
+                val rights = mutableListOf(3, 4)
+                val moved = ListZipper(lefts, 2, rights).end()
+                lefts[0] = 10
+                rights.clear()
+                moved.start() shouldBe ListZipper(emptyList(), 1, listOf(2, 3, 4))
+                moved shouldBe ListZipper(listOf(1, 2, 3), 4, emptyList())
+            }
+            it("should move through null elements in either direction") {
+                val first = ListZipper.fromList(listOf(null, 1, null))!!
+                val middle = first.moveTo(1)
+                middle.left() shouldBe Maybe.Just(first)
+                middle.right() shouldBe Maybe.Just(first.end())
+                middle.toNonEmptyList() shouldBe nonEmptyListOf(null, 1, null)
+                first.duplicate().toList().map { ListZipper.narrow(it).focus } shouldBe listOf(null, 1, null)
+            }
             it("should convert from and to lists") {
                 ListZipper.fromList(listOf(1, 2)) shouldBe ListZipper.of(1, 2)
                 ListZipper.fromList(listOf<Int>()) shouldBe null
@@ -62,6 +88,21 @@ class ListZipperTest : DescribeSpec({
             it("should extract the focus") { z.extract() shouldBe 3 }
             it("should duplicate into every focus") {
                 ListZipper.of(1, 2).duplicate() shouldBe ListZipper(listOf(), ListZipper.of(1, 2), listOf(ListZipper(listOf(1), 2, listOf())))
+            }
+            it("should retain every position and its sides after walking from an interior focus") {
+                val values = (0 until 20_000).toList()
+                val middle = values.size / 2
+                val zipper = ListZipper.fromList(values)!!.moveTo(middle)
+                val positions = zipper.duplicate().toList()
+
+                positions.map { ListZipper.narrow(it).focus } shouldBe values
+                listOf(0, 1, middle - 1, middle, middle + 1, values.lastIndex).forEach { index ->
+                    val position = ListZipper.narrow(positions[index])
+                    position.index shouldBe index
+                    position.lefts shouldBe values.subList(0, index)
+                    position.rights shouldBe values.subList(index + 1, values.size)
+                }
+                zipper.extend { ListZipper.narrow(it).focus }.toList() shouldBe values
             }
             it("should extend with neighbourhood context") {
                 val neighbourSum = { w: K1<ListZipper.T, Int> ->
