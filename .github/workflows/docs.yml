@@ -8,13 +8,12 @@ on:
       - docs/**
       - package.json
       - package-lock.json
+      - .github/tests/docs_permissions_test.rb
       - .github/workflows/docs.yml
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
@@ -27,6 +26,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - run: ruby .github/tests/docs_permissions_test.rb
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -48,6 +48,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
