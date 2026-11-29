@@ -93,6 +93,26 @@ class ChainTest : DescribeSpec({
                 (chainOf(1, 2) + chainOf(3)).uncons() shouldBe Maybe.Just(Pair(1, chainOf(2, 3)))
                 Chain.empty<Int>().uncons() shouldBe Maybe.None()
             }
+            it("should drain nested concatenations with wrapped lists in order") {
+                val nested = ((chainOf(1, 2) + Chain.one(3)) + (chainOf(4) + chainOf(5, 6))) + chainOf(7, 8)
+                val rest = (1..8).fold(nested) { remaining, expected ->
+                    val (head, tail) = (remaining.uncons() as Maybe.Just).value
+                    head shouldBe expected
+                    tail
+                }
+                rest.uncons() shouldBe Maybe.None()
+            }
+            it("should drain a deep chain of singleton appends in order") {
+                val values = 1..100_000
+                val deep = values.fold(Chain.empty<Int>()) { acc, value -> acc append value }
+                val rest = values.fold(deep) { remaining, expected ->
+                    val (head, tail) = (remaining.uncons() as Maybe.Just).value
+                    head shouldBe expected
+                    tail.size shouldBe values.last - expected
+                    tail
+                }
+                rest.uncons() shouldBe Maybe.None()
+            }
             it("should be stack safe for deep chains") {
                 val deep = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc append i }
                 val deepLeft = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc prepend i }
