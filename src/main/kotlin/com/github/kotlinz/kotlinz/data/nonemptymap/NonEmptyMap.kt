@@ -9,6 +9,7 @@ import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.group.Semigroup
+import java.util.Collections
 
 /**
  * A map that is guaranteed to contain at least one entry.
@@ -27,7 +28,9 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * NonEmptyMap.fromMap(emptyMap<String, Int>())       // null
  * ```
  */
-class NonEmptyMap<K, V> private constructor(private val entries: Map<K, V>): K2<NonEmptyMap.T, K, V> {
+class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.T, K, V> {
+  private val entries = Collections.unmodifiableMap(entries)
+
   /** Witness type used to encode `NonEmptyMap` as a higher-kinded `K2<NonEmptyMap.T, K, V>`. */
   class T
 
@@ -58,7 +61,7 @@ class NonEmptyMap<K, V> private constructor(private val entries: Map<K, V>): K2<
   val head: Pair<K, V> get() = entries.entries.first().toPair()
   /** The number of entries. */
   val size: Int get() = entries.size
-  /** The keys in insertion order. */
+  /** An unmodifiable view of the keys in insertion order. */
   val keys: Set<K> get() = entries.keys
   /** The values in insertion order. */
   val values: NonEmptyList<V> get() = NonEmptyList(head.second, entries.values.drop(1))
@@ -73,7 +76,7 @@ class NonEmptyMap<K, V> private constructor(private val entries: Map<K, V>): K2<
     NonEmptyMap(other.entries.entries.fold(LinkedHashMap(entries)) { acc, (k, v) ->
       acc.apply { put(k, if (containsKey(k)) combine(getValue(k), v) else v) }
     })
-  /** Converts to a plain [Map]. */
+  /** Returns an unmodifiable [Map] in insertion order. */
   fun toMap(): Map<K, V> = entries
 
   // Functor
