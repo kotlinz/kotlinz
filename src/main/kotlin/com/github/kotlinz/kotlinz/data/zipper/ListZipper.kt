@@ -35,7 +35,8 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
     /** A zipper focused on [head], with [tail] to its right. */
     fun <A> of(head: A, vararg tail: A): ListZipper<A> = ListZipper(listOf(), head, tail.toList())
     /** A zipper focused on the first element of [list], or `null` when it is empty. */
-    fun <A> fromList(list: List<A>): ListZipper<A>? = list.firstOrNull()?.let { ListZipper(listOf(), it, list.drop(1)) }
+    fun <A> fromList(list: List<A>): ListZipper<A>? =
+      if (list.isEmpty()) null else ListZipper(listOf(), list.first(), list.drop(1))
     /** A zipper focused on the head of [list]. */
     fun <A> fromNonEmptyList(list: NonEmptyList<A>): ListZipper<A> = ListZipper(listOf(), list.head, list.tail)
 
@@ -49,10 +50,12 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
   val size: Int get() = lefts.size + 1 + rights.size
   /** Moves the focus one step left, or returns [Maybe.None] at the first element. */
   fun left(): Maybe<ListZipper<A>> =
-    lefts.lastOrNull()?.let { Maybe.Just(ListZipper(lefts.dropLast(1), it, listOf(focus) + rights)) } ?: Maybe.None()
+    if (lefts.isEmpty()) Maybe.None()
+    else Maybe.Just(ListZipper(lefts.dropLast(1), lefts.last(), listOf(focus) + rights))
   /** Moves the focus one step right, or returns [Maybe.None] at the last element. */
   fun right(): Maybe<ListZipper<A>> =
-    rights.firstOrNull()?.let { Maybe.Just(ListZipper(lefts + focus, it, rights.drop(1))) } ?: Maybe.None()
+    if (rights.isEmpty()) Maybe.None()
+    else Maybe.Just(ListZipper(lefts + focus, rights.first(), rights.drop(1)))
   /** Moves the focus to the first element. */
   fun start(): ListZipper<A> = moveTo(0)
   /** Moves the focus to the last element. */
@@ -69,7 +72,9 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
   /** All elements in order. */
   fun toList(): List<A> = lefts + focus + rights
   /** All elements in order as a [NonEmptyList]. */
-  fun toNonEmptyList(): NonEmptyList<A> = lefts.firstOrNull()?.let { NonEmptyList(it, lefts.drop(1) + focus + rights) } ?: NonEmptyList(focus, rights)
+  fun toNonEmptyList(): NonEmptyList<A> =
+    if (lefts.isEmpty()) NonEmptyList(focus, rights)
+    else NonEmptyList(lefts.first(), lefts.drop(1) + focus + rights)
 
   // Functor
   /** Applies [f] to every element, keeping the focus position. */

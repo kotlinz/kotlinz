@@ -6,6 +6,11 @@ import io.kotest.matchers.shouldBe
 
 class NonEmptyListTest : DescribeSpec({
     describe("NonEmptyList") {
+        it("should preserve a null head when converting from a list") {
+            NonEmptyList.fromList(listOf<String?>(null, "x")) shouldBe nonEmptyListOf(null, "x")
+            NonEmptyList.fromList(emptyList<String?>()) shouldBe null
+        }
+
         context("as Monad") {
             val law = MonadLaw(object : NonEmptyListMonad {})
 
