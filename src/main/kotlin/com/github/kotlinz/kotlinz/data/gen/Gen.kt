@@ -47,16 +47,38 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
     fun boolean(): Gen<Boolean> = long() fmap { it < 0 }
     /** Uniformly distributed doubles in `[0, 1)`. */
     fun double(): Gen<Double> = long() fmap { (it ushr 11) * DOUBLE_UNIT }
-    /** Integers in the inclusive range `[min, max]` (modulo bias is below 2^-32). */
-    fun choose(min: Int, max: Int): Gen<Int> = long() fmap { min + Math.floorMod(it, max.toLong() - min + 1).toInt() }
-    /** Integers in [range]. */
+    /**
+     * Integers in the inclusive range `[min, max]` (modulo bias is below 2^-32).
+     * @throws IllegalArgumentException if [min] is greater than [max].
+     */
+    fun choose(min: Int, max: Int): Gen<Int> {
+      require(min <= max) { "Minimum ($min) must be less than or equal to maximum ($max)." }
+      val size = max.toLong() - min + 1
+      return long() fmap { (min + Math.floorMod(it, size)).toInt() }
+    }
+    /**
+     * Integers in [range].
+     * @throws IllegalArgumentException if [range] is empty.
+     */
     fun int(range: IntRange): Gen<Int> = choose(range.first, range.last)
 
     // Combinators
-    /** Picks one of [values] uniformly. */
-    fun <A> elements(vararg values: A): Gen<A> = choose(0, values.size - 1) fmap { values[it] }
-    /** Picks one of [gens] uniformly and runs it. */
-    fun <A> oneOf(vararg gens: Gen<A>): Gen<A> = elements(*gens) bind { it }
+    /**
+     * Picks one of [values] uniformly.
+     * @throws IllegalArgumentException if no values are supplied.
+     */
+    fun <A> elements(vararg values: A): Gen<A> {
+      require(values.isNotEmpty()) { "At least one value is required." }
+      return choose(0, values.size - 1) fmap { values[it] }
+    }
+    /**
+     * Picks one of [gens] uniformly and runs it.
+     * @throws IllegalArgumentException if no generators are supplied.
+     */
+    fun <A> oneOf(vararg gens: Gen<A>): Gen<A> {
+      require(gens.isNotEmpty()) { "At least one generator is required." }
+      return elements(*gens) bind { it }
+    }
     /** Runs [gen] [size] times, threading the seed, and collects the results. */
     fun <A> listOf(size: Int, gen: Gen<A>): Gen<List<A>> = Gen(State { seed -> collect(size, gen, seed) })
     /** Generates a list whose length is drawn from [size]. */
