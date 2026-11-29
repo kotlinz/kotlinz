@@ -8,7 +8,8 @@ import com.github.kotlinz.kotlinz.type.applicative.Alternative
  *
  * Laws (in addition to the Alternative laws):
  * - Left zero: `bind(f, mzero()) == mzero()`
- * - Right zero: `bind({ mzero() }, m) == mzero()`
+ * - Right zero: `bind({ mzero() }, m)` is equivalent to `mzero()` under the instance's
+ *   result equivalence. Instances may exclude failure diagnostics from this comparison.
  *
  * @see com.github.kotlinz.kotlinz.type.applicative.Alternative
  */

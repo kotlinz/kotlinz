@@ -39,9 +39,18 @@ class ParserTest : DescribeSpec({
                 observe(alt.orElse(alt.orElse(x, y), z)) shouldBe observe(alt.orElse(x, alt.orElse(y, z)))
             }
 
-            it("should satisfy MonadPlus zero laws") {
+            it("should satisfy the MonadPlus left-zero law") {
                 observe(alt.bind({ c: Char -> Parser.pure(c) }, alt.mzero<Char>())) shouldBe observe(alt.mzero<Char>())
-                observe(alt.bind({ _: Char -> alt.mzero<Char>() }, a)).forEach { (it is ParseResult.Failure) shouldBe true }
+            }
+
+            it("should satisfy the MonadPlus right-zero law ignoring failure diagnostics") {
+                val zero = Parser.mzero<Char>()
+                val bound = a bind { zero }
+
+                observe(bound).map { it is ParseResult.Failure } shouldBe
+                    observe(zero).map { it is ParseResult.Failure }
+                bound.parse("a") shouldBe ParseResult.Failure(ParseError(1, emptySet()))
+                zero.parse("a") shouldBe ParseResult.Failure(ParseError(0, emptySet()))
             }
         }
 

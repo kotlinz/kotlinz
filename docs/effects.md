@@ -110,6 +110,11 @@ check(program.unsafeRun() == Triple(1, "was 10", 11))
 `MonadPlus`; `orElse` backtracks fully and the error that got **furthest** wins, with the expectations of
 alternatives at the same offset merged.
 
+The `MonadPlus` right-zero law compares whether a run fails. Binding a parser to `mzero()` and
+running `mzero()` directly both fail for the same input and starting offset. The comparison
+ignores the failure offset and expected items. On input `"a"`, `Parser.char('a') bind { Parser.mzero<Char>() }`
+fails at offset 1 with no expectations. Standalone `Parser.mzero<Char>()` fails at offset 0 with no expectations.
+
 Primitives live on the companion: `satisfy`, `char`, `string`, `anyChar`, `eof`, `fail`, `defer` (for recursive
 grammars), `many`, `some`, `sepBy`, `sepBy1`, `choice`. Members add `keepLeft` / `keepRight`, `optional` and
 `label`. `parse` allows trailing input; `parseAll` requires the whole input to be consumed.
