@@ -84,6 +84,16 @@ class ContTTest : DescribeSpec({
                 ContT.reset<Int, Int, Identity.T>(identity, inner).fmap { it + 1 }.eval() shouldBe Identity(111)
             }
 
+            it("should allow shift to call an explicit bind continuation twice over Identity") {
+                val shift = ContT.shift<Int, Identity.T, Int>(identity) { resume ->
+                    val first = Identity.narrow(resume(1)).value
+                    val second = Identity.narrow(resume(2)).value
+                    ContT.pure(identity, first + second)
+                }
+                val program = shift bind { ContT.pure<Int, Identity.T, Int>(identity, it * 10) }
+                program.eval() shouldBe Identity(30)
+            }
+
             it("should discard the continuation when shift does not call it") {
                 val inner = ContT.shift<Int, Identity.T, Int>(identity) { _ -> ContT.pure(identity, 42) } fmap { it * 10 }
                 ContT.reset<Int, Int, Identity.T>(identity, inner).eval() shouldBe Identity(42)
@@ -91,6 +101,14 @@ class ContTTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should bind a shift that calls its continuation once over Identity") {
+                val shift = ContT.shift<Int, Identity.T, Int>(identity) { resume ->
+                    ContT.lift(identity, resume(2))
+                }
+                val program = ContT.fx<Int, Identity.T, Int>(identity) { shift.bind() * 10 }
+                program.eval() shouldBe Identity(20)
+            }
+
             it("should sequence with early exit") {
                 val program = ContT.callCC<Int, Identity.T, Int, Int>(identity) { exit ->
                     ContT.fx(identity) {
