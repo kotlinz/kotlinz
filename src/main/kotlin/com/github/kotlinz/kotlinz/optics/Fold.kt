@@ -36,7 +36,10 @@ fun <S, A> Fold(toList: (S) -> List<A>): Fold<S, A> = object : Fold<S, A> {
 }
 
 /** The fold over every element of a [foldable] container. */
-fun <F, A> Fold.Companion.fromFoldable(foldable: Foldable<F>): Fold<K1<F, A>, A> = Fold { fa: K1<F, A> -> foldable.toList(fa) }
+fun <F, A> Fold.Companion.fromFoldable(foldable: Foldable<F>): Fold<K1<F, A>, A> = object : Fold<K1<F, A>, A> {
+  override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, K1<F, A>, K1<F, A>> =
+    Forget { fa -> foldable.foldl(monoid.empty, { acc, a -> monoid.combine(acc, pab.run(a)) }, fa) }
+}
 
 /** Maps every focus with [f] and combines the results with [monoid]. */
 fun <S, A, R> Fold<S, A>.foldMapOf(monoid: MonoidOf<R>, f: (A) -> R, s: S): R = runFold(monoid, Forget(f)).run(s)
