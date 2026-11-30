@@ -5,6 +5,7 @@ import com.github.kotlinz.kotlinz.data.nonemptylist.NonEmptyList
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.group.Semigroup
+import java.util.Collections
 
 /**
  * A set that is guaranteed to contain at least one element.
@@ -23,7 +24,9 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * NonEmptySet.fromSet(emptySet<Int>()) // null
  * ```
  */
-class NonEmptySet<A> private constructor(private val elements: Set<A>): K1<NonEmptySet.T, A>, Iterable<A> {
+class NonEmptySet<A> private constructor(elements: Set<A>): K1<NonEmptySet.T, A>, Iterable<A> {
+  private val elements = Collections.unmodifiableSet(elements)
+
   /** Witness type used to encode `NonEmptySet` as a higher-kinded `K1<NonEmptySet.T, A>`. */
   class T
 
@@ -55,7 +58,7 @@ class NonEmptySet<A> private constructor(private val elements: Set<A>): K1<NonEm
   fun plusAll(values: Iterable<A>): NonEmptySet<A> = NonEmptySet(elements + values)
   /** Applies [f] to every element; equal results are merged. */
   fun <B> map(f: (A) -> B): NonEmptySet<B> = NonEmptySet(elements.mapTo(LinkedHashSet(), f))
-  /** Converts to a plain [Set]. */
+  /** Returns an unmodifiable [Set] in insertion order. */
   fun toSet(): Set<A> = elements
   /** Converts to a [NonEmptyList] in insertion order. */
   fun toNonEmptyList(): NonEmptyList<A> = NonEmptyList(head, elements.drop(1))
