@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.logict
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.type.monad.Monad
 
@@ -18,6 +19,17 @@ internal fun <F, A> splitStep(v: LogicT<F, A>): K1<F, Step<F, A>> {
 
 internal fun <F, A> firstResult(v: LogicT<F, A>): K1<F, Maybe<A>> =
     v.run({ a, _ -> v.monad.pure(Maybe.Just(a)) }, { v.monad.pure(Maybe.None()) })
+
+internal fun <A> collectPure(v: LogicT<Identity.T, A>, limit: Int? = null): List<A> = buildList {
+    if (limit != null && limit <= 0) return@buildList
+    val first = v.run<PureStep<A>?>({ a, next -> Identity(PureStep(a, next)) }, { Identity(null) })
+    var step = Identity.narrow(first).value
+    while (step != null) {
+        add(step.value)
+        if (size == limit) break
+        step = Identity.narrow(step.next()).value
+    }
+}
 
 internal fun <F, A> collectAll(v: LogicT<F, A>): K1<F, List<A>> =
     v.run({ a, next -> v.monad.fmap({ rest: List<A> -> listOf(a) + rest }, next()) }, { v.monad.pure(emptyList()) })
@@ -41,3 +53,5 @@ private fun <F, A> fromStep(m: Monad<F>, step: Step<F, A>): LogicT<F, A> = when 
     is Maybe.Just -> LogicT.pure(m, step.value.first) orElse step.value.second
     is Maybe.None -> LogicT.empty(m)
 }
+
+private class PureStep<A>(val value: A, val next: () -> K1<Identity.T, PureStep<A>?>)
