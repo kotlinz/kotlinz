@@ -29,6 +29,16 @@ class ListZipperTest : DescribeSpec({
                 ListZipper.of(1, 2).left() shouldBe Maybe.None()
                 ListZipper(listOf(1), 2, listOf()).right() shouldBe Maybe.None()
             }
+            it("should move onto and past null in both directions") {
+                val start = ListZipper.of<String?>("a", null, "b")
+                val middle = ListZipper<String?>(listOf("a"), null, listOf("b"))
+                val end = ListZipper<String?>(listOf("a", null), "b", emptyList())
+
+                start.right() shouldBe Maybe.Just(middle)
+                (start.right() bind { it.right() }) shouldBe Maybe.Just(end)
+                end.left() shouldBe Maybe.Just(middle)
+                (end.left() bind { it.left() }) shouldBe Maybe.Just(start)
+            }
             it("should keep returned positions independent of the original lists and later moves") {
                 val right = mutableListOf(4, 5)
                 val original = ListZipper(listOf(1, 2), 3, right)
@@ -68,6 +78,18 @@ class ListZipperTest : DescribeSpec({
             }
         }
 
+        it("should preserve a null head when converting from a list") {
+            ListZipper.fromList(listOf<String?>(null, "x")) shouldBe ListZipper.of(null, "x")
+        }
+
+        it("should preserve element order when converting to a non-empty list and back") {
+            val values = listOf(null, "a", "b", null, "c")
+            val zipper = ListZipper(values.take(2), values[2], values.drop(3))
+
+            zipper.toNonEmptyList().toList() shouldBe values
+            zipper.toNonEmptyList().toListZipper().moveTo(zipper.index) shouldBe zipper
+        }
+
         context("as Functor") {
             it("should satisfy laws") { FunctorLaw(object : ListZipperFunctor {}).assertSatisfyingFunctorLaw(z, { it + 1 }, { it * 2 }) }
             it("should keep the focus position") { (z fmap { it * 2 }) shouldBe ListZipper(listOf(2, 4), 6, listOf(8, 10)) }
@@ -80,6 +102,14 @@ class ListZipperTest : DescribeSpec({
             it("should extract the focus") { z.extract() shouldBe 3 }
             it("should duplicate into every focus") {
                 ListZipper.of(1, 2).duplicate() shouldBe ListZipper(listOf(), ListZipper.of(1, 2), listOf(ListZipper(listOf(1), 2, listOf())))
+            }
+            it("should duplicate into every focus across null elements") {
+                val zipper = ListZipper<String?>(listOf("a", null), "b", listOf(null, "c"))
+                val duplicated = zipper.duplicate()
+
+                duplicated.index shouldBe zipper.index
+                duplicated.toList().map { ListZipper.narrow(it) } shouldBe
+                    (0 until zipper.size).map { zipper.moveTo(it) }
             }
             it("should retain the focus, index, and ordered sides of every duplicated position") {
                 val elements = (0 until 32).toList()
