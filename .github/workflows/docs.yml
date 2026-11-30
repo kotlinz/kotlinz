@@ -6,6 +6,12 @@ on:
   pull_request:
     paths:
       - docs/**
+      - Module.md
+      - src/main/kotlin/**
+      - build.gradle.kts
+      - settings.gradle.kts
+      - gradle/wrapper/**
+      - gradlew
       - package.json
       - package-lock.json
       - .github/tests/docs_permissions_test.rb
