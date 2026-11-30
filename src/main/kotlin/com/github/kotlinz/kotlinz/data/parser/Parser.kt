@@ -63,7 +63,12 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     fun string(s: String): Parser<String> = stringParser(s)
     /** Succeeds only at the end of the input. */
     fun eof(): Parser<Unit> = eofParser()
-    /** Builds the parser lazily on first use; needed for recursive grammars. */
+    /**
+     * Builds the parser lazily on first use; needed for recursive grammars.
+     *
+     * At most 64 deferred calls may be active on the current thread. Further calls fail
+     * at their starting offset and participate in backtracking like other parse failures.
+     */
     fun <A> defer(f: () -> Parser<A>): Parser<A> = deferParser(f)
 
     // Repetition
