@@ -1,0 +1,35 @@
+# Contributing to Kotlinz
+
+## Development setup
+
+Fork the repository, clone your fork, and create a branch from `master`.
+Install JDK 17 and point `JAVA_HOME` to it. Use the checked-in Gradle wrapper
+so you run the same Gradle version as CI.
+
+```sh
+./gradlew build
+```
+
+This is the command CI runs to compile the library and run the Kotest suite.
+Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
+
+## Documentation checks
+
+The [guides](docs/README.md) are built with VitePress. Use a Node.js LTS release
+with npm to preview changes locally and check the production build.
+
+```sh
+npm ci
+npm run docs:build
+npm run docs:dev
+```
+
+To check generated API documentation, run `./gradlew dokkaGeneratePublicationHtml`.
+The output is in `build/dokka/html`. If you change the Pages workflow, run
+`ruby .github/tests/docs_permissions_test.rb` with Ruby installed.
+
+## Open a pull request
+
+- Keep the change focused and update the relevant tests or guides when behavior changes.
+- Use a [Conventional Commit](https://www.conventionalcommits.org/) subject for the pull request title.
+- Open the pull request from your fork against `kotlinz/kotlinz:master`. Describe the change, why it is needed, and which checks you ran.
