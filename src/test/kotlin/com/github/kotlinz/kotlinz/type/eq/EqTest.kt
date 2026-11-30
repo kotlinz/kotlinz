@@ -22,6 +22,8 @@ import com.github.kotlinz.kotlinz.law.EqLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.shouldBe
+import java.util.LinkedList
 
 class EqTest : DescribeSpec({
     val ignoreCase = Eq.by<String> { a, b -> a.equals(b, ignoreCase = true) }
@@ -55,6 +57,26 @@ class EqTest : DescribeSpec({
         it("should compare element-wise") {
             eq.eqv(listOf("a", "B"), listOf("A", "b")).shouldBeTrue()
             eq.eqv(listOf("a"), listOf("a", "a")).shouldBeFalse()
+        }
+        it("should compare equal sequential lists using iterators") {
+            val left = object : LinkedList<String>(listOf("a", "B")) {
+                override fun get(index: Int): String = error("Unexpected indexed access at $index")
+            }
+            eq.eqv(left, LinkedList(listOf("A", "b"))).shouldBeTrue()
+        }
+        it("should only read and compare the first elements when they differ") {
+            val left = ReadCountingList(listOf(0, 0, 0))
+            val right = ReadCountingList(listOf(1, 1, 1))
+            var comparisons = 0
+            val countingEq = Eq.list(Eq.by<Int> { a, b ->
+                comparisons++
+                a == b
+            })
+
+            countingEq.eqv(left, right).shouldBeFalse()
+            left.reads shouldBe 1
+            right.reads shouldBe 1
+            comparisons shouldBe 1
         }
     }
 
@@ -120,3 +142,14 @@ class EqTest : DescribeSpec({
         it("should satisfy laws") { EqLaw(eq).assertSatisfyingEqLaw(Identity("a"), Identity("A"), Identity("b")) }
     }
 })
+
+private class ReadCountingList<A>(private val elements: List<A>) : AbstractList<A>() {
+    override val size: Int get() = elements.size
+    var reads = 0
+        private set
+
+    override fun get(index: Int): A {
+        reads++
+        return elements[index]
+    }
+}
