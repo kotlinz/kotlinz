@@ -25,20 +25,28 @@ top of an arbitrary inner monad `F`. Kotlinz has no implicit instances, so every
 Every transformer except `IndexedStateT` is a `Functor`, `Applicative` and `Monad`, and a `MonadTrans` over its base
 (see [below](#monadtrans-mfunctor-and-monadio)). `LogicT` is described in [Effects](effects.md#logic-and-logict).
 
-Every transformer has, on its companion:
+Most transformer companions provide `pure(monad, v)`, `join(monad, v)`, `fx(monad) { ... }` and
+`lift(monad, fa)`, where `monad` is the base `Monad`. They also provide `liftIO(monadIO, io)` for a base
+with a `MonadIO` instance.
 
-- `pure(monad, v)`, `join(monad, v)` and `fx(monad) { ... }`. For most transformers `fx` is the one-shot
-  comprehension, so it is only correct when the inner monad calls its continuation at most once (not for `ListK` /
-  `NonEmptyList`; see [fx](fx.md#multi-shot-monads-fxreplay)). `ListT`, `LogicT`, `FreeT` and `SelectT` use
-  `fxReplay` because they are multi-shot themselves;
-- `lift(monad, fa)` to embed an inner computation, and `liftIO(monadIO, io)` when the base is a `MonadIO`;
-- capability constructors: `MaybeT.none` / `fromMaybe`, `EitherT.raiseError` / `fromEither`, `IorT.left` / `right`
-  / `both` / `fromIor`, `ReaderT.ask` / `reader`, `StateT.get` / `put` / `modify` / `gets` / `state`,
-  `WriterT.tell` / `writer`, `AccumT.look` / `looks` / `add` / `accum`, `RWST.ask` / `tell` / `get` / `put` / ...,
-  `ContT.callCC` / `shift` / `reset`, `ListT.empty` / `cons` / `fromList` / `defer`.
+| Transformer | Companion helpers | `liftIO` |
+|---|---|---|
+| `IndexedStateT` | `pure(monad, v)` and `lift(monad, fa)` preserve the state type. The companion also has `get(monad)`, `put(monad, o)` and `modify(monad, f)`, and has no `join` or `fx`. | Unavailable |
+| `FreeT` | `pure(functor, monad, v)`, `join(functor, monad, v)`, `fx(functor, monad) { ... }`, `lift(functor, monad, ma)` and `liftF(functor, monad, fa)` take the instruction `Functor<F>` before the base `Monad<M>`. `lift` embeds a base computation and `liftF` embeds an instruction. | Unavailable |
+| `SelectT` | `pure(monad, v)`, `join(monad, v)`, `fx(monad) { ... }` and `lift(monad, fa)` take the base `Monad<F>`. | Unavailable |
+| `WriterT`, `AccumT`, `RWST`, `IorT` | The helpers take the monoid or semigroup class immediately after the base instance, for example `WriterT.pure(monad, type, v)`. | `liftIO(monadIO, type, io)` |
 
-`WriterT`, `AccumT`, `RWST` and `IorT` additionally take the monoid or semigroup class:
-`WriterT.pure(monad, type, v)`. The underlying value is in `run`.
+A one-shot `fx` requires each transformer computation bound in the block to call its continuation at most
+once. This rules out multiple results from a base such as `ListK` or `NonEmptyList`. The transformer itself
+can also call the continuation more than once. A `ContT.shift` that invokes its captured continuation twice
+is outside the contract of `ContT.fx` even over `Identity`. `ListT`, `LogicT`, `FreeT` and `SelectT` use
+[`fxReplay`](fx.md#multi-shot-monads-fxreplay) for multi-shot comprehensions.
+
+Companions also expose capability constructors such as `MaybeT.none` / `fromMaybe`, `EitherT.raiseError` /
+`fromEither`, `IorT.left` / `right` / `both` / `fromIor`, `ReaderT.ask` / `reader`, `StateT.get` / `put` /
+`modify` / `gets` / `state`, `WriterT.tell` / `writer`, `AccumT.look` / `looks` / `add` / `accum`,
+`RWST.ask` / `tell` / `get` / `put`, `ContT.callCC` / `shift` / `reset`, and `ListT.empty` / `cons` /
+`fromList` / `defer`. The underlying value is in `run`.
 
 ## MaybeT
 
@@ -369,7 +377,7 @@ interface MonadIO<T>: Monad<T> { fun <A> liftIO(v: IO<A>): K1<T, A> }
 ```
 
 - `MonadTrans` (`<Transformer>MonadTrans`, every transformer except `IndexedStateT`): `lift` embeds a base
-  computation. The companion `lift(monad, fa)` uses it.
+  computation. Transformer companions use it for `lift`, with the arguments listed above.
 - `MFunctor` (`<Transformer>MFunctor` for `MaybeT`, `EitherT`, `IorT`, `ReaderT`, `StateT`, `WriterT`, `AccumT`,
   `RWST`, `IdentityT`, `FreeT`): `hoist` swaps the base monad through a natural transformation. The member
   `hoist(targetMonad, nt)` (`hoistFreeT` on `FreeT`) uses it.
