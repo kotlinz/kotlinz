@@ -5,6 +5,7 @@ import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
 import com.github.kotlinz.kotlinz.data.nonemptylist.nonEmptyListOf
 import com.github.kotlinz.kotlinz.law.Foldable1Law
 import com.github.kotlinz.kotlinz.law.FoldableLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -16,10 +17,22 @@ class NonEmptySetTest : DescribeSpec({
         val s = nonEmptySetOf(1, 2, 2, 3)
 
         context("construction") {
+            it("should protect a singleton through the exported set and iterator") {
+                val singleton = nonEmptySetOf(1)
+                val exportedSet = singleton.toSet() as MutableSet<Int>
+                val iterator = singleton.iterator() as MutableIterator<Int>
+                shouldThrow<UnsupportedOperationException> { exportedSet.clear() }
+                iterator.next() shouldBe 1
+                shouldThrow<UnsupportedOperationException> { iterator.remove() }
+                singleton.size shouldBe 1
+                singleton.head shouldBe 1
+            }
             it("should drop duplicates and keep insertion order") {
-                s.toSet().toList() shouldBe listOf(1, 2, 3)
-                s.head shouldBe 1
-                s.size shouldBe 3
+                val ordered = nonEmptySetOf(3, 1, 1, 2)
+                ordered.toSet().toList() shouldBe listOf(3, 1, 2)
+                ordered.toList() shouldBe listOf(3, 1, 2)
+                ordered.head shouldBe 3
+                ordered.size shouldBe 3
             }
             it("should convert from a Set") {
                 NonEmptySet.fromSet(setOf(3, 1)) shouldBe nonEmptySetOf(3, 1)
