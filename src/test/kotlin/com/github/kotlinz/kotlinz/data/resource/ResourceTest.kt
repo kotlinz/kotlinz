@@ -53,6 +53,20 @@ class ResourceTest : DescribeSpec({
         }
 
         context("composition") {
+            it("should release exactly once when fmap throws and suppress a release failure") {
+                val mappingFailure = IllegalStateException("map")
+                val releaseFailure = IllegalArgumentException("release")
+                val resource = Resource.make(IO.pure("a")) { name ->
+                    IO { log += "release $name"; throw releaseFailure }
+                }
+                val program = resource.fmap<String> { throw mappingFailure }
+
+                val error = shouldThrow<IllegalStateException> { program.use { IO.pure(it) }.unsafeRun() }
+                (error === mappingFailure) shouldBe true
+                error.suppressed.toList() shouldBe listOf(releaseFailure)
+                log shouldBe listOf("release a")
+            }
+
             it("should release in reverse order of acquisition") {
                 val both = tracked("a") bind { a -> tracked("b") fmap { b -> a + b } }
                 both.use { IO { log += "use $it" } }.unsafeRun()
@@ -76,6 +90,25 @@ class ResourceTest : DescribeSpec({
                 val r = tracked("b") ap (tracked("a") fmap { a -> { b: String -> a + b } })
                 r.use { IO.pure(it) }.unsafeRun() shouldBe "ab"
                 log shouldBe listOf("acquire a", "acquire b", "release b", "release a")
+            }
+
+            it("should release both resources in reverse order when the function throws with ap") {
+                val applicationFailure = IllegalStateException("apply")
+                val argumentReleaseFailure = IllegalArgumentException("release argument")
+                val functionReleaseFailure = IllegalArgumentException("release function")
+                val function = Resource.make(IO {
+                    log += "acquire function"
+                    val apply: (String) -> String = { throw applicationFailure }
+                    apply
+                }) { IO { log += "release function"; throw functionReleaseFailure } }
+                val argument = Resource.make(IO { log += "acquire argument"; "a" }) {
+                    IO { log += "release argument"; throw argumentReleaseFailure }
+                }
+
+                val error = shouldThrow<IllegalStateException> { (argument ap function).use { IO.pure(it) }.unsafeRun() }
+                (error === applicationFailure) shouldBe true
+                error.suppressed.toList() shouldBe listOf(argumentReleaseFailure, functionReleaseFailure)
+                log shouldBe listOf("acquire function", "acquire argument", "release argument", "release function")
             }
 
             it("should not release lifted IO values") {
