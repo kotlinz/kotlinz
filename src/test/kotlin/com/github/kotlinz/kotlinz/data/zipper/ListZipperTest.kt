@@ -29,6 +29,24 @@ class ListZipperTest : DescribeSpec({
                 ListZipper.of(1, 2).left() shouldBe Maybe.None()
                 ListZipper(listOf(1), 2, listOf()).right() shouldBe Maybe.None()
             }
+            it("should keep returned positions independent of the original lists and later moves") {
+                val right = mutableListOf(4, 5)
+                val original = ListZipper(listOf(1, 2), 3, right)
+                val moved = (original.right() as Maybe.Just).value
+
+                right[1] = 9
+                moved.end().toList() shouldBe listOf(1, 2, 3, 4, 5)
+                moved.copy(focus = 40).start().toList() shouldBe listOf(1, 2, 3, 40, 5)
+                moved.copy(rights = listOf(6)).end().toList() shouldBe listOf(1, 2, 3, 4, 6)
+                moved shouldBe ListZipper(listOf(1, 2, 3), 4, listOf(5))
+            }
+            it("should move across null elements") {
+                val first = ListZipper.fromList(listOf(null, 1, null))!!
+                val middle = (first.right() as Maybe.Just).value
+                middle.left() shouldBe Maybe.Just(first)
+                middle.right() shouldBe Maybe.Just(ListZipper(listOf(null, 1), null, emptyList()))
+                middle.toNonEmptyList() shouldBe nonEmptyListOf(null, 1, null)
+            }
             it("should jump to positions") {
                 z.start() shouldBe ListZipper(listOf(), 1, listOf(2, 3, 4, 5))
                 z.end() shouldBe ListZipper(listOf(1, 2, 3, 4), 5, listOf())
@@ -62,6 +80,29 @@ class ListZipperTest : DescribeSpec({
             it("should extract the focus") { z.extract() shouldBe 3 }
             it("should duplicate into every focus") {
                 ListZipper.of(1, 2).duplicate() shouldBe ListZipper(listOf(), ListZipper.of(1, 2), listOf(ListZipper(listOf(1), 2, listOf())))
+            }
+            it("should retain the focus, index, and ordered sides of every duplicated position") {
+                val elements = (0 until 32).toList()
+                val middle = elements.size / 2
+                val original = ListZipper(elements.take(middle), elements[middle], elements.drop(middle + 1))
+                val duplicated = original.duplicate()
+
+                duplicated.index shouldBe middle
+                duplicated.focus shouldBe original
+                duplicated.toList().map { ListZipper.narrow(it) }.forEachIndexed { index, position ->
+                    position.index shouldBe index
+                    position.size shouldBe elements.size
+                    position.focus shouldBe elements[index]
+                    position.lefts shouldBe elements.take(index)
+                    position.rights shouldBe elements.drop(index + 1)
+                }
+            }
+            it("should extend a large zipper with a constant-time callback") {
+                val elements = (0 until 20_000).toList()
+                val zipper = ListZipper.fromList(elements)!!.moveTo(elements.size / 2)
+                val extended = zipper.extend { ListZipper.narrow(it).focus }
+
+                extended shouldBe zipper
             }
             it("should extend with neighbourhood context") {
                 val neighbourSum = { w: K1<ListZipper.T, Int> ->
