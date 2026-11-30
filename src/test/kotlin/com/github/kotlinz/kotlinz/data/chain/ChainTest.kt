@@ -13,6 +13,7 @@ import com.github.kotlinz.kotlinz.law.MonoidLaw
 import com.github.kotlinz.kotlinz.law.SemialignLaw
 import com.github.kotlinz.kotlinz.law.TraversableLaw
 import com.github.kotlinz.kotlinz.law.ZipLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -87,6 +88,21 @@ class ChainTest : DescribeSpec({
             it("should track size") {
                 xs.size shouldBe 3
                 Chain.empty<Int>().isEmpty().shouldBeTrue()
+            }
+            it("should reject doubling a shared chain when its size would overflow") {
+                var shared = Chain.one(1)
+                repeat(30) { shared = shared + shared }
+                shared.size shouldBe (1 shl 30)
+
+                shouldThrow<ArithmeticException> { shared + shared }
+            }
+            it("should allow concatenation up to the maximum Int size") {
+                val single = Chain.one(1)
+                var largest = single
+                repeat(30) { largest = largest + largest + single }
+                largest.size shouldBe Int.MAX_VALUE
+
+                shouldThrow<ArithmeticException> { largest + single }
             }
             it("should uncons") {
                 xs.uncons() shouldBe Maybe.Just(Pair(1, chainOf(2, 3)))
