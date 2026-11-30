@@ -1,5 +1,7 @@
 package com.github.kotlinz.kotlinz.data.listk
 
+import com.github.kotlinz.kotlinz.data.io.IO
+import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
 import com.github.kotlinz.kotlinz.law.TraversableLaw
@@ -24,6 +26,23 @@ class ListKTraversableTest : DescribeSpec({
 
             it("should short-circuit when an element fails") {
                 listKOf(1, -2, 3).traverse(maybe, positive) shouldBe Maybe.None<ListK<Int>>()
+            }
+
+            it("should invoke callbacks right to left and run effects left to right") {
+                val callbacks = mutableListOf<Int>()
+                val effects = mutableListOf<Int>()
+                val result = listKOf(1, 2, 3).traverse(object : IOMonad {}) { value ->
+                    callbacks.add(value)
+                    IO {
+                        effects.add(value)
+                        value * 10
+                    }
+                }
+
+                callbacks shouldBe listOf(3, 2, 1)
+                effects shouldBe emptyList<Int>()
+                IO.narrow(result).unsafeRun() shouldBe listKOf(10, 20, 30)
+                effects shouldBe listOf(1, 2, 3)
             }
 
             it("should sequence a list of Maybe") {
