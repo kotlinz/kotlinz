@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.optics
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKFoldable
 import com.github.kotlinz.kotlinz.data.listk.listKOf
@@ -43,6 +44,17 @@ class GetterFoldTest : DescribeSpec({
 
     it("should build from any Foldable") {
       Fold.fromFoldable<ListK.T, Int>(object : ListKFoldable {}).foldMapOf(sum, { it }, listKOf(1, 2, 3)) shouldBe 6
+    }
+
+    it("should fold in order without calling Foldable.toList") {
+      val foldable = object : ListKFoldable {
+        override fun <A> toList(v: K1<ListK.T, A>): List<A> = error("Unexpected call to Foldable.toList")
+      }
+      val fold = Fold.fromFoldable<ListK.T, Int>(foldable)
+      val concatenate = MonoidOf("") { a, b -> a + b }
+
+      fold.foldMapOf(concatenate, { "[$it]" }, listKOf(3, 1, 2)) shouldBe "[3][1][2]"
+      fold.foldMapOf(concatenate, { "[$it]" }, listKOf()) shouldBe ""
     }
 
     it("should compose with traversals, prisms and getters") {

@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.nonemptymap
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.type.Traversable
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
@@ -13,10 +14,11 @@ interface NonEmptyMapTraversable<K>: Traversable<K1<NonEmptyMap.T, K>>, NonEmpty
 
 /** Traverses the values of [map] left to right; only [Apply] is needed because the map is never empty. */
 internal fun <G, K, A, B> traverseValues(apply: Apply<G>, f: (A) -> K1<G, B>, map: NonEmptyMap<K, A>): K1<G, K1<K1<NonEmptyMap.T, K>, B>> {
-  val (firstKey, firstValue) = map.head
-  val first = apply.fmap({ b: B -> linkedMapOf(firstKey to b) }, f(firstValue))
-  val all = map.toMap().entries.drop(1).fold(first) { acc, (k, a) ->
-    apply.ap(apply.fmap({ m: LinkedHashMap<K, B> -> { b: B -> LinkedHashMap(m).apply { put(k, b) } } }, acc), f(a))
+  val entries = map.toMap().entries.iterator()
+  val (firstKey, firstValue) = entries.next()
+  val first = apply.fmap({ b: B -> Chain.one(firstKey to b) }, f(firstValue))
+  val all = entries.asSequence().fold(first) { acc, (k, a) ->
+    apply.ap(apply.fmap({ prefix -> { b: B -> prefix.append(k to b) } }, acc), f(a))
   }
-  return apply.fmap({ m: LinkedHashMap<K, B> -> NonEmptyMap.wrap(m) }, all)
+  return apply.fmap({ chain -> NonEmptyMap.wrap(chain.toMap(LinkedHashMap())) }, all)
 }
