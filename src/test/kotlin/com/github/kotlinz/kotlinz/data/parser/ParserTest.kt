@@ -89,6 +89,42 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("choice") {
+            it("should stop at the first success among 100,000 alternatives") {
+                val unused = Parser<Char> { _, _ -> error("Unexpected alternative") }
+                val alternatives = Array(100_000) { unused }
+                alternatives[0] = a
+
+                Parser.choice(*alternatives).parse("a") shouldBe ParseResult.Success('a', 1)
+            }
+
+            it("should reach the last of 100,000 alternatives") {
+                val alternatives = Array(100_000) { a }
+                alternatives[alternatives.lastIndex] = b
+
+                Parser.choice(*alternatives).parse("b") shouldBe ParseResult.Success('b', 1)
+            }
+
+            it("should report a failure when all 100,000 alternatives fail") {
+                Parser.choice(*Array(100_000) { a }).parse("b") shouldBe
+                    ParseResult.Failure(ParseError(0, setOf("'a'")))
+            }
+
+            it("should retain expectations only at the furthest failure and merge ties") {
+                val p = Parser.choice(a keepRight b, b, a keepRight Parser.char('c'))
+                p.run("xad", 1) shouldBe ParseResult.Failure(ParseError(2, setOf("'b'", "'c'")))
+            }
+
+            it("should merge prior failures with the successful alternative's hint") {
+                val p = Parser.choice((a keepRight b) fmap { listOf(it) }, Parser.many(a))
+                p.run("xac", 1) shouldBe ParseResult.Success(listOf('a'), 2, ParseError(2, setOf("'b'", "'a'")))
+            }
+
+            it("should fail without expectations when there are no alternatives") {
+                Parser.choice<Char>().run("a", 1) shouldBe ParseResult.Failure(ParseError(1, emptySet()))
+            }
+        }
+
         context("errors") {
             it("should report the furthest failure") {
                 val p = (a keepRight a keepRight b) orElse (a keepRight b)
