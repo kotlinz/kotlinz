@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
@@ -41,7 +42,7 @@ fun <F, A> Fold.Companion.fromFoldable(foldable: Foldable<F>): Fold<K1<F, A>, A>
 fun <S, A, R> Fold<S, A>.foldMapOf(monoid: MonoidOf<R>, f: (A) -> R, s: S): R = runFold(monoid, Forget(f)).run(s)
 
 /** Collects every focus in order. */
-fun <S, A> Fold<S, A>.toListOf(s: S): List<A> = foldMapOf(MonoidOf(listOf()) { a, b -> a + b }, { listOf(it) }, s)
+fun <S, A> Fold<S, A>.toListOf(s: S): List<A> = foldMapOf(Chain.monoid<A>(), { Chain.one(it) }, s).toList()
 
 /** Returns the first focus, if any. */
 fun <S, A> Fold<S, A>.preview(s: S): Maybe<A> = foldMapOf(firstJust(), { Maybe.Just(it) }, s)
