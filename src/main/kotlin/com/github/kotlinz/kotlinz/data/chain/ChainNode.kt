@@ -11,17 +11,21 @@ internal sealed class ChainNode<A>(val size: Int) {
 
   /** Splits off the first element by walking down the left spine, without recursion. */
   fun uncons(): Maybe<Pair<A, Chain<A>>> {
-    val spine = generateSequence(this) { (it as? Concat)?.left }.toList()
-    val rights = spine.dropLast(1).map { (it as Concat).right }
-    return when (val leaf = spine.last()) {
-      is Single -> Maybe.Just(Pair(leaf.value, rebuild(Chain.empty(), rights)))
-      is Wrap -> Maybe.Just(Pair(leaf.values.first(), rebuild(Chain.fromList(leaf.values.subList(1, leaf.size)), rights)))
+    var leaf = this
+    var suffix: ChainNode<A>? = null
+    while (leaf is Concat) {
+      // Each right child belongs before the suffix already collected.
+      val right = leaf.right
+      suffix = suffix?.let { Concat(right, it) } ?: right
+      leaf = leaf.left
+    }
+    val rest = suffix?.let { Chain(it) } ?: Chain.empty()
+    return when (leaf) {
+      is Single -> Maybe.Just(Pair(leaf.value, rest))
+      is Wrap -> Maybe.Just(Pair(leaf.values.first(), Chain.fromList(leaf.values.subList(1, leaf.size)) + rest))
       else -> Maybe.None()
     }
   }
-
-  private fun rebuild(rest: Chain<A>, rights: List<ChainNode<A>>): Chain<A> =
-    rights.asReversed().fold(rest) { acc, node -> acc + Chain(node) }
 }
 
 /** Iterates a [ChainNode] tree in order using an explicit stack. */
