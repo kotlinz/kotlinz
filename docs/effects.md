@@ -13,8 +13,10 @@ pure "effect-like" monads for parsing, random generation and backtracking search
 | `Gen<A>` | `data.gen` | a pure, seeded random generator | `Functor`, `Applicative`, `Monad` |
 | `LogicT<F, A>`, `Logic` | `data.logict` | backtracking search with fair choice and pruning | `MonadPlus`, `MonadLogic`, `MonadTrans`, `MonadIO` |
 
-All of them have `fmap` / `ap` / `bind` as members and `pure`, `join` and `fx` on their companion (or on the
-`Logic` object).
+`IO`, `Resource`, `Parser`, `Gen` and `LogicT` have `fmap` / `ap` / `bind` as members and `pure`, `join`
+and `fx` on their companions. The `LogicT` companion helpers take a base monad. The `Logic` object provides
+`pure` and `fx` for searches over `Identity`. To flatten a nested pure search, use
+`LogicT.join(Logic.monad, nested)`, where `Logic.monad` is the `Identity` monad.
 
 ## IO
 
@@ -86,6 +88,8 @@ check(events == listOf("open", "close"))
 returns an `IO<Ref<A>>`, so every run of the program allocates a fresh cell; `Ref.unsafeOf` creates one
 immediately. `update` / `modify` retry with compare-and-set, so the update function may run more than once under
 contention and should be pure.
+
+Compose cell operations through their returned `IO` values with `IO.bind` or `IO.fx`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO
