@@ -13,6 +13,7 @@ import com.github.kotlinz.kotlinz.law.FunctorLaw
 import com.github.kotlinz.kotlinz.law.SemialignLaw
 import com.github.kotlinz.kotlinz.law.Traversable1Law
 import com.github.kotlinz.kotlinz.law.TraversableLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -24,6 +25,21 @@ class NonEmptyMapTest : DescribeSpec({
         val positive = { x: Int -> if (x > 0) Maybe.Just(x) else Maybe.None<Int>() }
 
         context("construction") {
+            it("should protect a singleton through the exported map and keys") {
+                val singleton = nonEmptyMapOf("a" to 1)
+                val exportedMap = singleton.toMap() as MutableMap<String, Int>
+                val exportedKeys = singleton.keys as MutableSet<String>
+                shouldThrow<UnsupportedOperationException> { exportedMap.clear() }
+                shouldThrow<UnsupportedOperationException> { exportedKeys.clear() }
+                shouldThrow<UnsupportedOperationException> { exportedMap.entries.first().setValue(2) }
+                singleton.size shouldBe 1
+                singleton.head shouldBe ("a" to 1)
+            }
+            it("should export the map and keys in insertion order") {
+                val ordered = nonEmptyMapOf("b" to 2, "a" to 1)
+                ordered.toMap().toList() shouldBe listOf("b" to 2, "a" to 1)
+                ordered.keys.toList() shouldBe listOf("b", "a")
+            }
             it("should keep insertion order and expose entries") {
                 m.head shouldBe ("a" to 1)
                 m.size shouldBe 3
