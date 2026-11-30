@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.logict
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonadIO
@@ -45,6 +46,15 @@ class LogicTest : DescribeSpec({
                 runs shouldBe 0
                 search.observeMany(4) shouldBe listOf(1, 2, 3)
                 runs shouldBe 1
+            }
+        }
+
+        context("join") {
+            it("should flatten nested searches with the identity base monad") {
+                val nested = Logic.of<K1<K1<LogicT.T, Identity.T>, Int>>(
+                    Logic.of(1, 2), Logic.empty<Int>(), Logic.pure(3)
+                )
+                LogicT.join(Logic.monad, nested).observeAll() shouldBe listOf(1, 2, 3)
             }
         }
 
