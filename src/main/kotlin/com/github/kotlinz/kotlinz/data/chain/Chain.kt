@@ -72,7 +72,10 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
   val size: Int get() = node.size
   /** Returns true when the chain has no elements. */
   fun isEmpty(): Boolean = size == 0
-  /** Concatenates [other] after this chain in O(1). */
+  /**
+   * Concatenates [other] after this chain in O(1).
+   * @throws ArithmeticException if the combined size exceeds [Int.MAX_VALUE].
+   */
   operator fun plus(other: Chain<A>): Chain<A> = when {
     isEmpty() -> other
     other.isEmpty() -> this
