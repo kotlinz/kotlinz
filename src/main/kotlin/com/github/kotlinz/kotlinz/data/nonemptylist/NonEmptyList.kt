@@ -59,7 +59,8 @@ data class NonEmptyList<A>(val head: A, val tail: List<A>): K1<NonEmptyList.T, A
     private val monadOps = object: NonEmptyListMonadOps {}
 
     /** Converts a [List] to a [NonEmptyList], returning `null` when the list is empty. */
-    fun <A> fromList(list: List<A>): NonEmptyList<A>? = list.firstOrNull()?.let { NonEmptyList(it, list.drop(1)) }
+    fun <A> fromList(list: List<A>): NonEmptyList<A>? =
+      if (list.isEmpty()) null else NonEmptyList(list.first(), list.drop(1))
 
     // Traversable
     /** Turns a [NonEmptyList] of effects into an effect of a [NonEmptyList]. */
