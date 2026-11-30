@@ -11,7 +11,9 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
 /**
  * A non-empty list with a cursor: the [focus] element plus the elements to its left and right.
  *
- * [lefts] and [rights] are both stored in list order, so [toList] is `lefts + focus + rights`.
+ * [lefts] and [rights] are both exposed in list order, so [toList] is `lefts + focus + rights`.
+ * Adjacent positions share a snapshot of the elements. The first move from a directly
+ * constructed or edited zipper may copy the elements once.
  * Moving the cursor with [left] / [right] returns [Maybe.None] at the ends. As a comonad,
  * [duplicate] yields the zipper focused at every position, which makes [extend] a natural fit for
  * context-dependent transformations such as moving averages or cellular automata.
@@ -35,8 +37,7 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
     /** A zipper focused on [head], with [tail] to its right. */
     fun <A> of(head: A, vararg tail: A): ListZipper<A> = ListZipper(listOf(), head, tail.toList())
     /** A zipper focused on the first element of [list], or `null` when it is empty. */
-    fun <A> fromList(list: List<A>): ListZipper<A>? =
-      if (list.isEmpty()) null else ListZipper(listOf(), list.first(), list.drop(1))
+    fun <A> fromList(list: List<A>): ListZipper<A>? = if (list.isEmpty()) null else focusedAt(0, ArrayList(list))
     /** A zipper focused on the head of [list]. */
     fun <A> fromNonEmptyList(list: NonEmptyList<A>): ListZipper<A> = ListZipper(listOf(), list.head, list.tail)
 
@@ -50,21 +51,16 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
   val size: Int get() = lefts.size + 1 + rights.size
   /** Moves the focus one step left, or returns [Maybe.None] at the first element. */
   fun left(): Maybe<ListZipper<A>> =
-    if (lefts.isEmpty()) Maybe.None()
-    else Maybe.Just(ListZipper(lefts.dropLast(1), lefts.last(), listOf(focus) + rights))
+    if (lefts.isEmpty()) Maybe.None() else Maybe.Just(moveTo(index - 1))
   /** Moves the focus one step right, or returns [Maybe.None] at the last element. */
   fun right(): Maybe<ListZipper<A>> =
-    if (rights.isEmpty()) Maybe.None()
-    else Maybe.Just(ListZipper(lefts + focus, rights.first(), rights.drop(1)))
+    if (rights.isEmpty()) Maybe.None() else Maybe.Just(moveTo(index + 1))
   /** Moves the focus to the first element. */
   fun start(): ListZipper<A> = moveTo(0)
   /** Moves the focus to the last element. */
   fun end(): ListZipper<A> = moveTo(size - 1)
   /** Moves the focus to [position], clamped to the valid range. */
-  fun moveTo(position: Int): ListZipper<A> = toList().let { all ->
-    val i = position.coerceIn(0, all.size - 1)
-    ListZipper(all.take(i), all[i], all.drop(i + 1))
-  }
+  fun moveTo(position: Int): ListZipper<A> = focusedAt(position.coerceIn(0, size - 1), sharedElements() ?: toList())
   /** Replaces the focus with `f(focus)`. */
   fun modify(f: (A) -> A): ListZipper<A> = copy(focus = f(focus))
   /** Replaces the focus with [value]. */
@@ -73,8 +69,7 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
   fun toList(): List<A> = lefts + focus + rights
   /** All elements in order as a [NonEmptyList]. */
   fun toNonEmptyList(): NonEmptyList<A> =
-    if (lefts.isEmpty()) NonEmptyList(focus, rights)
-    else NonEmptyList(lefts.first(), lefts.drop(1) + focus + rights)
+    if (lefts.isEmpty()) NonEmptyList(focus, rights) else NonEmptyList(lefts.first(), lefts.drop(1) + focus + rights)
 
   // Functor
   /** Applies [f] to every element, keeping the focus position. */
@@ -105,7 +100,36 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
   fun <G, B> traverse(applicative: Applicative<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse(applicative, f, this)
   /** Like [traverse], but only needs an [Apply] because the zipper is never empty. */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse1(apply, f, this)
+
+  private fun sharedElements(): List<A>? {
+    val left = lefts as? ZipperSlice ?: return null
+    val right = rights as? ZipperSlice ?: return null
+    val elements = left.elements
+    // A data-class copy can replace the focus or combine slices from different positions.
+    return elements.takeIf {
+      right.elements === it && left.offset == 0 && right.offset == index + 1 &&
+        right.size == it.size - right.offset && it[index] === focus
+    }
+  }
 }
 
 /** Creates a [ListZipper] focused on the head of this [NonEmptyList]. */
 fun <A> NonEmptyList<A>.toListZipper(): ListZipper<A> = ListZipper.fromNonEmptyList(this)
+
+private fun <A> focusedAt(index: Int, elements: List<A>): ListZipper<A> =
+  ListZipper(
+    ZipperSlice(elements, 0, index),
+    elements[index],
+    ZipperSlice(elements, index + 1, elements.size - index - 1)
+  )
+
+private class ZipperSlice<A>(
+  val elements: List<A>,
+  val offset: Int,
+  override val size: Int
+) : AbstractList<A>(), RandomAccess {
+  override fun get(index: Int): A {
+    if (index !in indices) throw IndexOutOfBoundsException("Index: $index, size: $size")
+    return elements[offset + index]
+  }
+}
