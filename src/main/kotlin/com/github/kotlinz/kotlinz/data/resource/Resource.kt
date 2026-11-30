@@ -30,8 +30,10 @@ class Resource<A>(val allocate: IO<Pair<A, IO<Unit>>>): K1<Resource.T, A> {
     /** Downcasts a higher-kinded representation back to [Resource]. */
     fun <A> narrow(v: K1<T, A>): Resource<A> = v as Resource<A>
 
-    /** Creates a resource from an [acquire] effect and a [release] function for the acquired value. */
-    fun <A> make(acquire: IO<A>, release: (A) -> IO<Unit>): Resource<A> = Resource(acquire fmap { a -> Pair(a, release(a)) })
+    /** Creates a resource from an [acquire] effect and a [release] function invoked during cleanup. */
+    fun <A> make(acquire: IO<A>, release: (A) -> IO<Unit>): Resource<A> =
+      Resource(acquire fmap { a -> Pair(a, IO { release(a).unsafeRun() }) })
+
     /** Lifts an [IO] into a resource that needs no release. */
     fun <A> liftIO(io: IO<A>): Resource<A> = Resource(io fmap { a -> Pair(a, IO.pure(Unit)) })
 
