@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
@@ -40,8 +41,15 @@ class StateT<F, S, A>(val monad: Monad<F>, val run: (S) -> K1<F, Pair<A, S>>) : 
         fun <F, S, A> pure(monad: Monad<F>, v: A): StateT<F, S, A> = instance<F, S>(monad).pure(v)
         /** Flattens a nested StateT. */
         fun <F, S, A> join(monad: Monad<F>, v: K1<K2<T, F, S>, K1<K2<T, F, S>, A>>): StateT<F, S, A> = instance<F, S>(monad).join(v)
-        /** Builds a StateT using monad comprehension syntax. */
+        /** Builds a StateT over a single-shot base monad, whose bind callback runs at most once per bind. Use [fxReplay] for branching base monads. */
         fun <F, S, A> fx(monad: Monad<F>, block: suspend MonadScope<K2<T, F, S>>.() -> A): StateT<F, S, A> = narrow(instance<F, S>(monad).fx(block))
+
+        /**
+         * Builds a StateT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, S, A> fxReplay(monad: Monad<F>, block: suspend MonadScope<K2<T, F, S>>.() -> A): StateT<F, S, A> =
+            narrow(instance<F, S>(monad).fxReplay(block))
 
         // MonadState
         /** Returns the current state as the value. */
