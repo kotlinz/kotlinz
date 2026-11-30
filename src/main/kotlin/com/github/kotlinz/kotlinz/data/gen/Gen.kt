@@ -86,8 +86,19 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
 
     private const val DOUBLE_UNIT = 1.0 / (1L shl 53)
 
-    private fun <A> collect(size: Int, gen: Gen<A>, seed: Seed): Pair<List<A>, Seed> =
-      (1..size).fold(Pair(emptyList(), seed)) { (acc, s), _ -> gen.run(s).let { (a, next) -> Pair(acc + a, next) } }
+    private fun <A> collect(size: Int, gen: Gen<A>, seed: Seed): Pair<List<A>, Seed> {
+      if (size <= 0) return Pair(emptyList(), seed)
+
+      var currentSeed = seed
+      val values = buildList(size) {
+        repeat(size) {
+          val (value, nextSeed) = gen.run(currentSeed)
+          add(value)
+          currentSeed = nextSeed
+        }
+      }
+      return Pair(values, currentSeed)
+    }
   }
 
   // Monad

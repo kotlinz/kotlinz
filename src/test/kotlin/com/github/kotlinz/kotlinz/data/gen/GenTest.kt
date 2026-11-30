@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.gen
 
+import com.github.kotlinz.kotlinz.data.state.State
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -78,6 +79,27 @@ class GenTest : DescribeSpec({
             it("should generate lists of a fixed or generated size") {
                 Gen.listOf(4, Gen.int()).sample(3L).size shouldBe 4
                 samples(Gen.listOf(Gen.choose(0, 3), Gen.int())).map { it.size }.toSet() shouldBe setOf(0, 1, 2, 3)
+            }
+
+            it("should match the values and final seed of sequential generator calls") {
+                val element = Gen.long()
+                val list = Gen.listOf(3, element)
+                listOf(42L, -7L).forEach { rawSeed ->
+                    val seed = Seed(rawSeed)
+                    val (first, secondSeed) = element.run(seed)
+                    val (second, thirdSeed) = element.run(secondSeed)
+                    val (third, finalSeed) = element.run(thirdSeed)
+
+                    list.run(seed) shouldBe Pair(listOf(first, second, third), finalSeed)
+                }
+            }
+
+            it("should return an empty list and preserve the seed for non-positive sizes") {
+                val element = Gen<Int>(State { error("Element generator must not run") })
+                val seed = Seed(42L)
+
+                Gen.listOf(0, element).run(seed) shouldBe Pair(emptyList<Int>(), seed)
+                Gen.listOf(-1, element).run(seed) shouldBe Pair(emptyList<Int>(), seed)
             }
         }
 
