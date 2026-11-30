@@ -48,7 +48,19 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     /** Same as [empty]. */
     fun <A> mzero(): Parser<A> = monad.mzero()
     /** Tries each parser in order and returns the first success. */
-    fun <A> choice(vararg parsers: Parser<A>): Parser<A> = parsers.fold(empty()) { acc, p -> acc orElse p }
+    fun <A> choice(vararg parsers: Parser<A>): Parser<A> {
+      val alternatives = parsers.copyOf()
+      return Parser { input, position ->
+        var error = ParseError(position, emptySet())
+        for (alternative in alternatives) {
+          when (val result = alternative.run(input, position)) {
+            is ParseResult.Success -> return@Parser error.prependTo(result)
+            is ParseResult.Failure -> error = error merge result.error
+          }
+        }
+        ParseResult.Failure(error)
+      }
+    }
 
     // Primitives
     /** Always fails, reporting [expected] at the current offset. */
