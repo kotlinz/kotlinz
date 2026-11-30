@@ -2,12 +2,15 @@ package com.github.kotlinz.kotlinz.data.listt
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
+import com.github.kotlinz.kotlinz.data.chain.Chain
+import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
+import com.github.kotlinz.kotlinz.type.monad.MonadRec
 
 /** One step of a [ListT]: `None` at the end, or the next element with the rest of the stream. */
 typealias ListTStep<F, A> = Maybe<Pair<A, ListT<F, A>>>
@@ -94,11 +97,30 @@ class ListT<F, A>(val monad: Monad<F>, private val step: () -> K1<F, ListTStep<F
         monad.fmap({ s: ListTStep<F, A> -> s fmap { (a, rest) -> Pair(a, rest.take(n - 1)) } }, run)
     }
 
-    /** Runs the whole stream and collects its elements; diverges on infinite streams. */
-    fun toList(): K1<F, List<A>> = monad.bind({ s: ListTStep<F, A> ->
+    /**
+     * Runs the whole stream and collects its elements in order; diverges on infinite streams.
+     * Collection uses stack-safe recursion when the base monad implements [MonadRec].
+     */
+    fun toList(): K1<F, List<A>> =
+        if (monad is MonadRec<F>) collectRec(monad) else collect(Chain())
+
+    private fun collectRec(base: MonadRec<F>): K1<F, List<A>> {
+        val first = run
+        val start = ListT(monad) { first }
+        return base.tailRecM(start to Chain<A>()) { (stream, values) ->
+            stream.monad.fmap({ step: ListTStep<F, A> ->
+                when (step) {
+                    is Maybe.Just -> Either.Left(step.value.second to values.append(step.value.first))
+                    is Maybe.None -> Either.Right(values.toList())
+                }
+            }, stream.run)
+        }
+    }
+
+    private fun collect(values: Chain<A>): K1<F, List<A>> = monad.bind({ s: ListTStep<F, A> ->
         when (s) {
-            is Maybe.Just -> monad.fmap({ rest: List<A> -> listOf(s.value.first) + rest }, s.value.second.toList())
-            is Maybe.None -> monad.pure(emptyList())
+            is Maybe.Just -> s.value.second.collect(values.append(s.value.first))
+            is Maybe.None -> monad.pure(values.toList())
         }
     }, run)
 
