@@ -7,7 +7,16 @@ import com.github.kotlinz.kotlinz.type.monad.Monad
 interface NonEmptyListMonad: Monad<NonEmptyList.T>, NonEmptyListApplicative, NonEmptyListFunctor {
   override fun <A> join(v: K1<NonEmptyList.T, K1<NonEmptyList.T, A>>): NonEmptyList<A> {
     val list = NonEmptyList.narrow(v)
-    return list.tail.fold(NonEmptyList.narrow(list.head)) { acc, m -> acc + NonEmptyList.narrow(m) }
+    val first = NonEmptyList.narrow(list.head)
+    if (list.tail.isEmpty()) return first
+    return NonEmptyList(first.head, buildList {
+      addAll(first.tail)
+      list.tail.forEach {
+        val inner = NonEmptyList.narrow(it)
+        add(inner.head)
+        addAll(inner.tail)
+      }
+    })
   }
 
   override fun <A, B> bind(f: (A) -> K1<NonEmptyList.T, B>, v: K1<NonEmptyList.T, A>): NonEmptyList<B> {
