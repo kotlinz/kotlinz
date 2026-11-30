@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.nonemptylist
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.law.MonadLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -9,6 +10,14 @@ class NonEmptyListTest : DescribeSpec({
         it("should preserve a null head when converting from a list") {
             NonEmptyList.fromList(listOf<String?>(null, "x")) shouldBe nonEmptyListOf(null, "x")
             NonEmptyList.fromList(emptyList<String?>()) shouldBe null
+        }
+
+        context("as Applicative") {
+            it("should apply each function to every value in function order") {
+                val functions = nonEmptyListOf<(Int) -> Int>({ it + 10 }, { it * 2 }, { -it })
+
+                (nonEmptyListOf(1, 2, 3) ap functions) shouldBe nonEmptyListOf(11, 12, 13, 2, 4, 6, -1, -2, -3)
+            }
         }
 
         context("as Monad") {
@@ -24,6 +33,14 @@ class NonEmptyListTest : DescribeSpec({
 
             context("with String") {
                 it("should satisfy laws") { law.assertSatisfyingMonadLaw("Monad Law") }
+            }
+
+            it("should join inner lists in order") {
+                val lists = nonEmptyListOf<K1<NonEmptyList.T, Int>>(
+                    nonEmptyListOf(1, 2), nonEmptyListOf(3), nonEmptyListOf(4, 5, 6)
+                )
+
+                NonEmptyList.join(lists) shouldBe nonEmptyListOf(1, 2, 3, 4, 5, 6)
             }
 
             it("should bind every element") {
