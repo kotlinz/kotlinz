@@ -1,12 +1,22 @@
 package com.github.kotlinz.kotlinz.data.listt
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.eval.Eval
+import com.github.kotlinz.kotlinz.data.eval.EvalMonadRec
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonadRec
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.io.IOMonadIO
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
+import com.github.kotlinz.kotlinz.type.monad.Monad
+import com.github.kotlinz.kotlinz.type.monad.MonadRec
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -79,6 +89,47 @@ class ListTTest : DescribeSpec({
             }
         }
 
+        context("collection") {
+            it("should collect a large finite stream over Identity in order") {
+                val base: Monad<Identity.T> = object : IdentityMonadRec {}
+                val values = (0 until 100_000).toList()
+                Identity.narrow(ListT.fromList(base, values).toList()).value shouldBe values
+            }
+
+            it("should build the first step immediately and run effects in order with a lazy MonadRec") {
+                val base = object : EvalMonadRec {}
+                val log = mutableListOf<String>()
+                fun step(value: Int, tail: ListT<Eval.T, Int>): ListT<Eval.T, Int> = ListT(base) {
+                    log += "build $value"
+                    Eval.later {
+                        log += "run $value"
+                        Maybe.Just(value to tail)
+                    }
+                }
+                val result = Eval.narrow(step(1, step(2, ListT.empty(base))).toList())
+                log shouldBe listOf("build 1")
+                result.value shouldBe listOf(1, 2)
+                log shouldBe listOf("build 1", "run 1", "build 2", "run 2")
+            }
+
+            fun branchingStream(base: Monad<ListK.T>): ListT<ListK.T, Int> {
+                val tail = ListT(base) {
+                    listKOf(Maybe.Just(2 to ListT.empty(base)), Maybe.Just(3 to ListT.fromList(base, listOf(4))))
+                }
+                return ListT(base) { listKOf(Maybe.Just(1 to tail), Maybe.None()) }
+            }
+
+            it("should collect independent branches with Monad") {
+                val base = object : ListKMonad {}
+                ListK.narrow(branchingStream(base).toList()).value shouldBe listOf(listOf(1, 2), listOf(1, 3, 4), emptyList())
+            }
+
+            it("should collect independent branches with MonadRec") {
+                ListK.narrow(branchingStream(BranchingMonadRec).toList()).value shouldBe
+                    listOf(listOf(1, 2), listOf(1, 3, 4), emptyList())
+            }
+        }
+
         context("fx") {
             it("should enumerate combinations with replay") {
                 val pairs = ListT.fx(identity) { Pair(ids(1, 2).bind(), ids("a", "b").bind()) }
@@ -87,3 +138,20 @@ class ListTTest : DescribeSpec({
         }
     }
 })
+
+private object BranchingMonadRec : ListKMonad, MonadRec<ListK.T> {
+    override fun <A, B> tailRecM(a: A, f: (A) -> K1<ListK.T, Either<A, B>>): ListK<B> {
+        val pending = ArrayDeque<Iterator<Either<A, B>>>()
+        pending.addLast(ListK.narrow(f(a)).value.iterator())
+        return ListK(buildList {
+            while (pending.isNotEmpty()) {
+                val branch = pending.last()
+                if (!branch.hasNext()) pending.removeLast()
+                else when (val step = branch.next()) {
+                    is Either.Left -> pending.addLast(ListK.narrow(f(step.value)).value.iterator())
+                    is Either.Right -> add(step.value)
+                }
+            }
+        })
+    }
+}
