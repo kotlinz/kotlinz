@@ -39,9 +39,18 @@ class ParserTest : DescribeSpec({
                 observe(alt.orElse(alt.orElse(x, y), z)) shouldBe observe(alt.orElse(x, alt.orElse(y, z)))
             }
 
-            it("should satisfy MonadPlus zero laws") {
+            it("should satisfy MonadPlus left zero") {
                 observe(alt.bind({ c: Char -> Parser.pure(c) }, alt.mzero<Char>())) shouldBe observe(alt.mzero<Char>())
-                observe(alt.bind({ _: Char -> alt.mzero<Char>() }, a)).forEach { (it is ParseResult.Failure) shouldBe true }
+            }
+
+            it("should satisfy MonadPlus right zero while preserving failure diagnostics") {
+                val zero = alt.mzero<Char>()
+                val bound = a bind { zero }
+
+                observe(bound).map { it is ParseResult.Failure } shouldBe
+                    observe(zero).map { it is ParseResult.Failure }
+                bound.parse("a") shouldBe ParseResult.Failure(ParseError(1, emptySet()))
+                zero.parse("a") shouldBe ParseResult.Failure(ParseError(0, emptySet()))
             }
         }
 
@@ -102,6 +111,40 @@ class ParserTest : DescribeSpec({
 
             it("should describe errors with line and column") {
                 ParseError(4, setOf("'a'", "'b'")).describe("xy\nzw") shouldBe "line 2, column 2: expected 'a' or 'b'"
+            }
+        }
+
+        context("recursive expressions") {
+            val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) fmap { it.joinToString("").toInt() }
+            lateinit var expr: Parser<Int>
+            val atom = number orElse (Parser.char('(') keepRight Parser.defer { expr } keepLeft Parser.char(')'))
+            expr = Parser.fx {
+                val head = atom.bind()
+                val tail = Parser.many(Parser.char('+') keepRight atom).bind()
+                head + tail.sum()
+            }
+
+            it("should report a parse failure at the deferred depth limit") {
+                val input = "(".repeat(10_000) + "1" + ")".repeat(10_000)
+                expr.parseAll(input) shouldBe ParseResult.Failure(ParseError(65, setOf("maximum parser recursion depth (64)")))
+            }
+
+            it("should parse expressions at the supported depth boundary") {
+                val input = "(".repeat(64) + "1" + ")".repeat(64)
+                expr.parseAll(input) shouldBe ParseResult.Success(1, input.length, ParseError(input.length, setOf("'+'")))
+            }
+
+            it("should parse nested expressions and reset depth between sibling calls") {
+                val input = List(100) { "((2+3))" }.joinToString("+")
+                (expr.parseAll(input) as ParseResult.Success).value shouldBe 500
+            }
+
+            it("should preserve error positions and backtrack after a malformed nested expression") {
+                val input = "1+(2+"
+                val error = ParseError(5, setOf("digit", "'('"))
+                expr.parseAll(input) shouldBe ParseResult.Failure(error)
+                val fallback = Parser.string(input) fmap { 42 }
+                ((expr keepLeft Parser.eof()) orElse fallback).parseAll(input) shouldBe ParseResult.Success(42, 5, error)
             }
         }
 
