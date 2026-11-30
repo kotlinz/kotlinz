@@ -2,7 +2,7 @@ plugins {
     kotlin("jvm") version "2.4.21"
     jacoco
     `maven-publish`
-    id("pl.allegro.tech.build.axion-release") version "1.21.4"
+    id("pl.allegro.tech.build.axion-release") version "1.21.5"
     id("org.jetbrains.dokka") version "2.3.0"
 }
 
