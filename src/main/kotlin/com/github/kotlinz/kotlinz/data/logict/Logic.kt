@@ -33,6 +33,6 @@ object Logic {
 /** Returns the first result of a pure search, if any. */
 fun <A> LogicT<Identity.T, A>.observe(): Maybe<A> = Identity.narrow(observeT()).value
 /** Returns every result of a pure search; diverges on infinite searches. */
-fun <A> LogicT<Identity.T, A>.observeAll(): List<A> = Identity.narrow(observeAllT()).value
+fun <A> LogicT<Identity.T, A>.observeAll(): List<A> = collectPure(this)
 /** Returns at most [n] results of a pure search. */
-fun <A> LogicT<Identity.T, A>.observeMany(n: Int): List<A> = Identity.narrow(observeManyT(n)).value
+fun <A> LogicT<Identity.T, A>.observeMany(n: Int): List<A> = collectPure(this, n)
