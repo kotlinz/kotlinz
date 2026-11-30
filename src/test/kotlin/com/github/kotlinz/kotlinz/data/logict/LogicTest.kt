@@ -24,6 +24,28 @@ class LogicTest : DescribeSpec({
                 nats(0).observeMany(5) shouldBe listOf(0, 1, 2, 3, 4)
                 (nats(0) bind { if (it % 3 == 0) Logic.pure(it) else Logic.empty() }).observeMany(3) shouldBe listOf(0, 3, 6)
             }
+
+            it("should collect 100,000 results in order") {
+                val expected = (0 until 100_000).toList()
+                val search = LogicT.fromList(Logic.monad, expected)
+                search.observeAll() shouldBe expected
+                search.observeMany(expected.size) shouldBe expected
+            }
+
+            it("should leave deferred branches beyond the limit unevaluated") {
+                var runs = 0
+                val deferred = Logic.defer {
+                    runs += 1
+                    Logic.pure(3)
+                }
+                val search = Logic.of(1, 2) orElse deferred
+                deferred.observeMany(0) shouldBe emptyList<Int>()
+                deferred.observeMany(-1) shouldBe emptyList<Int>()
+                search.observeMany(2) shouldBe listOf(1, 2)
+                runs shouldBe 0
+                search.observeMany(4) shouldBe listOf(1, 2, 3)
+                runs shouldBe 1
+            }
         }
 
         context("fairness") {
