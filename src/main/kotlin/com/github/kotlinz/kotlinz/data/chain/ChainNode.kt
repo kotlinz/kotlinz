@@ -7,7 +7,7 @@ internal sealed class ChainNode<A>(val size: Int) {
   class Empty<A>: ChainNode<A>(0)
   class Single<A>(val value: A): ChainNode<A>(1)
   class Wrap<A>(val values: List<A>): ChainNode<A>(values.size)
-  class Concat<A>(val left: ChainNode<A>, val right: ChainNode<A>): ChainNode<A>(left.size + right.size)
+  class Concat<A>(val left: ChainNode<A>, val right: ChainNode<A>): ChainNode<A>(Math.addExact(left.size, right.size))
 
   /** Splits off the first element by walking down the left spine, without recursion. */
   fun uncons(): Maybe<Pair<A, Chain<A>>> {
