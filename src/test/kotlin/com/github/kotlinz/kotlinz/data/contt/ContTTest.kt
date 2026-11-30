@@ -91,6 +91,26 @@ class ContTTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should bind a shift that invokes its continuation once over Identity") {
+                val singleShot = ContT.shift<Int, Identity.T, Int>(identity) { k ->
+                    ContT.lift(identity, k(2))
+                }
+                val program = ContT.fx<Int, Identity.T, Int>(identity) { singleShot.bind() * 10 }
+
+                program.eval() shouldBe Identity(20)
+            }
+
+            it("should support a shift that invokes its continuation twice through explicit bind over Identity") {
+                val multiShot = ContT.shift<Int, Identity.T, Int>(identity) { k ->
+                    val first = Identity.narrow(k(1)).value
+                    val second = Identity.narrow(k(2)).value
+                    ContT.pure(identity, first + second)
+                }
+                val program = multiShot bind { ContT.pure(identity, it * 10) }
+
+                program.eval() shouldBe Identity(30)
+            }
+
             it("should sequence with early exit") {
                 val program = ContT.callCC<Int, Identity.T, Int, Int>(identity) { exit ->
                     ContT.fx(identity) {
