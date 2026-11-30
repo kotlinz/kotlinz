@@ -59,10 +59,7 @@ fun <S, T, A, B, G> Traversal<S, T, A, B>.traverseOf(applicative: Applicative<G>
   Star.narrow(runTraversing(object : StarTraversing<G> { override val applicative = applicative }, Star(f))).run(s)
 
 /** Collects every focus in order. */
-fun <S, T, A, B> Traversal<S, T, A, B>.getAll(s: S): List<A> {
-  val list = object : ForgetTraversing<List<A>> { override val monoid = MonoidOf(listOf<A>()) { a, b -> a + b } }
-  return Forget.narrow(runTraversing(list, Forget<List<A>, A, B> { listOf(it) })).run(s)
-}
+fun <S, T, A, B> Traversal<S, T, A, B>.getAll(s: S): List<A> = toListOf(s)
 
 /** Replaces every focus with [b]. */
 fun <S, T, A, B> Traversal<S, T, A, B>.set(b: B): (S) -> T = modify { b }

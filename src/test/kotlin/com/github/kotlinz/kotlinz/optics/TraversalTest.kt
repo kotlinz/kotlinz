@@ -38,6 +38,28 @@ class TraversalTest : DescribeSpec({
       Traversal.maybe<Int, Int>().getAll(Maybe.None()) shouldBe listOf()
     }
 
+    it("should collect empty and populated lists in order through both entry points") {
+      val each = Traversal.list<Int?, String>()
+      listOf(emptyList(), listOf(3, null, 1, 3)).forEach { values ->
+        each.getAll(values) shouldBe values
+        each.toListOf(values) shouldBe values
+      }
+    }
+
+    it("should preserve focus order across composed traversals") {
+      val each = Traversal.list<List<Int>, List<Int>>() andThen Traversal.list<Int, Int>()
+      val values = listOf(listOf(3, 1), emptyList(), listOf(4, 1))
+      each.getAll(values) shouldBe listOf(3, 1, 4, 1)
+      each.toListOf(values) shouldBe listOf(3, 1, 4, 1)
+    }
+
+    it("should collect a large flat list through both entry points") {
+      val each = Traversal.list<Int, Int>()
+      val values = (0 until 20_000).toList()
+      each.getAll(values) shouldBe values
+      each.toListOf(values) shouldBe values
+    }
+
     it("should traverse with an applicative") {
       val half = { n: Int -> if (n % 2 == 0) Maybe.Just(n / 2) else Maybe.None() }
       Traversal.list<Int, Int>().traverseOf(maybe, half, listOf(2, 4)) shouldBe Maybe.Just(listOf(1, 2))
