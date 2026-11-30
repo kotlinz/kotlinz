@@ -103,7 +103,10 @@ class SelectiveTest : DescribeSpec({
 
             it("should collect every possible effect") {
                 Const.select(type, c<Either<Int, Int>>("cond"), c<(Int) -> Int>("then")) shouldBe c<Int>("condthen")
-                selective.ifS(c("c"), c<Int>("t"), c("e")) shouldBe c<Int>("cte")
+                selective.branch(c<Either<Int, String>>("cond;"), c<(Int) -> Int>("left;"), c<(String) -> Int>("right;")) shouldBe
+                    c<Int>("cond;left;right;")
+                selective.ifS(c("cond;"), c<Int>("then;"), c("else;")) shouldBe c<Int>("cond;then;else;")
+                selective.whenS(c("cond;"), c("act;")) shouldBe c<Unit>("cond;act;")
             }
         }
 
@@ -118,6 +121,16 @@ class SelectiveTest : DescribeSpec({
                 SelectiveLaw(selective, eqState).assertSatisfyingSelectiveLaw(
                     selective.pure(left<Int, Int>(2)), selective.pure(left<Int, (Int) -> Int>(3)), selective.pure(add),
                     selective.pure(right<Int, Int>(1)), left<Int, Int>(1), selective.pure(inc), selective.pure { n: Int -> n * 2 })
+            }
+
+            it("should use the chosen branch result and skip the other state update") {
+                val positive = State { s: Int -> Pair(s > 0, s) }
+                val thenBranch = State { s: Int -> Pair("then", s + 1) }
+                val elseBranch = State { s: Int -> Pair("else", s - 1) }
+                val result = State.narrow(selective.ifS(positive, thenBranch, elseBranch))
+
+                result.run(5) shouldBe Pair("then", 6)
+                result.run(0) shouldBe Pair("else", -1)
             }
 
             it("should run the effect only when the condition holds") {
