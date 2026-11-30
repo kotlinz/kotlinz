@@ -43,6 +43,29 @@ class ResourceTest : DescribeSpec({
                 e.suppressed.map { it.message } shouldBe listOf("release")
             }
 
+            it("should propagate a throwing release callback after successful use") {
+                val releaseFailure = IllegalArgumentException("release")
+                val resource = Resource.make(IO.pure(Unit)) { throw releaseFailure }
+
+                val error = shouldThrow<IllegalArgumentException> {
+                    resource.use { IO { log += "use" } }.unsafeRun()
+                }
+                error shouldBe releaseFailure
+                log shouldBe listOf("use")
+            }
+
+            it("should suppress a throwing release callback when use fails") {
+                val useFailure = IllegalStateException("use")
+                val releaseFailure = IllegalArgumentException("release")
+                val resource = Resource.make(IO.pure(Unit)) { throw releaseFailure }
+
+                val error = shouldThrow<IllegalStateException> {
+                    resource.use<Unit> { IO { throw useFailure } }.unsafeRun()
+                }
+                error shouldBe useFailure
+                error.suppressed.toList() shouldBe listOf(releaseFailure)
+            }
+
             it("should be lazy and rerunnable") {
                 val program = tracked("a").use { IO.pure(it) }
                 log shouldBe listOf()
@@ -67,10 +90,16 @@ class ResourceTest : DescribeSpec({
                 log shouldBe listOf("release a")
             }
 
-            it("should release in reverse order of acquisition") {
-                val both = tracked("a") bind { a -> tracked("b") fmap { b -> a + b } }
+            it("should invoke release callbacks in reverse order of acquisition") {
+                fun resource(name: String): Resource<String> =
+                    Resource.make(IO { log += "acquire $name"; name }) {
+                        log += "callback $it"
+                        IO { log += "release $it" }
+                    }
+
+                val both = resource("a") bind { a -> resource("b") fmap { b -> a + b } }
                 both.use { IO { log += "use $it" } }.unsafeRun()
-                log shouldBe listOf("acquire a", "acquire b", "use ab", "release b", "release a")
+                log shouldBe listOf("acquire a", "acquire b", "use ab", "callback b", "release b", "callback a", "release a")
             }
 
             it("should release acquired resources when a later acquisition fails") {
