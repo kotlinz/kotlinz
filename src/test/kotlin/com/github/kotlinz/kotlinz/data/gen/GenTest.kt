@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.gen
 
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
@@ -13,7 +14,7 @@ class GenTest : DescribeSpec({
 
         context("as Monad") {
             val law = ObservedMonadLaw(object : GenMonad {}) { g -> seeds.map { Gen.narrow(g).run(Seed(it)) } }
-            val f = { x: Int -> Gen.choose(0, x + 10) }
+            val f = { x: Int -> Gen.choose(minOf(0, x), maxOf(0, x)) }
             val g = { x: Int -> Gen.boolean() fmap { if (it) x else -x } }
 
             it("should satisfy laws") { law.assertSatisfyingMonadLaw(3, Gen.int(), f, g) }
@@ -41,6 +42,11 @@ class GenTest : DescribeSpec({
         }
 
         context("primitives") {
+            it("should reject reversed bounds and empty ranges at construction") {
+                shouldThrow<IllegalArgumentException> { Gen.choose(2, 0) }
+                shouldThrow<IllegalArgumentException> { Gen.int(1..0) }
+            }
+
             it("should keep choose within its inclusive bounds") {
                 val values = samples(Gen.choose(-2, 3))
                 values.all { it in -2..3 } shouldBe true
@@ -59,6 +65,11 @@ class GenTest : DescribeSpec({
         }
 
         context("combinators") {
+            it("should reject empty choices at construction") {
+                shouldThrow<IllegalArgumentException> { Gen.elements<Int>() }
+                shouldThrow<IllegalArgumentException> { Gen.oneOf<Int>() }
+            }
+
             it("should pick elements and generators") {
                 samples(Gen.elements("a", "b", "c")).toSet() shouldBe setOf("a", "b", "c")
                 samples(Gen.oneOf(Gen.pure(1), Gen.choose(10, 11))).toSet() shouldContainAll setOf(1, 10, 11)
