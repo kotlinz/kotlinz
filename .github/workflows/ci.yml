@@ -16,7 +16,19 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew build
-      - uses: codecov/codecov-action@v7
-        with:
-          files: build/reports/jacoco/test/jacocoTestReport.xml
-          token: ${{ secrets.CODECOV_TOKEN }}
+      - name: Report test coverage
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from xml.etree import ElementTree
+
+          report = ElementTree.parse("build/reports/jacoco/test/jacocoTestReport.xml")
+          print("## Test coverage\n")
+          print("| Metric | Covered | Total | Coverage |")
+          print("| --- | ---: | ---: | ---: |")
+          for metric in ("LINE", "BRANCH"):
+              counter = report.find(f"./counter[@type='{metric}']")
+              covered = int(counter.attrib["covered"])
+              total = covered + int(counter.attrib["missed"])
+              coverage = f"{covered / total:.2%}" if total else "N/A"
+              print(f"| {metric.title()} | {covered} | {total} | {coverage} |")
+          PY
