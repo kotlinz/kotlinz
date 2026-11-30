@@ -40,6 +40,41 @@ class MonusTest : DescribeSpec({
             Monus.monus(clazz, aab, ac).count("c") shouldBe 0
         }
         it("should reject non-positive counts") { shouldThrow<IllegalArgumentException> { MultisetMonoid(mapOf("a" to 0)) } }
+        it("should preserve counts and monoid operations after the source map changes") {
+            val source = mutableMapOf("a" to 2, "b" to 1)
+            val multiset = MultisetMonoid(counts = source)
+            val originalHash = multiset.hashCode()
+
+            source["a"] = -1
+            source.remove("b")
+            source["c"] = 3
+
+            multiset.counts shouldBe mapOf("a" to 2, "b" to 1)
+            multiset.count("a") shouldBe 2
+            multiset shouldBe aab
+            multiset.hashCode() shouldBe originalHash
+            multiset.op(multiset, multiset.mzero()) shouldBe aab
+            multiset.monus(multiset, ac) shouldBe listOf("a", "b").toMultisetMonoid()
+        }
+        it("should prevent mutation through the exposed map and its entries") {
+            val multiset = listOf("a", "b").toMultisetMonoid()
+            val (counts) = multiset
+            val mutableCounts = counts as MutableMap<String, Int>
+
+            shouldThrow<UnsupportedOperationException> { mutableCounts["a"] = -1 }
+            shouldThrow<UnsupportedOperationException> { mutableCounts.entries.first().setValue(-1) }
+            multiset.counts shouldBe mapOf("a" to 1, "b" to 1)
+        }
+        it("should snapshot and validate replacement counts when copying") {
+            val source = mutableMapOf("a" to 1, "c" to 1)
+            val copy = aab.copy(counts = source)
+            source.clear()
+
+            copy shouldBe ac
+            aab.copy() shouldBe aab
+            shouldThrow<UnsupportedOperationException> { (copy.counts as MutableMap<String, Int>).clear() }
+            shouldThrow<IllegalArgumentException> { aab.copy(counts = mapOf("a" to -1)) }
+        }
     }
 
     describe("Set Monoid") {
