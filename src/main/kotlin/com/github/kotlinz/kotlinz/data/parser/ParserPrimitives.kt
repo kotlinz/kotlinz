@@ -14,8 +14,20 @@ internal fun eofParser(): Parser<Unit> = Parser { input, position ->
 
 internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {
   val parser by lazy(f)
-  return Parser { input, position -> parser.run(input, position) }
+  return Parser { input, position ->
+    val depth = deferredDepth.get() ?: 0
+    if (depth >= maxDeferredDepth) return@Parser failure(position, "maximum parser recursion depth ($maxDeferredDepth)")
+    deferredDepth.set(depth + 1)
+    try {
+      parser.run(input, position)
+    } finally {
+      if (depth == 0) deferredDepth.remove() else deferredDepth.set(depth)
+    }
+  }
 }
+
+private const val maxDeferredDepth = 64
+private val deferredDepth = ThreadLocal<Int>()
 
 internal fun <A> manyParser(p: Parser<A>): Parser<List<A>> = Parser { input, position ->
   val attempts = generateSequence(Attempt(position, p.run(input, position))) { it.next(p, input) }.toList()
