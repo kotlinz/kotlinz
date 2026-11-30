@@ -114,14 +114,38 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        val digit = Parser.satisfy("digit") { it.isDigit() }
+        val number = Parser.some(digit) bind { digits ->
+            digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
+        }
+
+        context("integer lists") {
+            val list = Parser.char('[') keepRight Parser.sepBy(number, Parser.char(',')) keepLeft Parser.char(']')
+
+            it("should accept the largest Int in a list") {
+                (list.parseAll("[1,2147483647,3]") as ParseResult.Success).value shouldBe listOf(1, Int.MAX_VALUE, 3)
+            }
+
+            it("should report out-of-range literals in a list") {
+                val expected = setOf("digit", "integer in 0..2147483647")
+                list.parseAll("[2147483648]") shouldBe ParseResult.Failure(ParseError(11, expected))
+                list.parseAll("[1,2147483648]") shouldBe ParseResult.Failure(ParseError(13, expected))
+            }
+        }
+
         context("recursive expressions") {
-            val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) fmap { it.joinToString("").toInt() }
             lateinit var expr: Parser<Int>
             val atom = number orElse (Parser.char('(') keepRight Parser.defer { expr } keepLeft Parser.char(')'))
             expr = Parser.fx {
                 val head = atom.bind()
                 val tail = Parser.many(Parser.char('+') keepRight atom).bind()
                 head + tail.sum()
+            }
+
+            it("should check the range of nested integer literals") {
+                (expr.parseAll("(2147483647)") as ParseResult.Success).value shouldBe Int.MAX_VALUE
+                expr.parseAll("(2147483648)") shouldBe
+                    ParseResult.Failure(ParseError(11, setOf("digit", "integer in 0..2147483647")))
             }
 
             it("should report a parse failure at the deferred depth limit") {

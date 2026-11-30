@@ -19,7 +19,9 @@ import com.github.kotlinz.kotlinz.syntax.fx
  *
  * ```kotlin
  * val digit = Parser.satisfy("digit") { it.isDigit() }
- * val number = Parser.some(digit) fmap { it.joinToString("").toInt() }
+ * val number = Parser.some(digit) bind { digits ->
+ *   digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
+ * }
  * val list = Parser.char('[') keepRight Parser.sepBy(number, Parser.char(',')) keepLeft Parser.char(']')
  * list.parseAll("[1,22,3]") // Success([1, 22, 3], 8)
  * ```
