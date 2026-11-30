@@ -38,6 +38,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Writer.fx`, `Tuple2.fx`, `RWS.fx` | `fx` | monoid class |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
+| `StateT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx`, `AccumT.fx`, `RWST.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
@@ -144,30 +145,30 @@ check(result == listKOf(2, 4, 6))
 check(executions == 4)
 ```
 
-To use `fxReplay` with a transformer over a multi-shot monad, call it on the transformer's instance:
+Use `StateT.fxReplay` when the inner monad can produce multiple branches:
 
 ```kotlin
-import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKMonad
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.statet.StateT
-import com.github.kotlinz.kotlinz.data.statet.StateTMonad
-import com.github.kotlinz.kotlinz.syntax.fxReplay
 
 val list = object : ListKMonad {}
-val stateT = object : StateTMonad<ListK.T, Int> { override val monad = list }
-val program = StateT.narrow(stateT.fxReplay {
+val program = StateT.fxReplay(list) {
   val a = StateT(list) { s: Int -> listKOf(Pair(1, s + 1), Pair(2, s + 2)) }.bind()
   a * 10
-})
+}
 check(program.run(0) == listKOf(Pair(10, 1), Pair(20, 2)))
 ```
+
+For other transformers that need replay and lack a replay-based helper, call the `fxReplay` extension on
+the transformer's monad instance.
 
 ## Caveats
 
 - **Pick the right variant.** Calling the one-shot `fx` on a multi-shot monad (for example
   `object : ListKMonad {}.fx { ... }`) does not produce a meaningful result and can fail at runtime with a
-  `ClassCastException`. The companion helpers already choose the right variant.
+  `ClassCastException`. Each companion helper uses the implementation listed above. Use `StateT.fx` with a
+  single-shot inner monad and `StateT.fxReplay` with a branching inner monad.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
 - **Not stack-safe for long blocks.** Every `bind()` nests the rest of the block inside the monad's `bind`, so a
   block that binds many times (for example `repeat(100_000) { m.bind() }`) can throw `StackOverflowError` even for
