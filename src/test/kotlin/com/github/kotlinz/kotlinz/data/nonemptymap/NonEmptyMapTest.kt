@@ -1,12 +1,18 @@
 package com.github.kotlinz.kotlinz.data.nonemptymap
 
+import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKApplicative
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
 import com.github.kotlinz.kotlinz.data.nonemptylist.nonEmptyListOf
+import com.github.kotlinz.kotlinz.data.state.State
+import com.github.kotlinz.kotlinz.data.state.StateMonad
 import com.github.kotlinz.kotlinz.law.Foldable1Law
 import com.github.kotlinz.kotlinz.law.FoldableLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
@@ -80,6 +86,34 @@ class NonEmptyMapTest : DescribeSpec({
                 m.traverse(maybe, positive) shouldBe Maybe.Just(m)
                 (m + ("d" to -1)).traverse1(maybe, positive) shouldBe Maybe.None()
                 NonEmptyMap.sequence1(maybe, nonEmptyMapOf("a" to Maybe.Just(1))) shouldBe Maybe.Just(nonEmptyMapOf("a" to 1))
+            }
+            it("should preserve insertion order in large Identity results") {
+                val identity = object : IdentityMonad {}
+                val entries = (4096 downTo 1).associateWith { it * 2 }
+                val input = requireNotNull(NonEmptyMap.fromMap(entries))
+                val expected = entries.map { (key, value) -> key to -value }
+                listOf(input.traverse(identity) { Identity(-it) }, input.traverse1(identity) { Identity(-it) })
+                    .forEach { NonEmptyMap.narrow(Identity.narrow(it).value).toMap().toList() shouldBe expected }
+            }
+            it("should run effects in insertion order") {
+                val state = object : StateMonad<List<Int>> {}
+                val input = nonEmptyMapOf("c" to 3, "a" to 1, "b" to 2)
+                val effect = { value: Int -> State { seen: List<Int> -> (value * 10) to (seen + value) } }
+                listOf(input.traverse(state, effect), input.traverse1(state, effect)).forEach { traversal ->
+                    val (result, seen) = State.narrow(traversal).run(emptyList())
+                    seen shouldBe listOf(3, 1, 2)
+                    NonEmptyMap.narrow(result).toMap().toList() shouldBe listOf("c" to 30, "a" to 10, "b" to 20)
+                }
+            }
+            it("should keep each applicative branch independent") {
+                val list = object : ListKApplicative {}
+                val input = nonEmptyMapOf("b" to 2, "a" to 1)
+                val choices = { value: Int -> listKOf(value, -value) }
+                val expected = listOf(2 to 1, 2 to -1, -2 to 1, -2 to -1)
+                    .map { (b, a) -> listOf("b" to b, "a" to a) }
+                listOf(input.traverse(list, choices), input.traverse1(list, choices)).forEach { traversal ->
+                    ListK.narrow(traversal).value.map { NonEmptyMap.narrow(it).toMap().toList() } shouldBe expected
+                }
             }
         }
 
