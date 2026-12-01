@@ -105,19 +105,27 @@ class ParserTest : DescribeSpec({
                 Parser.choice(*alternatives).parse("b") shouldBe ParseResult.Success('b', 1)
             }
 
-            it("should report a failure when all 100,000 alternatives fail") {
-                Parser.choice(*Array(100_000) { a }).parse("b") shouldBe
-                    ParseResult.Failure(ParseError(0, setOf("'a'")))
+            it("should report 100,000 distinct expectations in alternative order") {
+                val labels = List(100_000) { "alternative $it" }
+                val alternatives = labels.map { Parser.fail<Unit>(it) }.toTypedArray()
+
+                val result = Parser.choice(*alternatives).parse("") as ParseResult.Failure
+                result.error.position shouldBe 0
+                result.error.expected.toList() shouldBe labels
             }
 
             it("should retain expectations only at the furthest failure and merge ties") {
-                val p = Parser.choice(a keepRight b, b, a keepRight Parser.char('c'))
-                p.run("xad", 1) shouldBe ParseResult.Failure(ParseError(2, setOf("'b'", "'c'")))
+                val p = Parser.choice(Parser.char('z'), a keepRight b, b, a keepRight Parser.char('c'), a keepRight b)
+                val result = p.run("xad", 1) as ParseResult.Failure
+                result.error.position shouldBe 2
+                result.error.expected.toList() shouldBe listOf("'b'", "'c'")
             }
 
             it("should merge prior failures with the successful alternative's hint") {
                 val p = Parser.choice((a keepRight b) fmap { listOf(it) }, Parser.many(a))
-                p.run("xac", 1) shouldBe ParseResult.Success(listOf('a'), 2, ParseError(2, setOf("'b'", "'a'")))
+                val result = p.run("xac", 1) as ParseResult.Success
+                result shouldBe ParseResult.Success(listOf('a'), 2, ParseError(2, setOf("'b'", "'a'")))
+                result.hint?.expected?.toList() shouldBe listOf("'b'", "'a'")
             }
 
             it("should fail without expectations when there are no alternatives") {
