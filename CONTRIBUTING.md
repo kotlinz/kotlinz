@@ -11,6 +11,7 @@ so you run the same Gradle version as CI.
 ```
 
 This is the command CI runs to compile the library and run the Kotest suite.
+Kotlin compiler warnings in library sources fail the build.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
 
 ## Documentation checks
