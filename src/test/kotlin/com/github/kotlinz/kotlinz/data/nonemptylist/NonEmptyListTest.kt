@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.law.MonadLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.LinkedList
 
 class NonEmptyListTest : DescribeSpec({
     describe("NonEmptyList") {
@@ -53,9 +54,41 @@ class NonEmptyListTest : DescribeSpec({
                 nonEmptyListOf(1, 2, 3).extract() shouldBe 1
             }
 
+            it("should duplicate a singleton as its only suffix") {
+                val list = nonEmptyListOf(1)
+
+                list.duplicate().toList() shouldBe listOf(list)
+            }
+
+            it("should keep later suffixes in order and independent of the original mutable tail") {
+                val tail = LinkedList(listOf(2, 3, 4))
+                val list = NonEmptyList(1, tail)
+                val suffixes = list.duplicate()
+
+                tail[1] = 30
+                tail.add(5)
+
+                (suffixes.head === list) shouldBe true
+                NonEmptyList.narrow(suffixes.head).toList() shouldBe listOf(1, 2, 30, 4, 5)
+                suffixes.tail.map { NonEmptyList.narrow(it).toList() } shouldBe
+                    listOf(listOf(2, 3, 4), listOf(3, 4), listOf(4))
+            }
+
             it("should extend over suffixes") {
                 val sums = nonEmptyListOf(1, 2, 3).extend { NonEmptyList.narrow(it).toList().sum() }
                 sums shouldBe nonEmptyListOf(6, 5, 3)
+            }
+
+            it("should snapshot later suffixes before invoking the callback") {
+                val tail = mutableListOf(2, 3, 4)
+                val list = NonEmptyList(1, tail)
+                val heads = list.extend {
+                    val head = NonEmptyList.narrow(it).head
+                    if (head == 1) tail.clear()
+                    head
+                }
+
+                heads shouldBe nonEmptyListOf(1, 2, 3, 4)
             }
         }
     }
