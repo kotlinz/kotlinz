@@ -30,3 +30,12 @@ end
 unless deploy['if'] == "github.event_name != 'pull_request'"
   abort 'The docs deploy job must exclude pull requests.'
 end
+
+jobs.each_value do |job|
+  references = [job['uses'], *job.fetch('steps', []).map { |step| step['uses'] }]
+  references.compact.reject { |reference| reference.start_with?('./') }.each do |reference|
+    unless reference.match?(/@[0-9a-f]{40}\z/)
+      abort "External Docs action must be pinned to a full commit SHA: #{reference}"
+    end
+  end
+end
