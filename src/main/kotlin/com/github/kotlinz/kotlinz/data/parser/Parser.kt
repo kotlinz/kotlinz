@@ -78,7 +78,7 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     /**
      * Builds the parser lazily on first use; needed for recursive grammars.
      *
-     * At most 64 deferred calls may be active on the current thread. Further calls fail
+     * At most 64 deferred calls may be active within a parse run. Further calls fail
      * at their starting offset and participate in backtracking like other parse failures.
      */
     fun <A> defer(f: () -> Parser<A>): Parser<A> = deferParser(f)
@@ -118,7 +118,7 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
   infix fun label(name: String): Parser<A> = Parser { input, position -> relabel(run(input, position), position, name) }
 
   /** Runs the parser from the start of [input]; trailing input is allowed. */
-  fun parse(input: String): ParseResult<A> = run(input, 0)
+  fun parse(input: String): ParseResult<A> = withFreshDeferredDepth { run(input, 0) }
   /** Runs the parser from the start of [input] and requires it to consume everything. */
   fun parseAll(input: String): ParseResult<A> = (this keepLeft eof()).parse(input)
 }
