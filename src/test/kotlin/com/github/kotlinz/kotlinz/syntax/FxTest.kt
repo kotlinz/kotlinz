@@ -15,6 +15,7 @@ import com.github.kotlinz.kotlinz.data.state.get
 import com.github.kotlinz.kotlinz.data.state.put
 import com.github.kotlinz.kotlinz.data.trying.Try
 import com.github.kotlinz.kotlinz.data.writer.Writer
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -59,6 +60,23 @@ class FxTest : DescribeSpec({
             val result = Eval.fx { Eval.later { evaluated = true; 1 }.bind() + 1 }
             evaluated shouldBe false
             result.value shouldBe 2
+        }
+
+        it("should restart Eval after a failure and memoize the successful result") {
+            var attempts = 0
+            val result = Eval.fx {
+                attempts += 1
+                val n = Eval.now(7).bind()
+                if (attempts == 1) error("transient")
+                n
+            }
+
+            attempts shouldBe 0
+            shouldThrow<IllegalStateException> { result.value }.message shouldBe "transient"
+            attempts shouldBe 1
+            result.value shouldBe 7
+            result.value shouldBe 7
+            attempts shouldBe 2
         }
 
         it("should defer IO effects and allow running repeatedly") {
