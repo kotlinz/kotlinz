@@ -23,6 +23,10 @@ kotlin {
     jvmToolchain(17)
 }
 
+tasks.compileKotlin {
+    compilerOptions.allWarningsAsErrors.set(true)
+}
+
 java {
     withSourcesJar()
 }
