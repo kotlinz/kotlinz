@@ -86,8 +86,8 @@ class Writer<W: Monoid<*, W>, A> (val type: Class<W>, val run: Pair<A, W>) : K2<
     fun <V: Monoid<*, V>, B> bimap(f: (W) -> V, g: (A) -> B): Writer<V, B> = narrow(bifunctor.bimap(f, g, this))
     /** Maps the log. */
     infix fun <V: Monoid<*, V>> first(f: (W) -> V): Writer<V, A> = narrow(bifunctor.first(f, this))
-    /** Maps the value. */
-    infix fun <B> second(g: (A) -> B): Writer<W, B> = narrow(bifunctor.second(g, this))
+    /** Maps the value, keeping the log. */
+    infix fun <B> second(g: (A) -> B): Writer<W, B> = fmap(g)
     private val bifunctor = object: WriterBifunctor {}
 
     /** Two writers are equal when their `(value, log)` pairs are equal. */
