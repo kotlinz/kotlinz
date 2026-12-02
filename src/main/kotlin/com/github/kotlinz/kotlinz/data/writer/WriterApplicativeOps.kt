@@ -27,4 +27,4 @@ interface WriterApplicativeOps<W: Monoid<*, W>>: ApplicativeOps<K1<Writer.T, W>>
       i3 ap (i2 ap (i1 fmap f.curried()))
     }
   }
-} 
+}
