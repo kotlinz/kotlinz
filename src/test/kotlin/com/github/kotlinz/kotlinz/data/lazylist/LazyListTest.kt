@@ -49,6 +49,22 @@ class LazyListTest : DescribeSpec({
         context("as Alternative") {
             it("should satisfy laws") { AlternativeLaw(object : LazyListAlternative {}).assertSatisfyingAlternativeLaw(xs, lazyListOf(4), LazyList.empty()) }
             it("should concatenate") { (xs orElse lazyListOf(4)) shouldBe lazyListOf(1, 2, 3, 4) }
+            it("should consume deeply left-associated appends in order") {
+                val values = 0 until 100_000
+                val appended = values.fold(LazyList.empty<Int>()) { acc, n -> acc + LazyList.pure(n) }
+                appended.head() shouldBe Maybe.Just(0)
+                appended.toList() shouldBe values.toList()
+            }
+            it("should defer the right operand until the left prefix is exhausted") {
+                var calls = 0
+                val right = LazyList.defer { calls++; LazyList.pure(4) }
+                val appended = (LazyList.empty<Int>() + xs) + right
+                appended.take(3).toList() shouldBe listOf(1, 2, 3)
+                calls shouldBe 0
+                appended.drop(3).head() shouldBe Maybe.Just(4)
+                appended.toList() shouldBe listOf(1, 2, 3, 4)
+                calls shouldBe 1
+            }
         }
 
         context("as Foldable and Traversable") {

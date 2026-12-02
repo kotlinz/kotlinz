@@ -24,7 +24,10 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * LazyList.fx { lazyListOf(1, 2).bind() * 10 } // LazyList(10, 20)
  * ```
  */
-class LazyList<A> private constructor(private val cell: Lazy<Cell<A>>): K1<LazyList.T, A> {
+class LazyList<A> private constructor(
+  private val cell: Lazy<Cell<A>>,
+  @Volatile private var append: Append<A>? = null
+): K1<LazyList.T, A> {
   /** Witness type used to encode `LazyList` as a higher-kinded `K1<LazyList.T, A>`. */
   class T
 
@@ -33,7 +36,16 @@ class LazyList<A> private constructor(private val cell: Lazy<Cell<A>>): K1<LazyL
     class Cons<A>(val head: A, val tail: LazyList<A>): Cell<A>()
   }
 
-  internal val step: Cell<A> get() = cell.value
+  internal val step: Cell<A> get() {
+    val evaluated = cell.value
+    if (append != null) append = null
+    return evaluated
+  }
+
+  internal fun concat(other: LazyList<A>): LazyList<A> {
+    val append = Append(this, other)
+    return LazyList(lazy { append.step() }, append)
+  }
 
   companion object {
     /** Downcasts a higher-kinded `K1<LazyList.T, A>` back to [LazyList]. */
@@ -170,6 +182,28 @@ class LazyList<A> private constructor(private val cell: Lazy<Cell<A>>): K1<LazyL
     .toList()
 
   private fun evaluatedCons(): Cell.Cons<A>? = if (cell.isInitialized()) cell.value as? Cell.Cons else null
+
+  private class Append<A>(val left: LazyList<A>, val right: LazyList<A>) {
+    fun step(): Cell<A> {
+      var current = left
+      var pending: LazyList<A>? = right
+      while (true) {
+        val nested = current.append
+        if (nested != null && !current.cell.isInitialized()) {
+          // Keep pending operands right-associated so the tail can resume in order.
+          pending = pending?.let { nested.right.concat(it) } ?: nested.right
+          current = nested.left
+        } else {
+          val remaining = pending
+          val cell = current.step
+          if (remaining == null) return cell
+          if (cell is Cell.Cons) return Cell.Cons(cell.head, cell.tail.concat(remaining))
+          current = remaining
+          pending = null
+        }
+      }
+    }
+  }
 }
 
 /** Creates a finite [LazyList] from the given values. */
