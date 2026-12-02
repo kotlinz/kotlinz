@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
+import com.github.kotlinz.kotlinz.data.nonemptylist.NonEmptyList
 import com.github.kotlinz.kotlinz.data.nonemptylist.nonEmptyListOf
 import com.github.kotlinz.kotlinz.law.ComonadLaw
 import com.github.kotlinz.kotlinz.law.Foldable1Law
@@ -13,14 +14,55 @@ import com.github.kotlinz.kotlinz.law.FoldableLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
 import com.github.kotlinz.kotlinz.law.Traversable1Law
 import com.github.kotlinz.kotlinz.law.TraversableLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.Collections
 
 class ListZipperTest : DescribeSpec({
     describe("ListZipper") {
         val z = ListZipper(listOf(1, 2), 3, listOf(4, 5))
         val samples = listOf(z, ListZipper.of(1), ListZipper.of(1, 2), ListZipper(listOf(1, 2), 3, listOf()))
         val positive = { x: Int -> if (x > 0) Maybe.Just(x) else Maybe.None<Int>() }
+
+        context("construction") {
+            it("should snapshot both sides supplied to the constructor or copy") {
+                val lefts = mutableListOf(1, 2)
+                val rights = mutableListOf(4, 5)
+                val original = ListZipper(lefts, 3, rights)
+                val copied = z.copy(lefts = lefts, rights = rights)
+
+                lefts.clear()
+                rights.clear()
+
+                listOf(original, copied).forEach { zipper ->
+                    zipper.toList() shouldBe listOf(1, 2, 3, 4, 5)
+                    zipper.left() shouldBe Maybe.Just(z.moveTo(1))
+                    zipper.right() shouldBe Maybe.Just(z.moveTo(3))
+                }
+            }
+            it("should snapshot the tail supplied by a non-empty list") {
+                val tail = mutableListOf(2)
+                val zipper = ListZipper.fromNonEmptyList(NonEmptyList(1, tail))
+
+                tail.clear()
+
+                zipper.toList() shouldBe listOf(1, 2)
+                zipper.right() shouldBe Maybe.Just(ListZipper(listOf(1), 2, emptyList()))
+            }
+            it("should reject mutation of exposed sides before and after a move") {
+                val original = ListZipper(mutableListOf(1, 2), 3, mutableListOf(4, 5, 6))
+                val moved = original.moveTo(3)
+
+                listOf(original, moved).forEach { zipper ->
+                    val (lefts, focus, rights) = zipper
+                    shouldThrow<UnsupportedOperationException> { Collections.swap(lefts, 0, 1) }
+                    shouldThrow<UnsupportedOperationException> { Collections.swap(rights, 0, 1) }
+                    (lefts + focus + rights) shouldBe listOf(1, 2, 3, 4, 5, 6)
+                    zipper.toList() shouldBe listOf(1, 2, 3, 4, 5, 6)
+                }
+            }
+        }
 
         context("navigation") {
             it("should move left and right") {
