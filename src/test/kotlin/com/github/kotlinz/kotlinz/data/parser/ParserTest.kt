@@ -142,6 +142,35 @@ class ParserTest : DescribeSpec({
                 result.error.expected.toList() shouldBe listOf("'b'", "'c'")
             }
 
+            it("should snapshot mutable expectations at the first tie for the furthest failure") {
+                val expected = linkedSetOf("initial")
+                val first = Parser<Char> { _, _ -> ParseResult.Failure(ParseError(1, expected)) }
+                val tie = Parser<Char> { _, _ ->
+                    expected.add("before tie")
+                    ParseResult.Failure(ParseError(1, setOf("tie")))
+                }
+                val later = Parser<Char> { _, _ ->
+                    expected.add("after tie")
+                    ParseResult.Failure(ParseError(1, setOf("later")))
+                }
+
+                val result = Parser.choice(first, tie, later).parse("a") as ParseResult.Failure
+                result.error.expected.toList() shouldBe listOf("initial", "before tie", "tie", "later")
+                expected.toList() shouldBe listOf("initial", "before tie", "after tie")
+            }
+
+            it("should carry updates to unmerged expectations into a success hint") {
+                val expected = linkedSetOf("initial")
+                val first = Parser<Char> { _, _ -> ParseResult.Failure(ParseError(1, expected)) }
+                val success = Parser<Char> { _, _ ->
+                    expected.add("before success")
+                    ParseResult.Success('a', 1)
+                }
+
+                val result = Parser.choice(first, success).parse("a") as ParseResult.Success
+                result.hint?.expected?.toList() shouldBe listOf("initial", "before success")
+            }
+
             it("should merge prior failures with the successful alternative's hint") {
                 val p = Parser.choice((a keepRight b) fmap { listOf(it) }, Parser.many(a))
                 val result = p.run("xac", 1) as ParseResult.Success

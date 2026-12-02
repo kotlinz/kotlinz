@@ -51,22 +51,30 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     fun <A> choice(vararg parsers: Parser<A>): Parser<A> {
       val alternatives = parsers.copyOf()
       return Parser { input, position ->
-        var furthest = position
-        var expected = linkedSetOf<String>()
+        var furthest = ParseError(position, emptySet())
+        var mergedExpectations: LinkedHashSet<String>? = null
         for (alternative in alternatives) {
           when (val result = alternative.run(input, position)) {
-            is ParseResult.Success -> return@Parser ParseError(furthest, expected).prependTo(result)
+            is ParseResult.Success -> return@Parser furthest.prependTo(result)
             is ParseResult.Failure -> {
               val error = result.error
-              if (error.position > furthest) {
-                furthest = error.position
-                expected = linkedSetOf()
+              when {
+                error.position > furthest.position -> {
+                  furthest = error
+                  mergedExpectations = null
+                }
+                error.position == furthest.position -> {
+                  val expected = mergedExpectations ?: furthest.expected.toCollection(linkedSetOf()).also {
+                    mergedExpectations = it
+                    furthest = ParseError(error.position, it)
+                  }
+                  expected.addAll(error.expected)
+                }
               }
-              if (error.position == furthest) expected.addAll(error.expected)
             }
           }
         }
-        ParseResult.Failure(ParseError(furthest, expected))
+        ParseResult.Failure(furthest)
       }
     }
 
