@@ -143,6 +143,41 @@ class ListTTest : DescribeSpec({
             }
         }
 
+        context("binding with MonadRec") {
+            val base = object : IdentityMonadRec {}
+
+            it("should skip 100,000 empty branches before yielding a value") {
+                val source = ListT.fromList(base, (0..100_000).toList())
+                val result = source bind { if (it == 100_000) ListT.pure(base, it) else ListT.empty(base) }
+
+                observe(result.take(1)) shouldBe listOf(100_000)
+            }
+
+            it("should finish after 100,000 empty branches") {
+                val source = ListT.fromList(base, (0 until 100_000).toList())
+
+                observe(source bind { ListT.empty<Identity.T, Int>(base) }) shouldBe emptyList<Int>()
+            }
+
+            it("should leave both tails lazy after yielding a value") {
+                val source = ListT.cons(base, 1, ListT.defer(base) { error("Source tail was forced") })
+                val result = source bind { value ->
+                    ListT.cons(base, value, ListT.defer(base) { error("Branch tail was forced") })
+                }
+
+                observe(result.take(1)) shouldBe listOf(1)
+            }
+
+            it("should finish each branch before advancing the source") {
+                val source = ListT.fromList(base, listOf(1, 2, 3))
+                val result = source bind { value ->
+                    if (value == 2) ListT.empty(base) else ListT.fromList(base, listOf(value, -value))
+                }
+
+                observe(result) shouldBe listOf(1, -1, 3, -3)
+            }
+        }
+
         context("fx") {
             it("should enumerate combinations with replay") {
                 val pairs = ListT.fx(identity) { Pair(ids(1, 2).bind(), ids("a", "b").bind()) }
