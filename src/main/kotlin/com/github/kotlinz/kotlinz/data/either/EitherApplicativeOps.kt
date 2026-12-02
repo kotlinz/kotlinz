@@ -26,4 +26,4 @@ interface EitherApplicativeOps<S>: ApplicativeOps<K1<Either.T, S>>, EitherMonad<
       i3 ap (i2 ap (i1 fmap f.curried()))
     }
   }
-} 
+}

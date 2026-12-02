@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.logict
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.type.monad.Monad
@@ -31,17 +32,25 @@ internal fun <A> collectPure(v: LogicT<Identity.T, A>, limit: Int? = null): List
     }
 }
 
-internal fun <F, A> collectAll(v: LogicT<F, A>): K1<F, List<A>> =
-    v.run({ a, next -> v.monad.fmap({ rest: List<A> -> listOf(a) + rest }, next()) }, { v.monad.pure(emptyList()) })
+internal fun <F, A> collectAll(v: LogicT<F, A>): K1<F, List<A>> {
+    val m = v.monad
+    val results = v.run<Chain<A>>({ a, next -> m.fmap({ it.prepend(a) }, next()) }, { m.pure(Chain.empty()) })
+    return m.fmap(Chain<A>::toList, results)
+}
 
 internal fun <F, A> collectMany(n: Int, v: LogicT<F, A>): K1<F, List<A>> {
     if (n <= 0) return v.monad.pure(emptyList())
+    return v.monad.fmap(Chain<A>::toList, collectSteps(n, v))
+}
+
+private fun <F, A> collectSteps(n: Int, v: LogicT<F, A>): K1<F, Chain<A>> {
+    if (n <= 0) return v.monad.pure(Chain.empty())
     return v.monad.bind({ step: Step<F, A> -> prependStep(n, v.monad, step) }, splitStep(v))
 }
 
-private fun <F, A> prependStep(n: Int, m: Monad<F>, step: Step<F, A>): K1<F, List<A>> = when (step) {
-    is Maybe.Just -> m.fmap({ rest: List<A> -> listOf(step.value.first) + rest }, collectMany(n - 1, step.value.second))
-    is Maybe.None -> m.pure(emptyList())
+private fun <F, A> prependStep(n: Int, m: Monad<F>, step: Step<F, A>): K1<F, Chain<A>> = when (step) {
+    is Maybe.Just -> m.fmap({ it.prepend(step.value.first) }, collectSteps(n - 1, step.value.second))
+    is Maybe.None -> m.pure(Chain.empty())
 }
 
 private fun <F, A> reflect(m: Monad<F>, next: () -> K1<F, Step<F, A>>): LogicT<F, A> = object : LogicT<F, A>(m) {
