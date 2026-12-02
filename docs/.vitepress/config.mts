@@ -51,6 +51,7 @@ function sidebar(): DefaultTheme.Sidebar {
         { text: 'Getting Started', link: '/getting-started' },
         { text: 'Guides Overview', link: '/guide' },
         { text: 'Higher-kinded Types', link: '/hkt' },
+        { text: 'Architecture', link: '/architecture' },
       ],
     },
     {
