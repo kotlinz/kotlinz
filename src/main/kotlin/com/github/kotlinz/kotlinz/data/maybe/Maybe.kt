@@ -5,7 +5,6 @@ import com.github.kotlinz.kotlinz.data.either.Either
 
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
@@ -52,8 +51,8 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
     /** Flattens a nested `Maybe<Maybe<A>>`. */
     fun <A> join(v: K1<T, K1<T, A>>): Maybe<A> = monad.join(v)
     private val monad = object: MaybeMonad {}
-    /** Runs a monadic block where `bind()` short-circuits on [None]. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Maybe<A> = narrow(monad.fx(block))
+    /** Runs a monadic block where `bind()` short-circuits on [None], unwinding active `finally` blocks. */
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Maybe<A> = MaybeFx<A>().run(block)
 
     // ApplicativeOps
     /** Lifts a unary function to operate on `Maybe` values. */
