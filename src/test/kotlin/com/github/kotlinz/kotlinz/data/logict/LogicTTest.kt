@@ -4,7 +4,11 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -33,6 +37,35 @@ class LogicTTest : DescribeSpec({
             val f = { x: Int -> LogicT.lift(io, IO { x + 1 }) orElse LogicT.pure(io, x) }
 
             it("should satisfy laws") { law.assertSatisfyingMonadLaw(1, LogicT.of(io, 1, 2), f, f) }
+        }
+
+        context("transformer observers") {
+            it("should collect Maybe results in search order") {
+                val maybe = object : MaybeMonad {}
+                val values = (0 until 64).toList()
+                val search = LogicT.fromList(maybe, values)
+
+                Maybe.narrow(search.observeAllT()) shouldBe Maybe.Just(values)
+                Maybe.narrow(search.observeManyT(32)) shouldBe Maybe.Just(values.take(32))
+            }
+
+            it("should collect independent result lists for each ListK branch") {
+                val list = object : ListKMonad {}
+                val search = LogicT.pure(list, 1) orElse LogicT.lift(list, listKOf(2, 3)) orElse LogicT.pure(list, 4)
+
+                ListK.narrow(search.observeAllT()) shouldBe listKOf(listOf(1, 2, 4), listOf(1, 3, 4))
+                ListK.narrow(search.observeManyT(2)) shouldBe listKOf(listOf(1, 2), listOf(1, 3))
+            }
+
+            it("should leave the next branch unevaluated at the observation limit") {
+                val io = object : IOMonad {}
+                val evaluated = mutableListOf<Int>()
+                val search = LogicT.lift(io, IO { 1.also(evaluated::add) }) orElse
+                    LogicT.lift(io, IO { 2.also(evaluated::add) })
+
+                IO.narrow(search.observeManyT(1)).unsafeRun() shouldBe listOf(1)
+                evaluated shouldBe listOf(1)
+            }
         }
 
         context("as MonadPlus") {
