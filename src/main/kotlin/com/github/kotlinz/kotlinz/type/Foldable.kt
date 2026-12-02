@@ -27,7 +27,9 @@ interface Foldable<T> {
     foldl(Monoid.mzero(type), { acc: M, a: A -> Monoid.op(type, acc, f(a)) }, v)
 
   /** Collects the elements into a list, preserving order. */
-  fun <A> toList(v: K1<T, A>): List<A> = foldr(listOf(), { a: A, acc: List<A> -> listOf(a) + acc }, v)
+  fun <A> toList(v: K1<T, A>): List<A> = buildList {
+    foldl(Unit, { _, a -> add(a) }, v)
+  }
   /** Counts the elements. */
   fun <A> length(v: K1<T, A>): Int = foldl(0, { acc: Int, _: A -> acc + 1 }, v)
   /** Returns true when there are no elements. */
