@@ -14,14 +14,8 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * Use it for computations that can fail with a typed error and should short-circuit on the first failure.
  * Right-biased: [fmap], [ap] and [bind] act on the [Right] value and pass a [Left] through unchanged.
  *
- * Instances: Functor, Applicative, Selective, Monad, MonadError (error type `L`), Foldable, Traversable and Bifunctor.
-
-=======
- * Instances: Functor, Applicative, Monad, MonadError (error type `L`), Foldable, Traversable, Bifunctor and Bifoldable.
-
- * Instances: Functor, Applicative, Monad, MonadError (error type `L`), Foldable, Traversable, Bifunctor, Bifoldable and, for a monoidal left type, Filterable and Witherable.
-
- * Instances: Functor, Applicative, Monad, MonadError (error type `L`), Foldable, Traversable, Bifunctor, Bifoldable and Bitraversable.
+ * Instances: Functor, Applicative, Selective, Monad, MonadError (error type `L`), Foldable, Traversable,
+ * Bifunctor, Bifoldable, Bitraversable and, for a monoidal left type, Filterable and Witherable.
  *
  * ```kotlin
  * val parse = { s: String -> s.toIntOrNull()?.let { Either.Right<String, Int>(it) } ?: Either.Left("not a number: $s") }

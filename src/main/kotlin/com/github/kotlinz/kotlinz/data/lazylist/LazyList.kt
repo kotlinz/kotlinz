@@ -25,7 +25,7 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * ```
  */
 class LazyList<A> private constructor(
-  private val cell: Lazy<Cell<A>>,
+  private val cell: Lazy<Cell<A>>?,
   @Volatile private var append: Append<A>? = null
 ): K1<LazyList.T, A> {
   /** Witness type used to encode `LazyList` as a higher-kinded `K1<LazyList.T, A>`. */
@@ -36,16 +36,12 @@ class LazyList<A> private constructor(
     class Cons<A>(val head: A, val tail: LazyList<A>): Cell<A>()
   }
 
-  internal val step: Cell<A> get() {
-    val evaluated = cell.value
-    if (append != null) append = null
-    return evaluated
-  }
+  // Clearing the volatile append publishes its result and releases the operands.
+  private var appendResult: Cell<A>? = null
 
-  internal fun concat(other: LazyList<A>): LazyList<A> {
-    val append = Append(this, other)
-    return LazyList(lazy { append.step() }, append)
-  }
+  internal val step: Cell<A> get() = append?.step(this) ?: cell?.value ?: checkNotNull(appendResult)
+
+  internal fun concat(other: LazyList<A>): LazyList<A> = LazyList(null, Append(this, other))
 
   companion object {
     /** Downcasts a higher-kinded `K1<LazyList.T, A>` back to [LazyList]. */
@@ -177,31 +173,44 @@ class LazyList<A> private constructor(
     if (k > 0) (list.step as? Cell.Cons)?.let { Pair(it.tail, k - 1) } else null
   }.last().first.step
 
-  private fun evaluatedPrefix(): List<String> = generateSequence(this) { it.evaluatedCons()?.tail }
-    .mapNotNull { list -> if (!list.cell.isInitialized()) "?" else list.evaluatedCons()?.let { it.head.toString() } }
-    .toList()
+  private fun evaluatedPrefix(): List<String> = buildList {
+    var cell = evaluatedCell()
+    while (cell is Cell.Cons) {
+      add(cell.head.toString())
+      cell = cell.tail.evaluatedCell()
+    }
+    if (cell == null) add("?")
+  }
 
-  private fun evaluatedCons(): Cell.Cons<A>? = if (cell.isInitialized()) cell.value as? Cell.Cons else null
+  private fun evaluatedCell(): Cell<A>? = when {
+    append != null -> null
+    cell == null -> appendResult
+    cell.isInitialized() -> cell.value
+    else -> null
+  }
+
+  private fun memoizeAppend(result: Cell<A>): Cell<A> = synchronized(this) {
+    appendResult ?: result.also {
+      appendResult = it
+      append = null
+    }
+  }
 
   private class Append<A>(val left: LazyList<A>, val right: LazyList<A>) {
-    @Volatile private var empty: Cell.Nil<A>? = null
-
-    fun step(): Cell<A> {
-      empty?.let { return it }
+    fun step(owner: LazyList<A>): Cell<A> {
       val pending = ArrayDeque<AppendFrame<A>>()
-      pending.addLast(AppendFrame(this))
+      pending.addLast(AppendFrame(owner, right))
       var current = left
       while (true) {
         val nested = current.append
-        val cached = nested?.empty
-        if (nested != null && cached == null && !current.cell.isInitialized()) {
-          pending.addLast(AppendFrame(nested))
+        if (nested != null) {
+          pending.addLast(AppendFrame(current, nested.right))
           current = nested.left
           continue
         }
 
-        when (val cell = cached ?: current.step) {
-          is Cell.Cons -> return pending.prependToTail(cell)
+        when (val cell = current.step) {
+          is Cell.Cons -> return pending.complete(cell)
           is Cell.Nil -> current = pending.nextAfterEmpty(cell) ?: return cell
         }
       }
@@ -215,22 +224,29 @@ class LazyList<A> private constructor(
           frame.right = null
           return right
         }
-        // Both operands were empty. A shared append can reuse this result on its next visit.
-        removeLast().append.empty = cell
+        removeLast().owner.memoizeAppend(cell)
       }
       return null
     }
 
-    private fun ArrayDeque<AppendFrame<A>>.prependToTail(cell: Cell.Cons<A>): Cell.Cons<A> {
-      // Keep pending operands right-associated so the tail can resume in order.
+    private fun ArrayDeque<AppendFrame<A>>.complete(cell: Cell.Cons<A>): Cell<A> {
+      // Keep the requested tail right-associated so traversing it does not revisit the left spine.
       val remaining = fold<AppendFrame<A>, LazyList<A>?>(null) { rest, frame ->
         frame.right?.let { right -> rest?.let { right.concat(it) } ?: right } ?: rest
       }
-      return remaining?.let { Cell.Cons(cell.head, cell.tail.concat(it)) } ?: cell
+      var prefix = cell
+      while (size > 1) {
+        val frame = removeLast()
+        prefix = frame.owner.memoizeAppend(prefix.appendRight(frame.right)) as Cell.Cons<A>
+      }
+      return removeLast().owner.memoizeAppend(cell.appendRight(remaining))
     }
+
+    private fun Cell.Cons<A>.appendRight(right: LazyList<A>?): Cell.Cons<A> =
+      right?.let { Cell.Cons(head, tail.concat(it)) } ?: this
   }
 
-  private class AppendFrame<A>(val append: Append<A>, var right: LazyList<A>? = append.right)
+  private class AppendFrame<A>(val owner: LazyList<A>, var right: LazyList<A>?)
 }
 
 /** Creates a finite [LazyList] from the given values. */

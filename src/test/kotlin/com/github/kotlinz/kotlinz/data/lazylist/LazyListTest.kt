@@ -58,7 +58,18 @@ class LazyListTest : DescribeSpec({
             it("should reuse empty results in deeply shared appends") {
                 val empty = (0 until 100_000).fold(LazyList.empty<Int>()) { acc, _ -> acc + acc }
                 (empty + LazyList.pure(1)).toList() shouldBe listOf(1)
+                empty.toString() shouldBe "LazyList()"
                 empty.isEmpty().shouldBeTrue()
+            }
+            it("should memoize the first cell of intermediate appends") {
+                val prefix = LazyList.pure(1) + LazyList.pure(2)
+                val appended = prefix + LazyList.pure(3)
+
+                prefix.toString() shouldBe "LazyList(?)"
+                appended.head() shouldBe Maybe.Just(1)
+                prefix.toString() shouldBe "LazyList(1, ?)"
+                prefix.toList() shouldBe listOf(1, 2)
+                appended.toList() shouldBe listOf(1, 2, 3)
             }
             it("should defer the right operand until the left prefix is exhausted") {
                 var calls = 0
