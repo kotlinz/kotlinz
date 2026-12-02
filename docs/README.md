@@ -5,6 +5,8 @@ API and its `check(...)` assertions hold. New to Kotlinz? Start with [Getting st
 guides are also published on the [project website](https://kotlinz.github.io/kotlinz/), next to the generated
 [API reference](https://kotlinz.github.io/kotlinz/api/).
 
+Contributing to the library? See [Architecture for contributors](architecture.md) for the source and test layout.
+
 ## Reading order
 
 1. **[Higher-kinded types and conventions](hkt.md)**: the `K1` / `T` encoding, `narrow`, instance interfaces vs.
