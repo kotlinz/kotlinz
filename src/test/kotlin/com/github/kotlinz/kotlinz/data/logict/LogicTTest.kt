@@ -4,6 +4,9 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import io.kotest.core.spec.style.DescribeSpec
@@ -15,6 +18,19 @@ class LogicTTest : DescribeSpec({
     describe("LogicT") {
         val instance = object : LogicTMonadLogic<Identity.T> { override val monad = Logic.monad }
         val observe = { v: K1<L, *> -> LogicT.narrow(v).observeAll() }
+
+        context("lift") {
+            it("should collect a singleton list in each ListK branch") {
+                val base = object : ListKMonad {}
+                val lifted = LogicT.lift(base, listKOf(1, 2))
+                ListK.narrow(lifted.observeAllT()).value shouldBe listOf(listOf(1), listOf(2))
+            }
+
+            it("should collect a singleton list over Identity") {
+                val lifted = LogicT.lift(Logic.monad, Identity(1))
+                Identity.narrow(lifted.observeAllT()) shouldBe Identity(listOf(1))
+            }
+        }
 
         context("as Monad") {
             val law = ObservedMonadLaw(instance, observe)
