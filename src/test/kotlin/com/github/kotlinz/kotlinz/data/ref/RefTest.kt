@@ -51,6 +51,16 @@ class RefTest : DescribeSpec({
                 val program = Ref.of(0) bind { r -> r.update { it + 1 } bind { r.update { it + 1 } } bind { r.get() } }
                 program.unsafeRun() shouldBe 2
             }
+
+            it("should compose cell operations with IO.fx") {
+                val program = IO.fx {
+                    val counter = Ref.of(0).bind()
+                    counter.update { it + 1 }.bind()
+                    counter.get().bind()
+                }
+                program.unsafeRun() shouldBe 1
+                program.unsafeRun() shouldBe 1
+            }
         }
 
         context("concurrency") {

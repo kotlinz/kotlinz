@@ -18,7 +18,7 @@ interface ForgetTraversing<R>: Traversing<Forget.T, R>, ForgetStrong<R>, ForgetC
   }
 }
 
-private fun <R> constApplicative(monoid: MonoidOf<R>) = object : Applicative<K1<Const.T, R>>, ConstFunctor<R> {
+internal fun <R> constApplicative(monoid: MonoidOf<R>): Applicative<K1<Const.T, R>> = object : Applicative<K1<Const.T, R>>, ConstFunctor<R> {
   override fun <A> pure(v: A): Const<R, A> = Const(monoid.empty)
 
   override fun <A, B> ap(f: K1<K1<Const.T, R>, (A) -> B>, v: K1<K1<Const.T, R>, A>): Const<R, B> =

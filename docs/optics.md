@@ -13,6 +13,7 @@ optics is plain function composition. You never need to touch profunctors direct
 | [`Prism<S, T, A, B>`](#prism) | one case of a sum type | `getMaybe` | `reverseGet`, `modify` | `Prism(getMaybe, reverseGet)`, `Prism.matching` |
 | [`Optional<S, T, A, B>`](#optional) | zero or one | `getMaybe` | `set`, `modify` | `Optional(getMaybe, set)`, `Optional.matching` |
 | [`Traversal<S, T, A, B>`](#traversal) | zero or more | `getAll` | `set`, `modify`, `traverseOf` | `Traversal(wander)`, `Traversal.fromTraversable` |
+| [`IndexedTraversal<S, T, A, B>`](#indexed-traversal) | zero or more with list positions | `getAll` | `modify`, `traverseOf` | `IndexedTraversal.list()`, `IndexedTraversal.listK()` |
 | [`Getter<S, A>`](#getter-and-fold) | exactly one, read-only | `view` | | `Getter(get)` |
 | [`Fold<S, A>`](#getter-and-fold) | zero or more, read-only | `toListOf`, `preview`, `foldMapOf` | | `Fold(toList)`, `Fold.fromFoldable` |
 | [`Setter<S, T, A, B>`](#setter) | zero or more, write-only | | `over`, `set` | `Setter(over)`, `Setter.fromFunctor` |
@@ -214,6 +215,44 @@ val each = Traversal.list<Int, Int>()
 val positive = { n: Int -> if (n > 0) Maybe.Just(n) else Maybe.None() }
 check(Maybe.narrow(each.traverseOf(object : MaybeMonad {}, positive, listOf(1, 2))) == Maybe.Just(listOf(1, 2)))
 check(Maybe.narrow(each.traverseOf(object : MaybeMonad {}, positive, listOf(1, -2))) == Maybe.None<List<Int>>())
+```
+
+## Indexed traversal
+
+`IndexedTraversal.list()` and `IndexedTraversal.listK()` attach a zero-based index to each element.
+`getAll` returns index-value pairs in list order, and `modify` and `traverseOf` pass the index and value
+to their callbacks. An outer `Lens` can locate the list, and an inner `Lens` can select a field.
+The index remains the element's position in that list.
+
+For example, validate each price in an order and include the one-based line number in every error.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.validated.Validated
+import com.github.kotlinz.kotlinz.data.validated.ValidatedApplicative
+import com.github.kotlinz.kotlinz.optics.IndexedTraversal
+import com.github.kotlinz.kotlinz.optics.Lens
+import com.github.kotlinz.kotlinz.optics.andThen
+
+data class Item(val name: String, val price: Int)
+data class Order(val id: Int, val items: List<Item>)
+
+val items = Lens({ o: Order -> o.items }, { o: Order, xs: List<Item> -> o.copy(items = xs) })
+val price = Lens({ i: Item -> i.price }, { i: Item, p: Int -> i.copy(price = p) })
+val prices = items andThen IndexedTraversal.list() andThen price
+
+val order = Order(1, listOf(Item("tea", -1), Item("cake", 450), Item("coffee", -2)))
+val validated = object : ValidatedApplicative<ListMonoid> { override val type = ListMonoid::class.java }
+val result = prices.traverseOf(validated, { index, amount ->
+  if (amount >= 0) Validated.valid(amount)
+  else Validated.invalid(ListMonoid(listOf("Line ${index + 1}: price must be nonnegative")))
+}, order)
+
+check(prices.getAll(order) == listOf(0 to -1, 1 to 450, 2 to -2))
+check(result == Validated.invalid<ListMonoid, Order>(ListMonoid(listOf(
+  "Line 1: price must be nonnegative",
+  "Line 3: price must be nonnegative"
+))))
 ```
 
 ## Getter and Fold
