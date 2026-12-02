@@ -89,6 +89,27 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("sepBy1") {
+            val items = Parser.sepBy1(a, Parser.char(','))
+
+            it("should parse a single item or a comma-separated list") {
+                (items.parseAll("a") as ParseResult.Success).value shouldBe listOf('a')
+                (items.parseAll("a,a") as ParseResult.Success).value shouldBe listOf('a', 'a')
+            }
+
+            it("should require an initial item") {
+                items.parseAll("") shouldBe ParseResult.Failure(ParseError(0, setOf("'a'")))
+            }
+
+            it("should report the missing item after a trailing separator") {
+                val input = "a,"
+                val result = items.parseAll(input) as ParseResult.Failure
+
+                result.error shouldBe ParseError(2, setOf("'a'"))
+                result.error.describe(input) shouldBe "line 1, column 3: expected 'a'"
+            }
+        }
+
         context("choice") {
             it("should stop at the first success among 100,000 alternatives") {
                 val unused = Parser<Char> { _, _ -> error("Unexpected alternative") }
