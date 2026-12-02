@@ -6,7 +6,10 @@ import com.github.kotlinz.kotlinz.type.order.Order
 interface NonEmptyListOrder<A>: Order<NonEmptyList<A>> {
   val orderA: Order<A>
 
-  override fun compare(a: NonEmptyList<A>, b: NonEmptyList<A>): Int = Order.list(orderA).compare(a.toList(), b.toList())
+  override fun compare(a: NonEmptyList<A>, b: NonEmptyList<A>): Int {
+    val headComparison = orderA.compare(a.head, b.head)
+    return if (headComparison != 0) headComparison else Order.list(orderA).compare(a.tail, b.tail)
+  }
 }
 
 /** Returns the [Order] instance for [NonEmptyList] derived from the given element instances. */
