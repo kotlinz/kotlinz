@@ -6,7 +6,10 @@ import com.github.kotlinz.kotlinz.type.arrow.ArrowChoice
 
 /** ArrowChoice instance for [Kleisli]. */
 interface KleisliArrowChoice<F> : ArrowChoice<Kleisli.T, F>, KleisliArrow<F>, KleisliChoice<F> {
+    // Preserve the public parameter names for named-argument calls.
+    @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
     override fun <A, B, C> left(f: K3<Kleisli.T, F, A, B>): Kleisli<F, Either<A, C>, Either<B, C>> = super<KleisliChoice>.left(f)
+    @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
     override fun <A, B, C> right(f: K3<Kleisli.T, F, A, B>): Kleisli<F, Either<C, A>, Either<C, B>> = super<KleisliChoice>.right(f)
 
     override fun <A, B, C, D> splitChoice(f: K3<Kleisli.T, F, A, B>, g: K3<Kleisli.T, F, C, D>): Kleisli<F, Either<A, C>, Either<B, D>> =
