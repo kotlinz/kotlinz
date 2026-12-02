@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKFoldable
 import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeFoldable
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
@@ -54,6 +55,15 @@ class ComposeTest : DescribeSpec({
 
             it("should satisfy laws") { FoldableLaw(foldable).assertSatisfyingFoldableLaw(compose) }
             it("should fold through both layers") { foldable.foldr("", { a: Int, acc: String -> "$a$acc" }, compose) shouldBe "13" }
+
+            it("should collect nested lists in order with empty inner lists and null elements") {
+                val listFoldable = object : ListKFoldable {}
+                val nested = Compose<ListK.T, ListK.T, Int?>(
+                    listKOf(listKOf(3, null, 1), listKOf(), listKOf(4, 2))
+                )
+
+                Compose.foldable(listFoldable, listFoldable).toList(nested) shouldBe listOf(3, null, 1, 4, 2)
+            }
         }
     }
 })
