@@ -29,7 +29,7 @@ class Writer<W: Monoid<*, W>, A> (val type: Class<W>, val run: Pair<A, W>) : K2<
     companion object {
         /** Downcasts a higher-kinded value to [Writer]. */
         fun <W: Monoid<*, W>, A> narrow(v: K1<K1<T, W>, A>) = v as Writer<W, A>
-        
+
         // Monad
         /** Wraps [v] with an empty log. */
         fun <W: Monoid<*, W>, A> pure(type: Class<W>, v: A): Writer<W, A> = monad(type).pure(v)
