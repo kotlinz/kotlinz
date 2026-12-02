@@ -26,4 +26,4 @@ interface ContApplicativeOps<R>: ApplicativeOps<K1<Cont.T, R>>, ContMonad<R> {
       i3 ap (i2 ap (i1 fmap f.curried()))
     }
   }
-} 
+}

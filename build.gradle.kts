@@ -4,6 +4,7 @@ plugins {
     `maven-publish`
     id("pl.allegro.tech.build.axion-release") version "1.21.5"
     id("org.jetbrains.dokka") version "2.3.0"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 scmVersion {
@@ -21,6 +22,17 @@ repositories {
 
 kotlin {
     jvmToolchain(17)
+}
+
+spotless {
+    format("kotlinWhitespace") {
+        target("src/**/*.kt", "*.gradle.kts")
+        trimTrailingWhitespace()
+    }
+}
+
+tasks.compileKotlin {
+    compilerOptions.allWarningsAsErrors.set(true)
 }
 
 java {
