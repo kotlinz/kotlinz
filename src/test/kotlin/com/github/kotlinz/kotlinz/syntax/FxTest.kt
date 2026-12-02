@@ -15,6 +15,7 @@ import com.github.kotlinz.kotlinz.data.state.get
 import com.github.kotlinz.kotlinz.data.state.put
 import com.github.kotlinz.kotlinz.data.trying.Try
 import com.github.kotlinz.kotlinz.data.writer.Writer
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -67,6 +68,50 @@ class FxTest : DescribeSpec({
             count shouldBe 0
             io.unsafeRun() shouldBe 10
             io.unsafeRun() shouldBe 20
+        }
+
+        it("should recover from a failed IO bind and run finally once per execution") {
+            var attempts = 0
+            var cleanups = 0
+            val failure = IllegalStateException("boom")
+            val io = IO.fx {
+                try {
+                    IO<Int> {
+                        attempts += 1
+                        throw failure
+                    }.bind()
+                } catch (caught: IllegalStateException) {
+                    (caught === failure) shouldBe true
+                    IO.pure(42).bind()
+                } finally {
+                    cleanups += 1
+                }
+            }
+
+            attempts shouldBe 0
+            cleanups shouldBe 0
+            io.unsafeRun() shouldBe 42
+            attempts shouldBe 1
+            cleanups shouldBe 1
+            io.unsafeRun() shouldBe 42
+            attempts shouldBe 2
+            cleanups shouldBe 2
+        }
+
+        it("should run finally before propagating an uncaught IO bind failure") {
+            var cleanups = 0
+            val failure = IllegalStateException("boom")
+            val io = IO.fx {
+                try {
+                    IO.raiseError<Int>(failure).bind()
+                } finally {
+                    cleanups += 1
+                }
+            }
+
+            val thrown = shouldThrow<IllegalStateException> { io.unsafeRun() }
+            (thrown === failure) shouldBe true
+            cleanups shouldBe 1
         }
 
         it("should read the environment") {
