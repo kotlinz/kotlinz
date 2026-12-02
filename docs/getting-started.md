@@ -110,6 +110,26 @@ check(Maybe.narrow(describe(object : MaybeFunctor {}, Maybe.Just(1))) == Maybe.J
 check(ListK.narrow(describe(object : ListKFunctor {}, listKOf(1, 2))) == listKOf("#1", "#2"))
 ```
 
+## FAQ and troubleshooting
+
+### Why is `State.fx` unresolved after installation?
+
+The examples in this guide follow the current source. The `0.3.0` tag predates `State.fx`. If you installed
+that version, check out the current source and run `./gradlew build` with JDK 17 to build the library and run
+its tests.
+
+### How do I call `Maybe` methods on a `K1<Maybe.T, A>` result?
+
+Generic type-class methods return the higher-kinded representation. Use `Maybe.narrow(result)` to recover
+the concrete `Maybe<A>` when the value came from the `Maybe` instance. See
+[`narrow`: getting the concrete type back](hkt.md#narrow-getting-the-concrete-type-back).
+
+### Why does the compiler reject a suspend call inside `fx`?
+
+`MonadScope` restricts suspension to operations in its scope, such as `.bind()`. Call unrelated suspend
+functions such as `delay` from the surrounding suspend function. See the
+[monad comprehension caveats](fx.md#caveats).
+
 ## Next steps
 
 - [Higher-kinded types and conventions](hkt.md) explains the `K1` encoding that everything else builds on.
