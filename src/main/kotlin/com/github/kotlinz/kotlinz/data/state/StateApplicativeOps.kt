@@ -26,4 +26,4 @@ interface StateApplicativeOps<S>: ApplicativeOps<K1<State.T, S>>, StateMonad<S> 
       i3 ap (i2 ap (i1 fmap f.curried()))
     }
   }
-} 
+}

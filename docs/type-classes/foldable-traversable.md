@@ -21,10 +21,33 @@ Instances: `Identity`, `Maybe`, `Either<L, _>` (folds the `Right`), `Try` (folds
 `NonEmptyList`, `Tuple2<S, _>`, the [data structures](../data-structures.md) `LazyList`, `Chain`, `Tree`,
 `NonEmptySet`, `NonEmptyMap<K, _>` and `ListZipper`, and the combinators `Compose`, `Product`, `Coproduct`.
 
-`foldl`, `foldr` and `foldMap` are members on these data types. `toList`, `length` and `isEmpty` are only on the
-instance interfaces.
+`foldl`, `foldr` and `foldMap` are members on these data types. Generic code can call `toList`, `length` and
+`isEmpty` through a `Foldable` instance, passing the value as an argument. When the concrete type is known,
+you can call these members directly without a `Foldable` instance:
+
+| Concrete type | Direct members |
+| --- | --- |
+| `NonEmptyList`, `ListZipper` | `toList()` |
+| `Chain`, `LazyList` | `toList()`, `isEmpty()` |
 
 ```kotlin
+import com.github.kotlinz.kotlinz.data.chain.chainOf
+import com.github.kotlinz.kotlinz.data.lazylist.lazyListOf
+import com.github.kotlinz.kotlinz.data.nonemptylist.nonEmptyListOf
+import com.github.kotlinz.kotlinz.data.zipper.ListZipper
+
+check(nonEmptyListOf(1, 2).toList() == listOf(1, 2))
+check(ListZipper.of(1, 2).toList() == listOf(1, 2))
+check(chainOf(1, 2).toList() == listOf(1, 2))
+check(chainOf<Int>().isEmpty())
+check(lazyListOf(1, 2).toList() == listOf(1, 2))
+check(lazyListOf<Int>().isEmpty())
+```
+
+The following example calls the generic operations through `ListKFoldable`:
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKFoldable
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
@@ -32,6 +55,7 @@ import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toSumMonoid
+import com.github.kotlinz.kotlinz.type.Foldable
 
 val numbers = listKOf(1, 2, 3, 4)
 
@@ -41,7 +65,7 @@ check(numbers.foldMap(SumMonoid::class.java) { it.toSumMonoid() } == SumMonoid(1
 check(numbers.foldMap(StringMonoid::class.java) { it.toString().toStringMonoid() } == StringMonoid("1234"))
 check(Maybe.None<Int>().foldl(42) { acc, x -> acc + x } == 42)
 
-val foldable = object : ListKFoldable {}
+val foldable: Foldable<ListK.T> = object : ListKFoldable {}
 check(foldable.length(numbers) == 4)
 check(foldable.toList(numbers) == listOf(1, 2, 3, 4))
 check(foldable.isEmpty(listKOf<Int>()))

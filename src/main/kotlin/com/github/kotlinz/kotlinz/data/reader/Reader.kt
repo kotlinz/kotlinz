@@ -24,7 +24,7 @@ class Reader<R, A>(val run: (R) -> A) : K2<Reader.T, R, A> {
     companion object {
         /** Downcasts a higher-kinded value back to [Reader]. */
         fun <R, A> narrow(v: K1<K1<T, R>, A>) = v as Reader<R, A>
-        
+
         // Monad
         /** Creates a [Reader] that ignores the environment and returns [v]. */
         fun <S, A> pure(v: A): Reader<S, A> = monad<S>().pure(v)
@@ -50,7 +50,7 @@ class Reader<R, A>(val run: (R) -> A) : K2<Reader.T, R, A> {
         fun <S, A, B, C> liftM2(f: (A,  B) -> C) =  monadOps<S>().liftM2(f)
         /** Lifts a ternary function into [Reader] using the Monad instance. */
         fun <S, A, B, C, D> liftM3(f: (A, B, C) -> D) =  monadOps<S>().liftM3(f)
-        private fun <S> monadOps() = object: ReaderMonadOps<S> {}        
+        private fun <S> monadOps() = object: ReaderMonadOps<S> {}
 
         // MonadReader
         /** Returns the environment itself. */
