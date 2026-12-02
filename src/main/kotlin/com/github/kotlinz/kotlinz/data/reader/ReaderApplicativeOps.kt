@@ -26,4 +26,4 @@ interface ReaderApplicativeOps<S>: ApplicativeOps<K1<Reader.T, S>>, ReaderMonad<
       i3 ap (i2 ap (i1 fmap f.curried()))
     }
   }
-} 
+}
