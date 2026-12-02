@@ -26,10 +26,17 @@ import com.github.kotlinz.kotlinz.syntax.fx
  *
  * @property run parses `input` starting at the given offset.
  */
-class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
+class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
+  val run: (String, Int) -> ParseResult<A> = { input, position ->
+    ParseWork.withLimit(defaultWorkLimit) { it.run(position) { run(input, position) } }
+  }
+
   class T
 
   companion object {
+    /** Default maximum number of parser invocations in one parse. */
+    const val defaultWorkLimit = 1_000_000
+
     /** Downcasts a higher-kinded representation back to [Parser]. */
     fun <A> narrow(v: K1<T, A>): Parser<A> = v as Parser<A>
 
@@ -56,6 +63,7 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
           when (val result = alternative.run(input, position)) {
             is ParseResult.Success -> return@Parser error.prependTo(result)
             is ParseResult.Failure -> error = error merge result.error
+            is ParseResult.WorkLimitExceeded -> return@Parser result
           }
         }
         ParseResult.Failure(error)
@@ -119,6 +127,12 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
 
   /** Runs the parser from the start of [input]; trailing input is allowed. */
   fun parse(input: String): ParseResult<A> = run(input, 0)
+  /** Runs with the given nonnegative invocation budget. Nested calls share the active budget. */
+  fun parse(input: String, workLimit: Int): ParseResult<A> = ParseWork.withLimit(workLimit) { parse(input) }
+
   /** Runs the parser from the start of [input] and requires it to consume everything. */
-  fun parseAll(input: String): ParseResult<A> = (this keepLeft eof()).parse(input)
+  fun parseAll(input: String): ParseResult<A> = parseAll(input, defaultWorkLimit)
+
+  /** Requires full consumption within [workLimit] invocations, including the end-of-input check. */
+  fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }

@@ -31,8 +31,11 @@ private val deferredDepth = ThreadLocal<Int>()
 
 internal fun <A> manyParser(p: Parser<A>): Parser<List<A>> = Parser { input, position ->
   val attempts = generateSequence(Attempt(position, p.run(input, position))) { it.next(p, input) }.toList()
+  val last = attempts.last()
+  val result = last.result
+  if (result is ParseResult.WorkLimitExceeded) return@Parser result
   val steps = attempts.mapNotNull { it.progress }
-  val hint = (steps.map { it.hint } + attempts.last().error).reduce { a, b -> a mergeHint b }
+  val hint = (steps.map { it.hint } + last.error).reduce { a, b -> a mergeHint b }
   success(steps.map { it.value }, steps.lastOrNull()?.position ?: position, hint)
 }
 
@@ -41,6 +44,7 @@ internal fun <A> relabel(result: ParseResult<A>, start: Int, name: String): Pars
   return when (result) {
     is ParseResult.Failure -> if (result.error.position == start) ParseResult.Failure(labelled) else result
     is ParseResult.Success -> if (result.hint?.position == start) success(result.value, result.position, labelled) else result
+    is ParseResult.WorkLimitExceeded -> result
   }
 }
 
