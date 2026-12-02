@@ -184,26 +184,53 @@ class LazyList<A> private constructor(
   private fun evaluatedCons(): Cell.Cons<A>? = if (cell.isInitialized()) cell.value as? Cell.Cons else null
 
   private class Append<A>(val left: LazyList<A>, val right: LazyList<A>) {
+    @Volatile private var empty: Cell.Nil<A>? = null
+
     fun step(): Cell<A> {
+      empty?.let { return it }
+      val pending = ArrayDeque<AppendFrame<A>>()
+      pending.addLast(AppendFrame(this))
       var current = left
-      var pending: LazyList<A>? = right
       while (true) {
         val nested = current.append
-        if (nested != null && !current.cell.isInitialized()) {
-          // Keep pending operands right-associated so the tail can resume in order.
-          pending = pending?.let { nested.right.concat(it) } ?: nested.right
+        val cached = nested?.empty
+        if (nested != null && cached == null && !current.cell.isInitialized()) {
+          pending.addLast(AppendFrame(nested))
           current = nested.left
-        } else {
-          val remaining = pending
-          val cell = current.step
-          if (remaining == null) return cell
-          if (cell is Cell.Cons) return Cell.Cons(cell.head, cell.tail.concat(remaining))
-          current = remaining
-          pending = null
+          continue
+        }
+
+        when (val cell = cached ?: current.step) {
+          is Cell.Cons -> return pending.prependToTail(cell)
+          is Cell.Nil -> current = pending.nextAfterEmpty(cell) ?: return cell
         }
       }
     }
+
+    private fun ArrayDeque<AppendFrame<A>>.nextAfterEmpty(cell: Cell.Nil<A>): LazyList<A>? {
+      while (isNotEmpty()) {
+        val frame = last()
+        val right = frame.right
+        if (right != null) {
+          frame.right = null
+          return right
+        }
+        // Both operands were empty. A shared append can reuse this result on its next visit.
+        removeLast().append.empty = cell
+      }
+      return null
+    }
+
+    private fun ArrayDeque<AppendFrame<A>>.prependToTail(cell: Cell.Cons<A>): Cell.Cons<A> {
+      // Keep pending operands right-associated so the tail can resume in order.
+      val remaining = fold<AppendFrame<A>, LazyList<A>?>(null) { rest, frame ->
+        frame.right?.let { right -> rest?.let { right.concat(it) } ?: right } ?: rest
+      }
+      return remaining?.let { Cell.Cons(cell.head, cell.tail.concat(it)) } ?: cell
+    }
   }
+
+  private class AppendFrame<A>(val append: Append<A>, var right: LazyList<A>? = append.right)
 }
 
 /** Creates a finite [LazyList] from the given values. */
