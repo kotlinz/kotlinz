@@ -89,6 +89,57 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("many") {
+            it("should collect a long run of characters") {
+                val input = "a".repeat(100_000)
+
+                Parser.many(a).parseAll(input) shouldBe
+                    ParseResult.Success(input.toList(), input.length, ParseError(input.length, setOf("'a'")))
+            }
+
+            it("should keep distinct expectations in order at the furthest offset") {
+                val input = "a".repeat(10_000)
+                val p = Parser { text, offset ->
+                    when (offset) {
+                        0 -> ParseResult.Success('a', 1, ParseError(1, setOf("nearer")))
+                        text.length -> ParseResult.Failure(ParseError(offset, setOf("expected at 1", "terminal")))
+                        else -> ParseResult.Success('a', offset + 1, ParseError(text.length, setOf("expected at $offset")))
+                    }
+                }
+
+                val result = Parser.many(p).parseAll(input) as ParseResult.Success
+
+                result.value shouldBe input.toList()
+                result.position shouldBe input.length
+                result.hint?.position shouldBe input.length
+                result.hint?.expected?.toList() shouldBe (1 until input.length).map { "expected at $it" } + "terminal"
+            }
+
+            it("should merge the hint of a zero-width success and stop at that offset") {
+                val p = Parser { _: String, offset: Int ->
+                    when (offset) {
+                        1 -> ParseResult.Success('a', 2, ParseError(3, setOf("consuming")))
+                        2 -> ParseResult.Success('b', 2, ParseError(3, setOf("zero-width")))
+                        else -> error("Unexpected attempt at $offset")
+                    }
+                }
+
+                val result = Parser.many(p).run("xab", 1) as ParseResult.Success
+
+                result.value shouldBe listOf('a')
+                result.position shouldBe 2
+                result.hint?.position shouldBe 3
+                result.hint?.expected?.toList() shouldBe listOf("consuming", "zero-width")
+            }
+
+            it("should keep a success hint beyond the terminal failure") {
+                val p = (a keepRight b keepRight a) orElse a
+
+                Parser.many(p).parse("abc") shouldBe
+                    ParseResult.Success(listOf('a'), 1, ParseError(2, setOf("'a'")))
+            }
+        }
+
         context("sepBy1") {
             val items = Parser.sepBy1(a, Parser.char(','))
 
