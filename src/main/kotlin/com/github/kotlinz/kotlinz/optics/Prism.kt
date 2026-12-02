@@ -22,12 +22,19 @@ import com.github.kotlinz.kotlinz.type.profunctor.Strong
  * - `getMaybe(reverseGet(a)) == Just(a)`
  * - If `getMaybe(s) == Just(a)` then `reverseGet(a) == s`
  *
+ * Match only canonical decimal strings so every matching string can be rebuilt exactly.
+ *
  * ```kotlin
- * val int = Prism({ s: String -> s.toIntOrNull()?.let { Maybe.Just(it) } ?: Maybe.None() }, { n: Int -> n.toString() })
+ * val int = Prism(
+ *   { s: String -> s.toIntOrNull()?.takeIf { it.toString() == s }?.let { Maybe.Just(it) } ?: Maybe.None() },
+ *   { n: Int -> n.toString() },
+ * )
  * int.getMaybe("42")             // Just(42)
  * int.getMaybe("x")              // None
+ * int.getMaybe("0042")           // None
  * int.reverseGet(7)              // "7"
  * int.modify { it + 1 }("41")    // "42"
+ * int.modify { it }("0042")      // "0042"
  * ```
  */
 interface Prism<S, T, A, B> : Optional<S, T, A, B> {
