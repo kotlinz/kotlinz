@@ -6,7 +6,8 @@ import com.github.kotlinz.kotlinz.type.eq.Eq
 interface NonEmptyListEq<A>: Eq<NonEmptyList<A>> {
   val eqA: Eq<A>
 
-  override fun eqv(a: NonEmptyList<A>, b: NonEmptyList<A>): Boolean = Eq.list(eqA).eqv(a.toList(), b.toList())
+  override fun eqv(a: NonEmptyList<A>, b: NonEmptyList<A>): Boolean =
+    a.tail.size == b.tail.size && eqA.eqv(a.head, b.head) && Eq.list(eqA).eqv(a.tail, b.tail)
 }
 
 /** Returns the [Eq] instance for [NonEmptyList] derived from the given element instances. */
