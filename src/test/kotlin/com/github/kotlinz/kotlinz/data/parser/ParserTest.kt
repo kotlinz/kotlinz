@@ -26,7 +26,7 @@ class ParserTest : DescribeSpec({
 
         context("as Alternative") {
             val alt = object : ParserMonadPlus {}
-            val parsers = listOf(a, b, Parser.string("ab"), Parser.empty(), Parser.fail("x"))
+            val parsers = listOf(a, b, Parser.string("ab"), Parser.pure('x'), Parser.empty(), Parser.fail("x"))
 
             it("should satisfy identity laws") {
                 parsers.forEach { p ->
@@ -38,6 +38,19 @@ class ParserTest : DescribeSpec({
             it("should satisfy associativity") {
                 val (x, y, z) = Triple(Parser.string("ab") fmap { 'x' }, a, Parser.fail<Char>("x") orElse b)
                 observe(alt.orElse(alt.orElse(x, y), z)) shouldBe observe(alt.orElse(x, alt.orElse(y, z)))
+            }
+
+            it("should preserve the furthest failure without expectations across groupings") {
+                val first = a keepRight Parser.fail<Char>("first")
+                val empty = Parser.string("ab") keepRight Parser.empty<Char>()
+                val fallback = Parser.pure('x')
+                val end = Parser.fail<Char>("last")
+                val furthest = ParseError(2, emptySet())
+
+                listOf((first orElse empty) orElse fallback, first orElse (empty orElse fallback)).forEach { parser ->
+                    parser.parse("ab") shouldBe ParseResult.Success('x', 0, furthest)
+                    (parser keepRight end).parse("ab") shouldBe ParseResult.Failure(furthest)
+                }
             }
 
             it("should satisfy MonadPlus left zero") {
