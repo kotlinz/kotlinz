@@ -5,6 +5,7 @@ import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
 import com.github.kotlinz.kotlinz.law.BifunctorLaw
+import com.github.kotlinz.kotlinz.type.group.Monoid
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -24,6 +25,27 @@ class WriterBifunctorTest : DescribeSpec({
                 writer.bimap(g, h).run shouldBe Pair(2, "LOG".toStringMonoid())
             }
 
+            val logType = Log::class.java
+            val taggedWriter = Writer(logType, Pair(1, TaggedLog(3)))
+            val appendLog = { value: Int -> Writer(logType, Pair(value * 2, Log(5))) }
+
+            it("should preserve the configured log type through Writer.second") {
+                val mapped = taggedWriter second h
+                val (value, log) = (mapped bind appendLog).run
+                value shouldBe 4
+                log.value shouldBe 8
+                mapped.type shouldBe logType
+            }
+
+            it("should preserve the configured log type through WriterBifunctor.second") {
+                val bifunctor = object : WriterBifunctor {}
+                val mapped = Writer.narrow(bifunctor.second(h, taggedWriter))
+                val (value, log) = (mapped bind appendLog).run
+                value shouldBe 4
+                log.value shouldBe 8
+                mapped.type shouldBe logType
+            }
+
             it("should change the log type") {
                 val mapped = writer first { s -> ListMonoid(listOf(s.value)) }
                 mapped.type shouldBe ListMonoid::class.java
@@ -32,6 +54,13 @@ class WriterBifunctorTest : DescribeSpec({
             }
         }
     }
-})
+}) {
+    open class Log(val value: Int = 0) : Monoid<Int, Log> {
+        override fun mzero(): Log = Log()
+        override fun op(a: Log, b: Log): Log = Log(a.value + b.value)
+    }
+
+    class TaggedLog(value: Int) : Log(value)
+}
 
 private fun runOf(v: K2<Writer.T, *, *>) = (v as Writer<*, *>).run

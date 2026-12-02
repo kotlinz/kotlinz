@@ -32,6 +32,21 @@ class PrismTest : DescribeSpec({
       circle.reverseGet(2) shouldBe Shape.Circle(2)
     }
 
+    it("should round-trip only canonical decimal strings in the integer example") {
+      val int = Prism(
+        { s: String -> s.toIntOrNull()?.takeIf { it.toString() == s }?.let { Maybe.Just(it) } ?: Maybe.None() },
+        { n: Int -> n.toString() },
+      )
+      val integers = listOf(Int.MIN_VALUE, -42, 0, 42, Int.MAX_VALUE)
+      val nonMatching = listOf("0042", "+42", "-0", "x", "2147483648")
+      PrismLaw(int).assertSatisfyingPrismLaw(integers.map { it.toString() } + nonMatching, integers)
+      int.getMaybe("42") shouldBe Maybe.Just(42)
+      nonMatching.forEach { s ->
+        int.getMaybe(s) shouldBe Maybe.None()
+        int.modify { it }(s) shouldBe s
+      }
+    }
+
     it("should modify only matching values") {
       circle.modify { it * 10 }(Shape.Circle(2)) shouldBe Shape.Circle(20)
       circle.modify { it * 10 }(Shape.Square(2)) shouldBe Shape.Square(2)
