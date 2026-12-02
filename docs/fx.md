@@ -32,7 +32,8 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 
 | Companion helper | Implementation | Extra arguments |
 |---|---|---|
-| `Identity.fx`, `Maybe.fx`, `Either.fx`, `Try.fx`, `Eval.fx`, `Function0.fx` | `fx` | |
+| `Identity.fx`, `Either.fx`, `Try.fx`, `Eval.fx`, `Function0.fx` | `fx` | |
+| `Maybe.fx` | Maybe-specific | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | `fx` | |
 | `Resource.fx`, `Parser.fx`, `Gen.fx` | `fx` | |
@@ -44,6 +45,10 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |
+
+`Maybe.fx` unwinds active `finally` blocks when a bind encounters `None`. This uses an internal exception,
+so broad catch clauses around a bind can intercept the unwind. A handled short-circuit still produces `None`
+if the block returns normally.
 
 Any other monad can use the extension directly on an instance, for example `Cont` or `Codensity`, which have no
 companion helper:
@@ -190,7 +195,7 @@ the transformer's monad instance.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
 - **Generic `fx` can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block inside
   the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw `StackOverflowError` even for
-  `Identity` or `Maybe`. Use `MonadRec.tailRecM` or `Free` interpreted into a `MonadRec` for long loops (see
+  `Identity`. Use `MonadRec.tailRecM` or `Free` interpreted into a `MonadRec` for long loops (see
   [MonadRec](type-classes/functor-applicative-monad.md#monadrec)).
 - **Restricted suspension.** `MonadScope` is annotated with `@RestrictsSuspension`, so only `.bind()` can be called
   inside the block; other suspending functions (`delay`, `withContext`, ...) are not allowed. `fx` is not an

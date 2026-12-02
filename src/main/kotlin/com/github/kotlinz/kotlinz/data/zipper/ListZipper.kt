@@ -12,8 +12,8 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * A non-empty list with a cursor: the [focus] element plus the elements to its left and right.
  *
  * [lefts] and [rights] are both exposed in list order, so [toList] is `lefts + focus + rights`.
- * Adjacent positions share a snapshot of the elements. The first move from a directly
- * constructed or edited zipper may copy the elements once.
+ * The side lists are read-only snapshots. Adjacent positions share storage.
+ * The first move from a directly constructed or edited zipper may copy the elements once.
  * Moving the cursor with [left] / [right] returns [Maybe.None] at the ends. As a comonad,
  * [duplicate] yields the zipper focused at every position, which makes [extend] a natural fit for
  * context-dependent transformations such as moving averages or cellular automata.
@@ -26,7 +26,25 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * z.extend { w -> ListZipper.narrow(w).toList().sum() } // every position sees the whole list
  * ```
  */
-data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>): K1<ListZipper.T, A> {
+class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZipper.T, A> {
+  val lefts: List<A> = snapshotSide(lefts)
+  val rights: List<A> = snapshotSide(rights)
+
+  operator fun component1(): List<A> = lefts
+  operator fun component2(): A = focus
+  operator fun component3(): List<A> = rights
+
+  /** Creates a zipper with the supplied replacements. */
+  fun copy(lefts: List<A> = this.lefts, focus: A = this.focus, rights: List<A> = this.rights): ListZipper<A> =
+    ListZipper(lefts, focus, rights)
+
+  override fun equals(other: Any?): Boolean =
+    this === other || (other is ListZipper<*> && lefts == other.lefts && focus == other.focus && rights == other.rights)
+
+  override fun hashCode(): Int = 31 * (31 * lefts.hashCode() + (focus?.hashCode() ?: 0)) + rights.hashCode()
+
+  override fun toString(): String = "ListZipper(lefts=$lefts, focus=$focus, rights=$rights)"
+
   /** Witness type used to encode `ListZipper` as a higher-kinded `K1<ListZipper.T, A>`. */
   class T
 
@@ -35,7 +53,7 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
     fun <A> narrow(v: K1<T, A>): ListZipper<A> = v as ListZipper<A>
 
     /** A zipper focused on [head], with [tail] to its right. */
-    fun <A> of(head: A, vararg tail: A): ListZipper<A> = ListZipper(listOf(), head, tail.toList())
+    fun <A> of(head: A, vararg tail: A): ListZipper<A> = ListZipper(listOf(), head, tail.asList())
     /** A zipper focused on the first element of [list], or `null` when it is empty. */
     fun <A> fromList(list: List<A>): ListZipper<A>? = if (list.isEmpty()) null else focusedAt(0, ArrayList(list))
     /** A zipper focused on the head of [list]. */
@@ -105,7 +123,7 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
     val left = lefts as? ZipperSlice ?: return null
     val right = rights as? ZipperSlice ?: return null
     val elements = left.elements
-    // A data-class copy can replace the focus or combine slices from different positions.
+    // A copy can replace the focus or combine slices from different positions.
     return elements.takeIf {
       right.elements === it && left.offset == 0 && right.offset == index + 1 &&
         right.size == it.size - right.offset && it[index] === focus
@@ -115,6 +133,9 @@ data class ListZipper<A>(val lefts: List<A>, val focus: A, val rights: List<A>):
 
 /** Creates a [ListZipper] focused on the head of this [NonEmptyList]. */
 fun <A> NonEmptyList<A>.toListZipper(): ListZipper<A> = ListZipper.fromNonEmptyList(this)
+
+private fun <A> snapshotSide(side: List<A>): List<A> =
+  if (side is ZipperSlice) side else ArrayList(side).let { ZipperSlice(it, 0, it.size) }
 
 private fun <A> focusedAt(index: Int, elements: List<A>): ListZipper<A> =
   ListZipper(

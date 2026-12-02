@@ -30,16 +30,47 @@ class FxTest : DescribeSpec({
             Maybe.fx { Maybe.Just(1).bind() + Maybe.Just(2).bind() } shouldBe Maybe.Just(3)
         }
 
-        it("should short-circuit on None") {
+        it("should short-circuit on None and run cleanup exactly once") {
             var reached = false
+            var cleanups = 0
             val result = Maybe.fx {
                 val a = Maybe.Just(1).bind()
-                val b = Maybe.None<Int>().bind()
-                reached = true
-                a + b
+                try {
+                    val b = Maybe.None<Int>().bind()
+                    reached = true
+                    a + b
+                } finally {
+                    cleanups += 1
+                }
             }
             result shouldBe Maybe.None<Int>()
             reached shouldBe false
+            cleanups shouldBe 1
+        }
+
+        it("should return None even if the block catches the short-circuit") {
+            val result = Maybe.fx {
+                try {
+                    Maybe.None<Int>().bind()
+                } catch (_: RuntimeException) {
+                    42
+                }
+            }
+            result shouldBe Maybe.None<Int>()
+        }
+
+        it("should propagate an exception raised during Maybe cleanup") {
+            val failure = IllegalStateException("cleanup failed")
+            val thrown = shouldThrow<IllegalStateException> {
+                Maybe.fx {
+                    try {
+                        Maybe.None<Int>().bind()
+                    } finally {
+                        throw failure
+                    }
+                }
+            }
+            (thrown === failure) shouldBe true
         }
 
         it("should short-circuit on Left") {
