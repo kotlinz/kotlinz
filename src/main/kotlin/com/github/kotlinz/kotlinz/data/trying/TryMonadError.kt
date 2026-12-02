@@ -10,7 +10,7 @@ interface TryMonadError: MonadError<Try.T, Throwable>, TryMonad {
   override fun <A> handleErrorWith(f: (Throwable) -> K1<Try.T, A>, v: K1<Try.T, A>): Try<A> {
     val t = Try.narrow(v)
     return when (t) {
-      is Try.Failure -> Try.narrow(f(t.error))
+      is Try.Failure -> join(Try.of { f(t.error) })
       is Try.Success -> t
     }
   }
