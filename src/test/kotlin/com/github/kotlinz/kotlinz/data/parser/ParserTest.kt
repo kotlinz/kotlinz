@@ -115,6 +115,26 @@ class ParserTest : DescribeSpec({
                 result.hint?.expected?.toList() shouldBe (1 until input.length).map { "expected at $it" } + "terminal"
             }
 
+            it("should read reused expectations after the final attempt") {
+                val expected = linkedSetOf<String>()
+                val p = Parser { text, offset ->
+                    expected.clear()
+                    expected.add("expected at $offset")
+                    if (offset < text.length) {
+                        ParseResult.Success(text[offset], offset + 1, ParseError(text.length, expected))
+                    } else {
+                        ParseResult.Failure(ParseError(offset, setOf("terminal")))
+                    }
+                }
+
+                val result = Parser.many(p).parseAll("ab") as ParseResult.Success
+
+                result.value shouldBe listOf('a', 'b')
+                result.position shouldBe 2
+                result.hint?.position shouldBe 2
+                result.hint?.expected?.toList() shouldBe listOf("expected at 2", "terminal")
+            }
+
             it("should merge the hint of a zero-width success and stop at that offset") {
                 val p = Parser { _: String, offset: Int ->
                     when (offset) {

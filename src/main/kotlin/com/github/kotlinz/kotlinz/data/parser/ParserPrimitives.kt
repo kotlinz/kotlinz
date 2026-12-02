@@ -60,16 +60,21 @@ internal fun <A> relabel(result: ParseResult<A>, start: Int, name: String): Pars
 
 private class RepetitionDiagnostics {
   private var position = Int.MIN_VALUE
-  private var expected = linkedSetOf<String>()
+  private val errors = mutableListOf<ParseError>()
 
   fun add(error: ParseError?) {
     if (error == null || error.position < position) return
     if (error.position > position) {
       position = error.position
-      expected = linkedSetOf()
+      errors.clear()
     }
-    expected.addAll(error.expected)
+    errors.add(error)
   }
 
-  fun hint(): ParseError? = if (expected.isEmpty()) null else ParseError(position, expected)
+  // Later attempts may mutate the expectation sets supplied by earlier attempts.
+  fun hint(): ParseError? = when (errors.size) {
+    0 -> null
+    1 -> errors.single()
+    else -> ParseError(position, errors.flatMapTo(linkedSetOf()) { it.expected })
+  }
 }
