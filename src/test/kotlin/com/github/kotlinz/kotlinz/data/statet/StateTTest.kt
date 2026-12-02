@@ -4,6 +4,8 @@ import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.law.MonadStateLaw
@@ -88,6 +90,17 @@ class StateTTest : DescribeSpec({
                 count shouldBe 0
                 IO.narrow(program.run(10)).unsafeRun() shouldBe Pair(1, 11)
                 IO.narrow(program.run(10)).unsafeRun() shouldBe Pair(2, 12)
+            }
+        }
+
+        context("fxReplay") {
+            it("should return each ListK branch with its own state in order") {
+                val list = object : ListKMonad {}
+                val program = StateT.fxReplay(list) {
+                    val a = StateT(list) { s: Int -> listKOf(Pair(1, s + 1), Pair(2, s + 2)) }.bind()
+                    a * 10
+                }
+                program.run(0) shouldBe listKOf(Pair(10, 1), Pair(20, 2))
             }
         }
     }

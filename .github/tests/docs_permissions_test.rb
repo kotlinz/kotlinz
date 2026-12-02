@@ -30,3 +30,9 @@ end
 unless deploy['if'] == "github.event_name != 'pull_request'"
   abort 'The docs deploy job must exclude pull requests.'
 end
+
+action_refs = jobs.values.flat_map do |job|
+  [job['uses'], *job.fetch('steps', []).filter_map { |step| step['uses'] }].compact
+end
+unpinned_refs = action_refs.reject { |ref| ref.start_with?('./') || ref.match?(/@[0-9a-f]{40}\z/) }
+abort "External Docs actions must use full commit SHAs: #{unpinned_refs.join(', ')}" unless unpinned_refs.empty?

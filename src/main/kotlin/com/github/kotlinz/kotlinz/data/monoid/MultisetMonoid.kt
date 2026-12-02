@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.monoid
 
 import com.github.kotlinz.kotlinz.type.group.Monus
+import java.util.Collections
 
 /**
  * Multisets (bags) under sum, with multiset difference as [Monus].
@@ -14,13 +15,19 @@ import com.github.kotlinz.kotlinz.type.group.Monus
  * // MultisetMonoid({a=1, b=1})
  * ```
  */
-data class MultisetMonoid<A>(val counts: Map<A, Int>) : Monus<Map<A, Int>, MultisetMonoid<A>> {
+class MultisetMonoid<A>(counts: Map<A, Int>) : Monus<Map<A, Int>, MultisetMonoid<A>> {
+    val counts: Map<A, Int> = Collections.unmodifiableMap(LinkedHashMap(counts))
+
     init {
-        require(counts.values.all { it > 0 }) { "MultisetMonoid requires positive counts but was $counts" }
+        require(this.counts.values.all { it > 0 }) { "MultisetMonoid requires positive counts but was ${this.counts}" }
     }
 
     /** Creates the empty multiset; required by reflective lookups such as `Monoid.mzero(type)`. */
     constructor(): this(mapOf())
+
+    fun copy(counts: Map<A, Int> = this.counts): MultisetMonoid<A> = MultisetMonoid(counts)
+
+    operator fun component1(): Map<A, Int> = counts
 
     override fun op(a: MultisetMonoid<A>, b: MultisetMonoid<A>) =
         MultisetMonoid((a.counts.keys + b.counts.keys).associateWith { a.count(it) + b.count(it) })
@@ -30,6 +37,10 @@ data class MultisetMonoid<A>(val counts: Map<A, Int>) : Monus<Map<A, Int>, Multi
 
     /** Returns the multiplicity of [element] (zero when absent). */
     fun count(element: A): Int = counts[element] ?: 0
+
+    override fun equals(other: Any?): Boolean = other is MultisetMonoid<*> && counts == other.counts
+    override fun hashCode(): Int = counts.hashCode()
+    override fun toString(): String = "MultisetMonoid(counts=$counts)"
 }
 
 /** Builds a [MultisetMonoid] counting the elements of this list. */
