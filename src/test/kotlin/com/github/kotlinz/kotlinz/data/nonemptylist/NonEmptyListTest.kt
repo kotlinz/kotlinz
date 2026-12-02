@@ -2,8 +2,10 @@ package com.github.kotlinz.kotlinz.data.nonemptylist
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.law.MonadLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.Collections
 import java.util.LinkedList
 
 class NonEmptyListTest : DescribeSpec({
@@ -77,6 +79,31 @@ class NonEmptyListTest : DescribeSpec({
             it("should extend over suffixes") {
                 val sums = nonEmptyListOf(1, 2, 3).extend { NonEmptyList.narrow(it).toList().sum() }
                 sums shouldBe nonEmptyListOf(6, 5, 3)
+            }
+
+            it("should allow Java list mutations on one suffix without affecting other suffixes") {
+                val original = nonEmptyListOf(1, 2, 3, 4, 5, 6)
+                val suffixes = original.duplicate().tail.map { NonEmptyList.narrow(it) }
+                val tail = suffixes[0].tail as MutableList<Int>
+                val view = tail.subList(1, 3)
+
+                Collections.swap(view, 0, 1)
+                view shouldBe listOf(5, 4)
+                view.clear()
+                val iterator = tail.listIterator()
+                iterator.next() shouldBe 3
+                iterator.remove()
+                iterator.add(7)
+
+                tail shouldBe listOf(7, 6)
+                suffixes[1].toList() shouldBe listOf(3, 4, 5, 6)
+                original.toList() shouldBe listOf(1, 2, 3, 4, 5, 6)
+            }
+
+            it("should keep singleton suffix tails unmodifiable") {
+                val suffix = NonEmptyList.narrow(nonEmptyListOf(1, 2, 3).duplicate().tail.first())
+
+                shouldThrow<UnsupportedOperationException> { Collections.fill(suffix.tail as MutableList<Int>, 4) }
             }
 
             it("should snapshot later suffixes before invoking the callback") {
