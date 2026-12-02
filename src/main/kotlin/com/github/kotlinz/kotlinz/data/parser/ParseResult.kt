@@ -7,6 +7,7 @@ sealed class ParseResult<out A> {
    *
    * [hint] is the furthest failure seen at or beyond [position] on the way (e.g. the attempt that
    * ended a `many`); it is merged into the error if parsing fails right afterwards.
+   * A failure beyond [position] can be a hint even when its expectations are empty.
    */
   data class Success<out A>(val value: A, val position: Int, val hint: ParseError? = null): ParseResult<A>()
   /** The parser failed with [error]. */
@@ -40,7 +41,9 @@ data class ParseError(val position: Int, val expected: Set<String>) {
 internal fun failure(position: Int, expected: String) = ParseResult.Failure(ParseError(position, setOf(expected)))
 
 internal fun <A> success(value: A, position: Int, hint: ParseError?): ParseResult.Success<A> =
-  ParseResult.Success(value, position, hint?.takeIf { it.position >= position && it.expected.isNotEmpty() })
+  ParseResult.Success(value, position, hint?.takeIf {
+    it.position > position || (it.position == position && it.expected.isNotEmpty())
+  })
 
 internal infix fun ParseError?.mergeHint(other: ParseError?): ParseError? = this?.let { e -> other?.let(e::merge) ?: e } ?: other
 
