@@ -38,7 +38,8 @@ class Eval<A>(private val thunk: () -> A): K1<Eval.T, A> {
     fun <A> join(v: K1<T, K1<T, A>>): Eval<A> = monad.join(v)
     private val monad = object: EvalMonad {}
     /** Runs a monad comprehension [block] in the [Eval] monad. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Eval<A> = narrow(monad.fx(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Eval<A> =
+      later { narrow(monad.fx(block)).value }
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [Eval] values via Applicative. */
