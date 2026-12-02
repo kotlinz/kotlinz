@@ -158,8 +158,20 @@ class LazyListTest : DescribeSpec({
         }
 
         context("equality") {
+            it("should equal itself without advancing an infinite list") {
+                val list = LazyList.iterate(1) { error("Self-comparison evaluated the next element") }
+                list.equals(list).shouldBeTrue()
+            }
+
+            it("should leave an unevaluated list unforced when compared with itself") {
+                val list = lazyListOf(1, 2)
+                list.equals(list).shouldBeTrue()
+                list.toString() shouldBe "LazyList(?)"
+            }
+
             it("should compare elements") {
                 lazyListOf(1, 2) shouldBe listOf(1, 2).toLazyList()
+                lazyListOf(1, 2) shouldNotBe lazyListOf(1, 3)
                 lazyListOf(1, 2) shouldNotBe lazyListOf(1)
                 lazyListOf(1, 2).hashCode() shouldBe lazyListOf(1, 2).hashCode()
                 xs.uncons() shouldBe Maybe.Just(Pair(1, lazyListOf(2, 3)))
