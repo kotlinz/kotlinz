@@ -150,8 +150,8 @@ class LazyList<A> private constructor(private val cell: Lazy<Cell<A>>): K1<LazyL
   /** Combines this list with [m] by index lazily using [f], truncating to the shorter one. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): LazyList<C> = zip.zipWith(f, this, m)
 
-  /** Compares element by element; only terminates when at least one list is finite. */
-  override fun equals(other: Any?): Boolean = other is LazyList<*> && sameElements(this, other)
+  /** Returns true for the same instance without forcing cells. Otherwise compares element by element. */
+  override fun equals(other: Any?): Boolean = this === other || (other is LazyList<*> && sameElements(this, other))
   override fun hashCode(): Int = toList().hashCode()
   /** Shows only the cells evaluated so far, ending with `?` when the rest is not computed yet. */
   override fun toString(): String = "LazyList(" + evaluatedPrefix().joinToString(", ") + ")"
