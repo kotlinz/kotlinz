@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.nonemptylist
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.type.monad.Comonad
+import java.io.Serializable
 import java.util.RandomAccess
 
 /** Comonad instance for [NonEmptyList]; [duplicate] yields the non-empty suffixes. */
@@ -24,7 +25,7 @@ private fun <A> suffixTail(snapshot: List<A>, start: Int): List<A> = when (snaps
   else -> SuffixTail(snapshot.subList(start, snapshot.size))
 }
 
-private class SuffixTail<A>(view: List<A>): AbstractMutableList<A>(), RandomAccess {
+private class SuffixTail<A>(view: List<A>): AbstractMutableList<A>(), RandomAccess, Serializable {
   private var elements = view
   private var mutableElements: MutableList<A>? = null
 
@@ -46,6 +47,8 @@ private class SuffixTail<A>(view: List<A>): AbstractMutableList<A>(), RandomAcce
     detach().subList(fromIndex, toIndex).clear()
     modCount++
   }
+
+  private fun writeReplace(): Any = ArrayList(elements)
 
   private fun detach(): MutableList<A> = mutableElements ?: ArrayList(elements).also {
     elements = it

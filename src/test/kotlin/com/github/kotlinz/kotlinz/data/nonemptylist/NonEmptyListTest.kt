@@ -5,6 +5,10 @@ import com.github.kotlinz.kotlinz.law.MonadLaw
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
 import java.util.Collections
 import java.util.LinkedList
 
@@ -100,6 +104,19 @@ class NonEmptyListTest : DescribeSpec({
                 original.toList() shouldBe listOf(1, 2, 3, 4, 5, 6)
             }
 
+            it("should serialize only the current suffix tail as an ArrayList") {
+                val original = nonEmptyListOf<Any>(1, Any(), 3, 4)
+                val suffix = NonEmptyList.narrow(original.duplicate().tail.first())
+                val tail = suffix.tail as MutableList<Any>
+
+                roundTrip(tail) shouldBe arrayListOf(3, 4)
+
+                tail[0] = 7
+                val restored = roundTrip(tail)
+                (restored is ArrayList<*>) shouldBe true
+                restored shouldBe arrayListOf(7, 4)
+            }
+
             it("should keep singleton suffix tails unmodifiable") {
                 val suffix = NonEmptyList.narrow(nonEmptyListOf(1, 2, 3).duplicate().tail.first())
 
@@ -120,3 +137,9 @@ class NonEmptyListTest : DescribeSpec({
         }
     }
 })
+
+private fun roundTrip(value: Any): Any {
+    val bytes = ByteArrayOutputStream()
+    ObjectOutputStream(bytes).use { it.writeObject(value) }
+    return ObjectInputStream(ByteArrayInputStream(bytes.toByteArray())).use { it.readObject() }
+}
