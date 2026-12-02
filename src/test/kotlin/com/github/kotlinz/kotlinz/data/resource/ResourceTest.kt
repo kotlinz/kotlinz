@@ -108,6 +108,30 @@ class ResourceTest : DescribeSpec({
                 log shouldBe listOf("acquire a", "acquire b", "release b", "release a")
             }
 
+            it("should preserve a failed acquisition when releasing an acquired resource also fails") {
+                val acquired = Resource.make(IO { log += "acquire a"; "a" }) {
+                    IO { log += "release a"; throw IllegalArgumentException("release a") }
+                }
+                val program = acquired bind { failing("acquire b") }
+
+                val error = shouldThrow<IllegalStateException> {
+                    program.use { IO { log += "use $it" } }.unsafeRun()
+                }
+                error.message shouldBe "acquire b"
+                error.suppressed.map { it.message } shouldBe listOf("release a")
+                log shouldBe listOf("acquire a", "release a")
+            }
+
+            it("should preserve the acquisition exception when release throws the same instance") {
+                val failure = IllegalStateException("acquire b")
+                val acquired = Resource.make(IO.pure("a")) { IO { throw failure } }
+                val program = acquired bind { Resource.liftIO(IO<String> { throw failure }) }
+
+                val error = shouldThrow<IllegalStateException> { program.use { IO.pure(it) }.unsafeRun() }
+                (error === failure) shouldBe true
+                error.suppressed.toList() shouldBe emptyList<Throwable>()
+            }
+
             it("should run every release even when one fails") {
                 val broken = Resource.make(IO.pure("x")) { IO { log += "release x"; throw IllegalStateException("x") } }
                 val program = tracked("a") bind { broken } bind { tracked("b") }
