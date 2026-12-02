@@ -32,7 +32,8 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 
 | Companion helper | Implementation | Extra arguments |
 |---|---|---|
-| `Identity.fx`, `Maybe.fx`, `Either.fx`, `Try.fx`, `Eval.fx`, `IO.fx`, `Function0.fx` | `fx` | |
+| `Identity.fx`, `Maybe.fx`, `Either.fx`, `Try.fx`, `Eval.fx`, `Function0.fx` | `fx` | |
+| `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | `fx` | |
 | `Resource.fx`, `Parser.fx`, `Gen.fx` | `fx` | |
 | `Writer.fx`, `Tuple2.fx`, `RWS.fx` | `fx` | monoid class |
@@ -93,8 +94,9 @@ check(rws.run(2, 5) == Triple(10, 7, ListMonoid(listOf("r=2 s=5"))))
 
 ## Lazy monads
 
-`fx` builds the computation inside `bind`, so each *run* of a lazy monad (`IO`, `Eval`, `State`, `Reader`, ...)
-starts a fresh coroutine. Nothing is executed when the value is created, and it can be run repeatedly:
+For lazy monads such as `Eval`, `State`, and `Reader`, the generic `fx` starts a fresh coroutine on each run.
+`IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
+`.bind()` in the block runs the bound `IO` synchronously:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO
@@ -106,6 +108,22 @@ val before = count
 check(before == 0)
 check(io.unsafeRun() == 10)
 check(io.unsafeRun() == 20)
+```
+
+If a bound `IO` throws, the exception is raised at the `.bind()` call. A surrounding `catch` can recover,
+and `finally` runs as usual. An uncaught exception propagates to the caller of `unsafeRun()`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.io.IO
+
+val recovered = IO.fx {
+  try {
+    IO.raiseError<Int>(IllegalStateException("boom")).bind()
+  } catch (_: IllegalStateException) {
+    42
+  }
+}
+check(recovered.unsafeRun() == 42)
 ```
 
 ## Multi-shot monads: `fxReplay`
@@ -170,8 +188,8 @@ the transformer's monad instance.
   `ClassCastException`. Each companion helper uses the implementation listed above. Use `StateT.fx` with a
   single-shot inner monad and `StateT.fxReplay` with a branching inner monad.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
-- **Not stack-safe for long blocks.** Every `bind()` nests the rest of the block inside the monad's `bind`, so a
-  block that binds many times (for example `repeat(100_000) { m.bind() }`) can throw `StackOverflowError` even for
+- **Generic `fx` can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block inside
+  the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw `StackOverflowError` even for
   `Identity` or `Maybe`. Use `MonadRec.tailRecM` or `Free` interpreted into a `MonadRec` for long loops (see
   [MonadRec](type-classes/functor-applicative-monad.md#monadrec)).
 - **Restricted suspension.** `MonadScope` is annotated with `@RestrictsSuspension`, so only `.bind()` can be called
