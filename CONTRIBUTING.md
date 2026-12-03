@@ -18,6 +18,9 @@ Run `./gradlew spotlessApply` to remove trailing whitespace from Kotlin sources
 and Gradle Kotlin scripts. Run `./gradlew spotlessCheck` to check formatting
 locally. The build runs the same check through Gradle's `check` task.
 
+Run `ruby .github/tests/ci_action_pins_test.rb` to check that external GitHub
+Actions use full commit SHAs. CI runs the same check.
+
 ## Documentation checks
 
 The [guides](docs/README.md) are built with VitePress. Use a Node.js LTS release
