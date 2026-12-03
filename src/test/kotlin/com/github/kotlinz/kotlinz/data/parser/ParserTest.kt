@@ -102,6 +102,77 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("many") {
+            it("should collect a long run of characters") {
+                val input = "a".repeat(100_000)
+
+                Parser.many(a).parseAll(input) shouldBe
+                    ParseResult.Success(input.toList(), input.length, ParseError(input.length, setOf("'a'")))
+            }
+
+            it("should keep distinct expectations in order at the furthest offset") {
+                val input = "a".repeat(10_000)
+                val p = Parser { text, offset ->
+                    when (offset) {
+                        0 -> ParseResult.Success('a', 1, ParseError(1, setOf("nearer")))
+                        text.length -> ParseResult.Failure(ParseError(offset, setOf("expected at 1", "terminal")))
+                        else -> ParseResult.Success('a', offset + 1, ParseError(text.length, setOf("expected at $offset")))
+                    }
+                }
+
+                val result = Parser.many(p).parseAll(input) as ParseResult.Success
+
+                result.value shouldBe input.toList()
+                result.position shouldBe input.length
+                result.hint?.position shouldBe input.length
+                result.hint?.expected?.toList() shouldBe (1 until input.length).map { "expected at $it" } + "terminal"
+            }
+
+            it("should read reused expectations after the final attempt") {
+                val expected = linkedSetOf<String>()
+                val p = Parser { text, offset ->
+                    expected.clear()
+                    expected.add("expected at $offset")
+                    if (offset < text.length) {
+                        ParseResult.Success(text[offset], offset + 1, ParseError(text.length, expected))
+                    } else {
+                        ParseResult.Failure(ParseError(offset, setOf("terminal")))
+                    }
+                }
+
+                val result = Parser.many(p).parseAll("ab") as ParseResult.Success
+
+                result.value shouldBe listOf('a', 'b')
+                result.position shouldBe 2
+                result.hint?.position shouldBe 2
+                result.hint?.expected?.toList() shouldBe listOf("expected at 2", "terminal")
+            }
+
+            it("should merge the hint of a zero-width success and stop at that offset") {
+                val p = Parser { _: String, offset: Int ->
+                    when (offset) {
+                        1 -> ParseResult.Success('a', 2, ParseError(3, setOf("consuming")))
+                        2 -> ParseResult.Success('b', 2, ParseError(3, setOf("zero-width")))
+                        else -> error("Unexpected attempt at $offset")
+                    }
+                }
+
+                val result = Parser.many(p).run("xab", 1) as ParseResult.Success
+
+                result.value shouldBe listOf('a')
+                result.position shouldBe 2
+                result.hint?.position shouldBe 3
+                result.hint?.expected?.toList() shouldBe listOf("consuming", "zero-width")
+            }
+
+            it("should keep a success hint beyond the terminal failure") {
+                val p = (a keepRight b keepRight a) orElse a
+
+                Parser.many(p).parse("abc") shouldBe
+                    ParseResult.Success(listOf('a'), 1, ParseError(2, setOf("'a'")))
+            }
+        }
+
         context("sepBy1") {
             val items = Parser.sepBy1(a, Parser.char(','))
 
@@ -139,19 +210,56 @@ class ParserTest : DescribeSpec({
                 Parser.choice(*alternatives).parse("b") shouldBe ParseResult.Success('b', 1)
             }
 
-            it("should report a failure when all 100,000 alternatives fail") {
-                Parser.choice(*Array(100_000) { a }).parse("b") shouldBe
-                    ParseResult.Failure(ParseError(0, setOf("'a'")))
+            it("should report 100,000 distinct expectations in alternative order") {
+                val labels = List(100_000) { "alternative $it" }
+                val alternatives = labels.map { Parser.fail<Unit>(it) }.toTypedArray()
+
+                val result = Parser.choice(*alternatives).parse("") as ParseResult.Failure
+                result.error.position shouldBe 0
+                result.error.expected.toList() shouldBe labels
             }
 
             it("should retain expectations only at the furthest failure and merge ties") {
-                val p = Parser.choice(a keepRight b, b, a keepRight Parser.char('c'))
-                p.run("xad", 1) shouldBe ParseResult.Failure(ParseError(2, setOf("'b'", "'c'")))
+                val p = Parser.choice(Parser.char('z'), a keepRight b, b, a keepRight Parser.char('c'), a keepRight b)
+                val result = p.run("xad", 1) as ParseResult.Failure
+                result.error.position shouldBe 2
+                result.error.expected.toList() shouldBe listOf("'b'", "'c'")
+            }
+
+            it("should snapshot mutable expectations at the first tie for the furthest failure") {
+                val expected = linkedSetOf("initial")
+                val first = Parser<Char> { _, _ -> ParseResult.Failure(ParseError(1, expected)) }
+                val tie = Parser<Char> { _, _ ->
+                    expected.add("before tie")
+                    ParseResult.Failure(ParseError(1, setOf("tie")))
+                }
+                val later = Parser<Char> { _, _ ->
+                    expected.add("after tie")
+                    ParseResult.Failure(ParseError(1, setOf("later")))
+                }
+
+                val result = Parser.choice(first, tie, later).parse("a") as ParseResult.Failure
+                result.error.expected.toList() shouldBe listOf("initial", "before tie", "tie", "later")
+                expected.toList() shouldBe listOf("initial", "before tie", "after tie")
+            }
+
+            it("should carry updates to unmerged expectations into a success hint") {
+                val expected = linkedSetOf("initial")
+                val first = Parser<Char> { _, _ -> ParseResult.Failure(ParseError(1, expected)) }
+                val success = Parser<Char> { _, _ ->
+                    expected.add("before success")
+                    ParseResult.Success('a', 1)
+                }
+
+                val result = Parser.choice(first, success).parse("a") as ParseResult.Success
+                result.hint?.expected?.toList() shouldBe listOf("initial", "before success")
             }
 
             it("should merge prior failures with the successful alternative's hint") {
                 val p = Parser.choice((a keepRight b) fmap { listOf(it) }, Parser.many(a))
-                p.run("xac", 1) shouldBe ParseResult.Success(listOf('a'), 2, ParseError(2, setOf("'b'", "'a'")))
+                val result = p.run("xac", 1) as ParseResult.Success
+                result shouldBe ParseResult.Success(listOf('a'), 2, ParseError(2, setOf("'b'", "'a'")))
+                result.hint?.expected?.toList() shouldBe listOf("'b'", "'a'")
             }
 
             it("should fail without expectations when there are no alternatives") {
