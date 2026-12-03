@@ -160,7 +160,7 @@ class LazyList<A> private constructor(
 
   /** Returns true for the same instance without forcing cells. Otherwise compares element by element. */
   override fun equals(other: Any?): Boolean = this === other || (other is LazyList<*> && sameElements(this, other))
-  override fun hashCode(): Int = toList().hashCode()
+  override fun hashCode(): Int = asSequence().fold(1) { hash, element -> 31 * hash + (element?.hashCode() ?: 0) }
   /** Shows only the cells evaluated so far, ending with `?` when the rest is not computed yet. */
   override fun toString(): String = "LazyList(" + evaluatedPrefix().joinToString(", ") + ")"
 

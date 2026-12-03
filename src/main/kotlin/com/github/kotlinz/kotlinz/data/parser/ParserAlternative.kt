@@ -14,7 +14,7 @@ interface ParserAlternative: Alternative<Parser.T>, ParserApplicative {
 
   override fun <A> orElse(v1: K1<Parser.T, A>, v2: K1<Parser.T, A>): Parser<A> = Parser { input, position ->
     when (val r1 = Parser.narrow(v1).run(input, position)) {
-      is ParseResult.Success -> r1
+      is ParseResult.Success, is ParseResult.WorkLimitExceeded -> r1
       is ParseResult.Failure -> r1.error.prependTo(Parser.narrow(v2).run(input, position))
     }
   }

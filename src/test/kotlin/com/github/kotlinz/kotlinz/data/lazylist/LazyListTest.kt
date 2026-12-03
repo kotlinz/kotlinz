@@ -177,6 +177,18 @@ class LazyListTest : DescribeSpec({
                 xs.uncons() shouldBe Maybe.Just(Pair(1, lazyListOf(2, 3)))
                 LazyList.empty<Int>().isEmpty().shouldBeTrue()
             }
+
+            it("should match list hashes for empty, unevaluated and concatenated lists") {
+                val values = listOf(1, null, 2)
+                val contiguous = LazyList.fromList(values)
+                val concatenated = lazyListOf<Int?>(1, null) + lazyListOf<Int?>(2)
+
+                LazyList.empty<Int>().hashCode() shouldBe emptyList<Int>().hashCode()
+                contiguous.hashCode() shouldBe values.hashCode()
+                concatenated.hashCode() shouldBe values.hashCode()
+                concatenated shouldBe contiguous
+                concatenated.hashCode() shouldBe values.hashCode()
+            }
         }
     }
 })

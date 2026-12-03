@@ -10,7 +10,7 @@ interface ParserMonad: Monad<Parser.T>, ParserApplicative, ParserFunctor {
   override fun <A, B> bind(f: (A) -> K1<Parser.T, B>, v: K1<Parser.T, A>): Parser<B> = Parser { input, position ->
     when (val r = Parser.narrow(v).run(input, position)) {
       is ParseResult.Success -> r.hint.prependTo(Parser.narrow(f(r.value)).run(input, r.position))
-      is ParseResult.Failure -> r
+      is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> r
     }
   }
 }

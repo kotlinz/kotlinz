@@ -138,7 +138,7 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
 
   override fun equals(other: Any?): Boolean =
     other is Chain<*> && size == other.size && asSequence().zip(other.asSequence()).all { (a, b) -> a == b }
-  override fun hashCode(): Int = toList().hashCode()
+  override fun hashCode(): Int = fold(1) { hash, element -> 31 * hash + (element?.hashCode() ?: 0) }
   override fun toString(): String = joinToString(", ", "Chain(", ")")
 }
 
