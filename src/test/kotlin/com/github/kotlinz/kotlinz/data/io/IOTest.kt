@@ -23,6 +23,28 @@ class IOTest : DescribeSpec({
             }
         }
 
+        it("should defer the effects of liftA3 and liftM3 and run them left to right") {
+            val effects = mutableListOf<String>()
+            fun effect(label: String, value: Int) = IO {
+                effects += label
+                value
+            }
+            val first = effect("first", 1)
+            val second = effect("second", 2)
+            val third = effect("third", 3)
+            val combine = { a: Int, b: Int, c: Int -> a + b + c }
+            val applicative: IO<Int> = IO.liftA3(combine)(first, second, third)
+            val monadic = IO.narrow(IO.liftM3(combine)(first, second, third))
+
+            effects shouldBe emptyList()
+            applicative.unsafeRun() shouldBe 6
+            effects shouldBe listOf("first", "second", "third")
+
+            effects.clear()
+            monadic.unsafeRun() shouldBe 6
+            effects shouldBe listOf("first", "second", "third")
+        }
+
         context("unsafeRun") {
             it("should defer side effects until run") {
                 var count = 0
