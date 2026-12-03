@@ -32,6 +32,17 @@ class ListKAlignTest : DescribeSpec({
                 listKOf(1, 2).alignWith(listKOf(10)) { i -> if (i is Ior.Both) i.left + i.right else -1 } shouldBe listKOf(11, -1)
             }
 
+            it("should read both inputs before invoking alignWith callbacks") {
+                val left = LinkedList(listOf(1, 2))
+                val right = LinkedList(listOf(10, 20, 30))
+
+                left.toListK().alignWith(right.toListK()) {
+                    left.clear()
+                    right.clear()
+                    it
+                } shouldBe listKOf(Ior.both(1, 10), Ior.both(2, 20), Ior.right(30))
+            }
+
             it("should align linked lists in order without indexed reads") {
                 val short = linkedListKOf(null, 2)
                 val long = linkedListKOf(10, null, 30, null)
