@@ -1,6 +1,8 @@
 package com.github.kotlinz.kotlinz.data.const
 
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.law.ApplicativeLaw
 import com.github.kotlinz.kotlinz.law.ContravariantLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
@@ -24,6 +26,27 @@ class ConstTest : DescribeSpec({
 
             it("should satisfy laws") { law.assertSatisfyingContravariantLaw(const) }
             it("should ignore the mapped function") { (const contramap { s: String -> s.length }) shouldBe Const(StringMonoid("a")) }
+        }
+
+        context("as Applicative with a monoid dictionary") {
+            val applicative = ConstApplicative.from(MonoidOf("") { a, b -> a + b })
+
+            it("should use the dictionary identity for pure") {
+                Const.narrow(applicative.pure(42)).value shouldBe ""
+            }
+
+            it("should combine the function-side value before the argument-side value") {
+                val function = Const<String, (Int) -> Int>("function")
+                val argument = Const<String, Int>("argument")
+
+                Const.narrow(applicative.ap(function, argument)).value shouldBe "functionargument"
+            }
+
+            it("should collect values in traversal order") {
+                val result = listKOf("a", "b", "c").traverse(applicative) { Const<String, Unit>(it) }
+
+                Const.narrow(result).value shouldBe "abc"
+            }
         }
 
         context("as Applicative") {

@@ -3,7 +3,7 @@ package com.github.kotlinz.kotlinz.optics
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.const.Const
-import com.github.kotlinz.kotlinz.data.forget.constApplicative
+import com.github.kotlinz.kotlinz.data.const.ConstApplicative
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.listk.ListK
@@ -16,7 +16,7 @@ interface IndexedTraversal<S, T, A, B> {
 
   /** Collects the index and value of every focus in list order. */
   fun getAll(s: S): List<Pair<Int, A>> =
-    Const.narrow(traverseOf(constApplicative(Chain.monoid<Pair<Int, A>>()), { index, value ->
+    Const.narrow(traverseOf(ConstApplicative.from(Chain.monoid<Pair<Int, A>>()), { index, value ->
       Const(Chain.one(index to value))
     }, s)).value.toList()
 
