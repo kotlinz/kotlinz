@@ -287,6 +287,26 @@ class ParserTest : DescribeSpec({
                 ((a keepRight b) label "ab").parse("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
             }
 
+            it("should relabel the hint from an absent optional token") {
+                val parser = (a.optional() label "prefix") keepRight b
+
+                parser.parseAll("c") shouldBe ParseResult.Failure(ParseError(0, setOf("prefix", "'b'")))
+            }
+
+            it("should preserve a repetition hint beyond the labelled parser's start") {
+                val parser = Parser.many(a) label "letters"
+
+                parser.parseAll("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'a'", "end of input")))
+            }
+
+            it("should describe a failure with hidden expectations at the start of a line") {
+                val input = "a\n"
+                val parser = Parser.string(input) keepRight (b label "")
+                val result = parser.parseAll(input) as ParseResult.Failure
+
+                result.error.describe(input) shouldBe "line 2, column 1: expected nothing"
+            }
+
             it("should describe errors with line and column") {
                 ParseError(4, setOf("'a'", "'b'")).describe("xy\nzw") shouldBe "line 2, column 2: expected 'a' or 'b'"
             }
