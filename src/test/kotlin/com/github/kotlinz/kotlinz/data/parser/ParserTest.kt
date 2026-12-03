@@ -267,6 +267,53 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("work limit") {
+            it("should stop choice after merging tied failures when the budget is exhausted") {
+                var fallbackCalls = 0
+                val fallback = Parser<Char> { _, position ->
+                    fallbackCalls++
+                    ParseResult.Success('z', position)
+                }
+                val p = Parser.choice(a, b, fallback)
+
+                p.parse("z", workLimit = 3) shouldBe ParseResult.WorkLimitExceeded(0, 3)
+                fallbackCalls shouldBe 0
+                p.parse("z", workLimit = 4) shouldBe ParseResult.Success('z', 0, ParseError(0, setOf("'a'", "'b'")))
+                fallbackCalls shouldBe 1
+            }
+
+            it("should share the invocation budget across overlapping recursive alternatives") {
+                var invocations = 0
+                lateinit var rule: Parser<Char>
+                val branch = a keepRight Parser.defer { rule }
+                val alternatives = Parser.choice(branch, branch)
+                rule = Parser { input, position ->
+                    invocations++
+                    alternatives.run(input, position)
+                }
+
+                rule.parse("aax", workLimit = 20) shouldBe ParseResult.WorkLimitExceeded(2, 20)
+                invocations shouldBe 4
+                rule.parse("aax") shouldBe ParseResult.Failure(ParseError(2, setOf("'a'")))
+                invocations shouldBe 11
+            }
+
+            it("should propagate exhaustion through repetition, labeling, and fallback") {
+                val unused = Parser<List<Char>> { _, _ -> error("Unexpected fallback") }
+                val repeated = (Parser.many(a) label "letters") orElse unused
+
+                repeated.parse("aaa", workLimit = 5) shouldBe ParseResult.WorkLimitExceeded(2, 5)
+            }
+
+            it("should retain values and hints when all invocations fit in the budget") {
+                val p = (b orElse a) keepLeft Parser.many(b)
+
+                p.parseAll("ab", workLimit = 11) shouldBe
+                    ParseResult.Success('a', 2, ParseError(2, setOf("'b'")))
+                p.parseAll("ab", workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(2, 10)
+            }
+        }
+
         context("errors") {
             it("should report the furthest failure") {
                 val p = (a keepRight a keepRight b) orElse (a keepRight b)
@@ -285,6 +332,26 @@ class ParserTest : DescribeSpec({
                 (a label "letter a").parse("b") shouldBe ParseResult.Failure(ParseError(0, setOf("letter a")))
                 (Parser.many(a label "") keepLeft b).parse("c") shouldBe ParseResult.Failure(ParseError(0, setOf("'b'")))
                 ((a keepRight b) label "ab").parse("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
+            }
+
+            it("should relabel the hint from an absent optional token") {
+                val parser = (a.optional() label "prefix") keepRight b
+
+                parser.parseAll("c") shouldBe ParseResult.Failure(ParseError(0, setOf("prefix", "'b'")))
+            }
+
+            it("should preserve a repetition hint beyond the labelled parser's start") {
+                val parser = Parser.many(a) label "letters"
+
+                parser.parseAll("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'a'", "end of input")))
+            }
+
+            it("should describe a failure with hidden expectations at the start of a line") {
+                val input = "a\n"
+                val parser = Parser.string(input) keepRight (b label "")
+                val result = parser.parseAll(input) as ParseResult.Failure
+
+                result.error.describe(input) shouldBe "line 2, column 1: expected nothing"
             }
 
             it("should describe errors with line and column") {

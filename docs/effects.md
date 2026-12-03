@@ -109,10 +109,10 @@ check(program.unsafeRun() == Triple(1, "was 10", 11))
 
 ## Parser
 
-`Parser<A>` is a function from the input string and a start offset to a `ParseResult<A>`: either
-`ParseResult.Success(value, position)` or `ParseResult.Failure(ParseError(position, expected))`. It is a `Monad` and a
-`MonadPlus`; `orElse` backtracks fully and the error that got **furthest** wins, with the expectations of
-alternatives at the same offset merged.
+`Parser<A>` is a function from the input string and a start offset to a `ParseResult<A>`. Successful parses return
+`ParseResult.Success(value, position)` and syntax failures return `ParseResult.Failure(ParseError(position, expected))`.
+It is a `Monad` and a `MonadPlus`. On syntax failure, `orElse` backtracks and reports the error that got
+**furthest**, merging expectations from alternatives at the same offset.
 
 For the `MonadPlus` right-zero law, binding a parser to `mzero()` and running `mzero()` alone both
 fail for the same input and starting offset. The law ignores failure diagnostics, including the
@@ -125,6 +125,11 @@ grammars), `many`, `some`, `sepBy`, `sepBy1`, `choice`. Members add `keepLeft` /
 `ParseError.describe(input)` renders a 1-based line and column. A `Success` may also carry a `hint`: the furthest
 failure seen on the way (for example the attempt that ended a `many`), which is merged into the error if parsing
 fails right afterwards.
+
+Each parse allows up to `Parser.defaultWorkLimit` (1,000,000) parser invocations across all branches.
+Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. If the next invocation
+would exceed the limit, the parse returns `ParseResult.WorkLimitExceeded(position, limit)` immediately,
+including inside alternatives and repetitions.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.parser.ParseError
