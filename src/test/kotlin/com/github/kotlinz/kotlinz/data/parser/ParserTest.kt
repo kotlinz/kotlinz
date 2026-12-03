@@ -394,6 +394,16 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should propagate work exhaustion without resuming the block or trying a fallback") {
+                val fallback = Parser<Char> { _, _ -> error("Unexpected fallback") }
+                val parser = Parser.fx {
+                    (b orElse a).bind()
+                    b.bind().also { error("Unexpected continuation") }
+                } orElse fallback
+
+                parser.parse("ab", workLimit = 5) shouldBe ParseResult.WorkLimitExceeded(1, 5)
+            }
+
             it("should sequence parsers") {
                 val pair = Parser.fx { Pair(a.bind(), b.bind()) }
                 pair.parse("ab") shouldBe ParseResult.Success(Pair('a', 'b'), 2)

@@ -15,7 +15,7 @@ internal class ParserFx<A>(
 ) : MonadScope<Parser.T>, Continuation<A> {
   override val context = EmptyCoroutineContext
 
-  private var nextBind: (() -> ParseResult.Failure?)? = null
+  private var nextBind: (() -> ParseResult<Nothing>?)? = null
   private lateinit var result: ParseResult<A>
   private val hints = mutableListOf<ParseError>()
 
@@ -24,9 +24,9 @@ internal class ParserFx<A>(
     while (true) {
       val bind = nextBind ?: break
       nextBind = null
-      val failure = bind()
-      if (failure != null) {
-        result = failure
+      val stopped = bind()
+      if (stopped != null) {
+        result = stopped
         break
       }
     }
@@ -41,7 +41,7 @@ internal class ParserFx<A>(
   override suspend fun <B> K1<Parser.T, B>.bind(): B = suspendCoroutineUninterceptedOrReturn { continuation ->
     nextBind = {
       when (val parsed = Parser.narrow(this).run(input, position)) {
-        is ParseResult.Failure -> parsed
+        is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> parsed
         is ParseResult.Success -> {
           position = parsed.position
           parsed.hint?.let(hints::add)
