@@ -293,13 +293,35 @@ class ParserTest : DescribeSpec({
         }
 
         context("recursive expressions") {
-            val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) fmap { it.joinToString("").toInt() }
+            val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) bind { digits ->
+                digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) }
+                    ?: Parser.fail("integer literal in Int range")
+            }
             lateinit var expr: Parser<Int>
             val atom = number orElse (Parser.char('(') keepRight Parser.defer { expr } keepLeft Parser.char(')'))
             expr = Parser.fx {
                 val head = atom.bind()
                 val tail = Parser.many(Parser.char('+') keepRight atom).bind()
-                head + tail.sum()
+                head.toLong() + tail.sumOf { it.toLong() }
+            } bind { total ->
+                if (total <= Int.MAX_VALUE) Parser.pure(total.toInt()) else Parser.fail("sum in Int range")
+            }
+
+            it("should accept sums at the Int upper bound") {
+                val input = "1+(2147483645+1)"
+                (expr.parseAll(input) as ParseResult.Success).value shouldBe Int.MAX_VALUE
+            }
+
+            it("should reject overflowing sums in flat and nested expressions") {
+                listOf("0+2147483647+1", "1+(2147483647+1)").forEach { input ->
+                    val result = expr.parseAll(input) as ParseResult.Failure
+                    result.error.expected.contains("sum in Int range") shouldBe true
+                }
+            }
+
+            it("should reject out-of-range integer literals") {
+                expr.parseAll("2147483648") shouldBe
+                    ParseResult.Failure(ParseError(10, setOf("digit", "integer literal in Int range")))
             }
 
             it("should report a parse failure at the deferred depth limit") {

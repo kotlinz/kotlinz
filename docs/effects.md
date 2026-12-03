@@ -142,24 +142,33 @@ check(error == ParseError(3, setOf("digit")))
 check(error.describe("[1,x]") == "line 1, column 4: expected digit")
 ```
 
-Recursive grammars are tied with `Parser.defer`, and `fx` works because a parser yields at most one result per run:
+Recursive grammars are tied with `Parser.defer`, and `fx` works because a parser yields at most one result per run.
+This grammar adds nonnegative terms as `Long` values and uses `Parser.fail` when a literal or sum exceeds
+`Int.MAX_VALUE`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.parser.ParseResult
 import com.github.kotlinz.kotlinz.data.parser.Parser
 
-val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) fmap { it.joinToString("").toInt() }
+val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) bind { digits ->
+  digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) }
+    ?: Parser.fail("integer literal in Int range")
+}
 lateinit var expr: Parser<Int>
 val atom: Parser<Int> = number orElse (Parser.char('(') keepRight Parser.defer { expr } keepLeft Parser.char(')'))
-val sum: Parser<Int> = Parser.fx {
+val sum = Parser.fx {
   val head = atom.bind()
   val tail = Parser.many(Parser.char('+') keepRight atom).bind()
-  head + tail.sum()
+  head.toLong() + tail.sumOf { it.toLong() }
+} bind { total ->
+  if (total <= Int.MAX_VALUE) Parser.pure(total.toInt()) else Parser.fail("sum in Int range")
 }
 
 expr = sum
 check((expr.parseAll("1+(2+3)+4") as ParseResult.Success).value == 10)
 check(expr.parseAll("1+") is ParseResult.Failure)
+check((expr.parseAll("2147483646+1") as ParseResult.Success).value == Int.MAX_VALUE)
+check(expr.parseAll("1+(2147483647+1)") is ParseResult.Failure)
 ```
 
 ## Gen
