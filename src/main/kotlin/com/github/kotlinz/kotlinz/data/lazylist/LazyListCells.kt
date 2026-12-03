@@ -10,14 +10,6 @@ internal fun <A, B> LazyList<A>.mapLazy(f: (A) -> B): LazyList<B> = LazyList.of 
   }
 }
 
-/** Lazily appends [other] after this list. */
-internal fun <A> LazyList<A>.concat(other: LazyList<A>): LazyList<A> = LazyList.of {
-  when (val s = step) {
-    is Cell.Cons -> Cell.Cons(s.head, s.tail.concat(other))
-    is Cell.Nil -> other.step
-  }
-}
-
 /** Lazily maps every element to a list and concatenates the results, skipping empty results without recursion. */
 internal fun <A, B> LazyList<A>.concatMap(f: (A) -> LazyList<B>): LazyList<B> = LazyList.of {
   cells().mapNotNull { c -> (f(c.head).step as? Cell.Cons)?.let { Cell.Cons(it.head, it.tail.concat(c.tail.concatMap(f))) } }
