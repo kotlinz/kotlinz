@@ -8,7 +8,7 @@ interface ParserFunctor: Functor<Parser.T> {
   override fun <A, B> fmap(f: (A) -> B, v: K1<Parser.T, A>): Parser<B> = Parser { input, position ->
     when (val r = Parser.narrow(v).run(input, position)) {
       is ParseResult.Success -> ParseResult.Success(f(r.value), r.position, r.hint)
-      is ParseResult.Failure -> r
+      is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> r
     }
   }
 }
