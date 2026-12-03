@@ -27,6 +27,19 @@ class ListTTest : DescribeSpec({
         fun <A> ids(vararg xs: A) = ListT.fromList(identity, xs.toList())
         val observe = { v: K1<K1<ListT.T, Identity.T>, *> -> Identity.narrow(ListT.narrow(v).toList()).value }
 
+        context("lift") {
+            it("should collect a singleton list in each ListK branch") {
+                val base = object : ListKMonad {}
+                val lifted = ListT.lift(base, listKOf(1, 2))
+                ListK.narrow(lifted.toList()).value shouldBe listOf(listOf(1), listOf(2))
+            }
+
+            it("should collect a singleton list over Identity") {
+                val lifted = ListT.lift(identity, Identity(1))
+                Identity.narrow(lifted.toList()) shouldBe Identity(listOf(1))
+            }
+        }
+
         context("as Monad over Identity") {
             val law = ObservedMonadLaw(object : ListTMonad<Identity.T> { override val monad = identity }, observe)
             val f = { x: Int -> ids(x, x + 1) }

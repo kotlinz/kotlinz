@@ -1,5 +1,7 @@
 package com.github.kotlinz.kotlinz.data.listk
 
+import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.either.EitherMonad
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
@@ -24,8 +26,26 @@ class ListKTraversableTest : DescribeSpec({
                 listKOf(1, 2, 3).traverse(maybe, positive) shouldBe Maybe.Just(listKOf(1, 2, 3))
             }
 
-            it("should short-circuit when an element fails") {
-                listKOf(1, -2, 3).traverse(maybe, positive) shouldBe Maybe.None<ListK<Int>>()
+            it("should invoke every callback in reverse order when returning None") {
+                val seen = mutableListOf<Int>()
+                val result = listKOf(1, -2, 3).traverse(maybe) { value ->
+                    seen.add(value)
+                    positive(value)
+                }
+
+                seen shouldBe listOf(3, -2, 1)
+                result shouldBe Maybe.None<ListK<Int>>()
+            }
+
+            it("should invoke every callback in reverse order and return the first Left in input order") {
+                val seen = mutableListOf<Int>()
+                val result = listKOf(1, -2, -3).traverse(object : EitherMonad<Int> {}) { value ->
+                    seen.add(value)
+                    if (value > 0) Either.Right<Int, Int>(value) else Either.Left(value)
+                }
+
+                seen shouldBe listOf(-3, -2, 1)
+                result shouldBe Either.Left<Int, ListK<Int>>(-2)
             }
 
             it("should invoke callbacks right to left and run effects left to right") {

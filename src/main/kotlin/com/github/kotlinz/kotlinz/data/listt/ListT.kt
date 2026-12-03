@@ -69,7 +69,14 @@ class ListT<F, A> private constructor(
         fun <F, A> defer(monad: Monad<F>, f: () -> ListT<F, A>): ListT<F, A> = ListT(monad) { f().run }
 
         // Transformer
-        /** Lifts an `F<A>` into a one-element stream. */
+        /**
+         * Lifts [v] to yield one element per successful branch of the base [monad].
+         *
+         * [toList] preserves the base branches, collecting a singleton list in each one.
+         * With a `ListK` base, lifting `listKOf(1, 2)` and collecting yields a `ListK` with
+         * value `[[1], [2]]`. With an `Identity` base, lifting `Identity(1)` yields `Identity([1])`
+         * after collection.
+         */
         fun <F, A> lift(monad: Monad<F>, v: K1<F, A>): ListT<F, A> = instance(monad).lift(v)
         /** Lifts an [IO] computation through the base monad's MonadIO instance. */
         fun <F, A> liftIO(monad: MonadIO<F>, v: IO<A>): ListT<F, A> = object : ListTMonadIO<F> { override val monad = monad }.liftIO(v)
