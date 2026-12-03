@@ -94,8 +94,19 @@ a member; `sequence` is on the companions. Types that are never empty are also
 [`Traversable1`](#foldable1-and-traversable1), and `Maybe`, `ListK`, `LazyList`, `Chain` and `Either` are also
 [`Witherable`](align-filterable.md#filterable-and-witherable) (traverse and filter in one pass).
 
-The applicative decides the semantics: `Maybe` / `Either` short-circuit on the first failure, `Validated` collects
-every error, `ListK` produces every combination.
+The applicative determines how the results combine. `Maybe` returns `None` if any element returns `None`.
+`Either` returns the first `Left` in the traversal's sequencing order. `Validated` collects every error,
+and `ListK` produces every combination.
+
+`ListK.traverse` uses a strict right fold, so it invokes the callback for every element from the last to the
+first. Short-circuiting with `Maybe` or `Either` applies to the combined result. For example, the `Either` callback
+below runs on `"y"`, `"x"` and `"1"` in that order, and the result is `Left("bad: x")` because `"x"` is the first
+failure in input order.
+
+A successful result preserves input order. With `IOMonad`, callbacks still run right to left to build the
+`IO` values. When the combined `IO` runs, it executes the returned effects left to right. For input
+`[1, 2, 3]`, logging in the callback records `[3, 2, 1]`, and logging inside the returned `IO` records `[1, 2, 3]`
+when the combined effect runs.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.K1
@@ -125,8 +136,8 @@ check(ListK.sequence(object : ListKApplicative {}, listKOf(listKOf(1, 2), listKO
 
 ### Accumulating errors with `Validated`
 
-Traversing with `ValidatedApplicative` reports every failure instead of stopping at the first one. It needs a
-`Semigroup` class for the error type:
+Traversing with `ValidatedApplicative` combines all failures into one error value using a `Semigroup` class for
+the error type.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.ListK

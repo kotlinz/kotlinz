@@ -49,6 +49,38 @@ class LazyListTest : DescribeSpec({
         context("as Alternative") {
             it("should satisfy laws") { AlternativeLaw(object : LazyListAlternative {}).assertSatisfyingAlternativeLaw(xs, lazyListOf(4), LazyList.empty()) }
             it("should concatenate") { (xs orElse lazyListOf(4)) shouldBe lazyListOf(1, 2, 3, 4) }
+            it("should consume deeply left-associated appends in order") {
+                val values = 0 until 100_000
+                val appended = values.fold(LazyList.empty<Int>()) { acc, n -> acc + LazyList.pure(n) }
+                appended.head() shouldBe Maybe.Just(0)
+                appended.toList() shouldBe values.toList()
+            }
+            it("should reuse empty results in deeply shared appends") {
+                val empty = (0 until 100_000).fold(LazyList.empty<Int>()) { acc, _ -> acc + acc }
+                (empty + LazyList.pure(1)).toList() shouldBe listOf(1)
+                empty.toString() shouldBe "LazyList()"
+                empty.isEmpty().shouldBeTrue()
+            }
+            it("should memoize the first cell of intermediate appends") {
+                val prefix = LazyList.pure(1) + LazyList.pure(2)
+                val appended = prefix + LazyList.pure(3)
+
+                prefix.toString() shouldBe "LazyList(?)"
+                appended.head() shouldBe Maybe.Just(1)
+                prefix.toString() shouldBe "LazyList(1, ?)"
+                prefix.toList() shouldBe listOf(1, 2)
+                appended.toList() shouldBe listOf(1, 2, 3)
+            }
+            it("should defer the right operand until the left prefix is exhausted") {
+                var calls = 0
+                val right = LazyList.defer { calls++; LazyList.pure(4) }
+                val appended = (LazyList.empty<Int>() + xs) + right
+                appended.take(3).toList() shouldBe listOf(1, 2, 3)
+                calls shouldBe 0
+                appended.drop(3).head() shouldBe Maybe.Just(4)
+                appended.toList() shouldBe listOf(1, 2, 3, 4)
+                calls shouldBe 1
+            }
         }
 
         context("as Foldable and Traversable") {
