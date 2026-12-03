@@ -79,7 +79,40 @@ class ChainTest : DescribeSpec({
             it("should satisfy zip laws") { ZipLaw(object : ChainZip {}).assertSatisfyingZipLaw(xs, ys, zs) }
             it("should zip") {
                 (xs zip chainOf("a", "b")) shouldBe chainOf(Pair(1, "a"), Pair(2, "b"))
+                (chainOf("a", "b") zip xs) shouldBe chainOf(Pair("a", 1), Pair("b", 2))
                 Chain.nil<Int>() shouldBe Chain.empty()
+            }
+            it("should zipWith in order up to the shorter chain") {
+                xs.zipWith(zs) { a, b -> a - b } shouldBe chainOf(-99, -198)
+                zs.zipWith(xs) { a, b -> a - b } shouldBe chainOf(99, 198)
+            }
+            it("should read no elements when either chain is empty") {
+                val values = CountingList()
+                val large = Chain.fromList(values)
+                val empty = Chain.empty<Int>()
+                val combine = { _: Int, _: Int -> error("Empty zip must not combine elements") }
+
+                large.zipWith(empty, combine).isEmpty().shouldBeTrue()
+                empty.zipWith(large, combine).isEmpty().shouldBeTrue()
+                values.reads shouldBe 0
+            }
+            it("should read and combine only the first element when either chain is a singleton") {
+                val values = CountingList()
+                val large = Chain.fromList(values)
+                val single = Chain.one(10)
+                var combinations = 0
+                val combine = { a: Int, b: Int ->
+                    combinations++
+                    a - b
+                }
+
+                large.zipWith(single, combine) shouldBe Chain.one(-10)
+                values.reads shouldBe 1
+                combinations shouldBe 1
+
+                single.zipWith(large, combine) shouldBe Chain.one(10)
+                values.reads shouldBe 2
+                combinations shouldBe 2
             }
         }
 
@@ -147,3 +180,15 @@ class ChainTest : DescribeSpec({
         }
     }
 })
+
+private class CountingList : AbstractList<Int>() {
+    override val size = 1_000_000
+    var reads = 0
+        private set
+
+    override fun get(index: Int): Int {
+        require(index in indices)
+        reads++
+        return index
+    }
+}
