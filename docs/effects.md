@@ -148,18 +148,25 @@ Recursive grammars are tied with `Parser.defer`, and `fx` works because a parser
 import com.github.kotlinz.kotlinz.data.parser.ParseResult
 import com.github.kotlinz.kotlinz.data.parser.Parser
 
-val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) fmap { it.joinToString("").toInt() }
+val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) bind { digits ->
+  val value = digits.joinToString("").toIntOrNull()
+  if (value == null) Parser.fail("an integer in Int range") else Parser.pure(value)
+}
 lateinit var expr: Parser<Int>
 val atom: Parser<Int> = number orElse (Parser.char('(') keepRight Parser.defer { expr } keepLeft Parser.char(')'))
 val sum: Parser<Int> = Parser.fx {
   val head = atom.bind()
   val tail = Parser.many(Parser.char('+') keepRight atom).bind()
-  head + tail.sum()
+  val total = head.toLong() + tail.sumOf { it.toLong() }
+  if (total > Int.MAX_VALUE) Parser.fail<Int>("a sum in Int range").bind() else total.toInt()
 }
 
 expr = sum
 check((expr.parseAll("1+(2+3)+4") as ParseResult.Success).value == 10)
 check(expr.parseAll("1+") is ParseResult.Failure)
+check((expr.parseAll("2147483646+1") as ParseResult.Success).value == Int.MAX_VALUE)
+check(expr.parseAll("2147483647+1") is ParseResult.Failure)
+check(expr.parseAll("1+(2147483647+1)") is ParseResult.Failure)
 ```
 
 ## Gen
