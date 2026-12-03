@@ -333,6 +333,37 @@ class ParserTest : DescribeSpec({
                 pair.parse("aa") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
             }
 
+            it("should parse long flat input with sequential binds") {
+                val size = 50_000
+                val count = Parser.fx {
+                    var total = 0
+                    repeat(size) {
+                        total += a.bind().code
+                    }
+                    total
+                }
+                count.parseAll("a".repeat(size)) shouldBe ParseResult.Success(size * 'a'.code, size)
+            }
+
+            it("should short-circuit and merge diagnostics at a failing token after many binds") {
+                val offset = 50_000
+                val firstHint = Parser.fail<Unit>("first hint") orElse Parser.pure(Unit)
+                val secondHint = Parser.fail<Unit>("second hint") orElse Parser.pure(Unit)
+                var continued = false
+                val parser = Parser.fx {
+                    repeat(offset) { a.bind() }
+                    firstHint.bind()
+                    secondHint.bind()
+                    b.bind()
+                    continued = true
+                }
+
+                val result = parser.parse("a".repeat(offset) + "c")
+                result shouldBe ParseResult.Failure(ParseError(offset, setOf("first hint", "second hint", "'b'")))
+                (result as ParseResult.Failure).error.expected.toList() shouldBe listOf("first hint", "second hint", "'b'")
+                continued shouldBe false
+            }
+
             it("should be reusable under repetition and backtracking") {
                 val pair = Parser.fx { "${a.bind()}${b.bind()}" }
                 (Parser.many(pair) keepLeft Parser.char('a')).parse("ababa") shouldBe ParseResult.Success(listOf("ab", "ab"), 5, ParseError(5, setOf("'b'")))
