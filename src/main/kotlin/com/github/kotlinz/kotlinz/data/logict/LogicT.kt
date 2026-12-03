@@ -60,7 +60,14 @@ abstract class LogicT<F, A>(val monad: Monad<F>) : K2<LogicT.T, F, A> {
         fun <F, A> defer(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F, A> = deferLogic(monad, f)
 
         // Transformer
-        /** Lifts an `F<A>` into a search with its single result. */
+        /**
+         * Lifts [v] to yield one result per successful branch of the base [monad].
+         *
+         * [observeAllT] preserves the base branches, collecting a singleton list in each one.
+         * With a `ListK` base, lifting `listKOf(1, 2)` and collecting yields a `ListK` with
+         * value `[[1], [2]]`. With an `Identity` base, lifting `Identity(1)` yields `Identity([1])`
+         * after collection.
+         */
         fun <F, A> lift(monad: Monad<F>, v: K1<F, A>): LogicT<F, A> = instance(monad).lift(v)
         /** Lifts an [IO] computation through the base monad's MonadIO instance. */
         fun <F, A> liftIO(monad: MonadIO<F>, v: IO<A>): LogicT<F, A> = object : LogicTMonadIO<F> { override val monad = monad }.liftIO(v)
