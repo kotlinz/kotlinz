@@ -177,6 +177,16 @@ class ChainTest : DescribeSpec({
                 xs.toString() shouldBe "Chain(1, 2, 3)"
                 listOf(1, 2).toChain() shouldBe chainOf(1, 2)
             }
+            it("should match list hashes for empty, wrapped and concatenated chains") {
+                val values = listOf(1, null, 2)
+                val wrapped = Chain.fromList(values)
+                val concatenated = Chain.one<Int?>(1).append(null).append(2)
+
+                Chain.empty<Int>().hashCode() shouldBe emptyList<Int>().hashCode()
+                concatenated shouldBe wrapped
+                wrapped.hashCode() shouldBe values.hashCode()
+                concatenated.hashCode() shouldBe values.hashCode()
+            }
         }
     }
 })

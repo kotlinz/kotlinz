@@ -167,8 +167,10 @@ check(evaluations == 1)
 ### IO
 
 A suspended side effect. Nothing runs until `unsafeRun()`, and running twice runs the effect twice.
-`Monad`, `MonadError<Throwable>`, `MonadIO`. Like `Eval`, `bind` is not trampolined. Resource safety (`Resource`,
-`bracket`) and mutable references (`Ref`) are covered in [Effects](effects.md).
+`Monad`, `MonadError<Throwable>`, `MonadIO`. Like `Eval`, `bind` is not trampolined.
+Define acquisition and release with `Resource.make`, then use `Resource.use` to create an `IO` that
+acquires the resource, runs your effect, and releases the resource. See [Resource](effects.md#resource)
+for examples and [Ref](effects.md#ref) for mutable references.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
