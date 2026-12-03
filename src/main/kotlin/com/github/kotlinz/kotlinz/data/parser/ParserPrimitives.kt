@@ -35,6 +35,7 @@ internal fun <A> manyParser(p: Parser<A>): Parser<List<A>> = Parser { input, pos
   var offset = position
   while (true) {
     when (val result = p.run(input, offset)) {
+      is ParseResult.WorkLimitExceeded -> return@Parser result
       is ParseResult.Failure -> {
         diagnostics.add(result.error)
         break
@@ -55,6 +56,7 @@ internal fun <A> relabel(result: ParseResult<A>, start: Int, name: String): Pars
   return when (result) {
     is ParseResult.Failure -> if (result.error.position == start) ParseResult.Failure(labelled) else result
     is ParseResult.Success -> if (result.hint?.position == start) success(result.value, result.position, labelled) else result
+    is ParseResult.WorkLimitExceeded -> result
   }
 }
 
