@@ -46,6 +46,17 @@ class TraversalTest : DescribeSpec({
       }
     }
 
+    it("should invoke list modify callbacks in reverse order and preserve element positions") {
+      val seen = mutableListOf<Int>()
+      val result = Traversal.list<Int, Int>().modify { value ->
+        seen.add(value)
+        value * 10
+      }(listOf(1, 2, 3))
+
+      seen shouldBe listOf(3, 2, 1)
+      result shouldBe listOf(10, 20, 30)
+    }
+
     it("should preserve focus order across composed traversals") {
       val each = Traversal.list<List<Int>, List<Int>>() andThen Traversal.list<Int, Int>()
       val values = listOf(listOf(3, 1), emptyList(), listOf(4, 1))

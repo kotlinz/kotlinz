@@ -180,9 +180,15 @@ check(head.set(9)(listOf()) == listOf<Int>())
 
 ## Traversal
 
-A focus on zero or more values, visited in order. Besides `getAll`, `set` and `modify`, a traversal can run an
-effect on every focus with `traverseOf(applicative, f, s)`, which collects the effects of any `Applicative`
-(for example, validating every element and failing on the first `None`).
+A traversal focuses on zero or more values. Besides `getAll`, `set` and `modify`, it provides
+`traverseOf(applicative, f, s)`, which combines the effects returned by the callback using the given `Applicative`.
+
+`Traversal.list()` and `Traversal.listK()` collect foci with `getAll` in input order and preserve element positions
+when rebuilding the list. Both `modify` and `traverseOf` invoke callbacks from the last element to the first.
+With `traverseOf` and `IOMonad`, the returned `IO` effects run in input order when the combined `IO` is run.
+With `Maybe` or `Either`, every callback is still invoked. Any `None` makes the combined result `None`, and if
+several callbacks return `Left`, the combined result is the first `Left` in input order.
+See [Foldable and Traversable](type-classes/foldable-traversable.md#traversable) for details.
 
 Ready-made traversals: `Traversal.list()`, `Traversal.listK()`, `Traversal.nonEmptyList()`, `Traversal.maybe()`
 and, for any `Traversable` instance, `Traversal.fromTraversable(traversable)`. Custom traversals are built from a
@@ -212,6 +218,14 @@ check(prices.getAll(order) == listOf(300, 450))
 check(prices.modify { it * 2 }(order) == Order(1, listOf(Item("tea", 600), Item("cake", 900))))
 
 val each = Traversal.list<Int, Int>()
+val seen = mutableListOf<Int>()
+val unchanged = each.modify { value ->
+  seen.add(value)
+  value
+}(listOf(1, 2, 3))
+check(unchanged == listOf(1, 2, 3))
+check(seen == listOf(3, 2, 1))
+
 val positive = { n: Int -> if (n > 0) Maybe.Just(n) else Maybe.None() }
 check(Maybe.narrow(each.traverseOf(object : MaybeMonad {}, positive, listOf(1, 2))) == Maybe.Just(listOf(1, 2)))
 check(Maybe.narrow(each.traverseOf(object : MaybeMonad {}, positive, listOf(1, -2))) == Maybe.None<List<Int>>())
