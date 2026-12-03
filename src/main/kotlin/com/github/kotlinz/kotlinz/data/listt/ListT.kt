@@ -15,6 +15,8 @@ import com.github.kotlinz.kotlinz.type.monad.MonadRec
 /** One step of a [ListT]: `None` at the end, or the next element with the rest of the stream. */
 typealias ListTStep<F, A> = Maybe<Pair<A, ListT<F, A>>>
 
+private typealias ListTSegments<F, A> = Chain<() -> K1<F, ListTStep<F, A>>>
+
 /**
  * "ListT done right": an effectful stream whose every step is an `F<Maybe<Pair<A, ListT<F, A>>>>`.
  *
@@ -32,12 +34,17 @@ typealias ListTStep<F, A> = Maybe<Pair<A, ListT<F, A>>>
  *
  * @property monad the underlying monad instance.
  */
-class ListT<F, A>(val monad: Monad<F>, private val step: () -> K1<F, ListTStep<F, A>>) : K2<ListT.T, F, A> {
+class ListT<F, A> private constructor(
+    val monad: Monad<F>,
+    private val segments: ListTSegments<F, A>
+) : K2<ListT.T, F, A> {
+    constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Chain.one(step))
+
     /** Witness type used to encode `ListT` as a higher-kinded `K2<ListT.T, F, A>`. */
     class T
 
     /** The first step of the stream; built anew on every access. */
-    val run: K1<F, ListTStep<F, A>> get() = step()
+    val run: K1<F, ListTStep<F, A>> get() = runSegments(segments)
 
     companion object {
         /** Downcasts a higher-kinded value back to [ListT]. */
@@ -83,14 +90,7 @@ class ListT<F, A>(val monad: Monad<F>, private val step: () -> K1<F, ListTStep<F
     infix fun orElse(other: ListT<F, A>): ListT<F, A> = instance().orElse(this, other)
 
     /** Concatenates this stream with [other]. */
-    infix fun concat(other: ListT<F, A>): ListT<F, A> = ListT(monad) {
-        monad.bind({ s: ListTStep<F, A> ->
-            when (s) {
-                is Maybe.Just -> monad.pure(Maybe.Just(Pair(s.value.first, s.value.second concat other)))
-                is Maybe.None -> other.run
-            }
-        }, run)
-    }
+    infix fun concat(other: ListT<F, A>): ListT<F, A> = ListT(monad, segments + other.segments)
 
     /** Keeps at most the first [n] elements, without running the steps after them. */
     fun take(n: Int): ListT<F, A> = if (n <= 0) empty(monad) else ListT(monad) {
@@ -103,6 +103,40 @@ class ListT<F, A>(val monad: Monad<F>, private val step: () -> K1<F, ListTStep<F
      */
     fun toList(): K1<F, List<A>> =
         if (monad is MonadRec<F>) collectRec(monad) else collect(Chain())
+
+    private fun runSegments(segments: ListTSegments<F, A>): K1<F, ListTStep<F, A>> {
+        val (first, rest) = (segments.uncons() as Maybe.Just).value
+        val initial = first()
+        if (rest.isEmpty()) return initial
+        return if (monad is MonadRec<F>) {
+            monad.tailRecM(rest.prepend { initial }, ::advanceSegments)
+        } else {
+            monad.bind({ step: ListTStep<F, A> ->
+                when (step) {
+                    is Maybe.Just -> monad.pure(withRemaining(step, rest))
+                    is Maybe.None -> runSegments(rest)
+                }
+            }, initial)
+        }
+    }
+
+    private fun advanceSegments(
+        segments: ListTSegments<F, A>
+    ): K1<F, Either<ListTSegments<F, A>, ListTStep<F, A>>> {
+        val (first, rest) = (segments.uncons() as Maybe.Just).value
+        return monad.fmap({ step: ListTStep<F, A> ->
+            when (step) {
+                is Maybe.Just -> Either.Right(withRemaining(step, rest))
+                is Maybe.None -> if (rest.isEmpty()) Either.Right(step) else Either.Left(rest)
+            }
+        }, first())
+    }
+
+    private fun withRemaining(step: Maybe.Just<Pair<A, ListT<F, A>>>, rest: ListTSegments<F, A>): ListTStep<F, A> {
+        if (rest.isEmpty()) return step
+        val (head, tail) = step.value
+        return Maybe.Just(head to ListT(tail.monad, tail.segments + rest))
+    }
 
     private fun collectRec(base: MonadRec<F>): K1<F, List<A>> {
         val first = run

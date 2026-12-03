@@ -89,6 +89,49 @@ class ListTTest : DescribeSpec({
             }
         }
 
+        context("concatenation") {
+            val base = object : IdentityMonadRec {}
+
+            it("should take the first element after 100,000 concat calls") {
+                val stream = (1..100_000).fold(ListT.pure(base, 0)) { acc, n ->
+                    acc concat ListT.pure(base, n)
+                }
+
+                observe(stream.take(1)) shouldBe listOf(0)
+            }
+
+            it("should take the first element after 100,000 orElse calls") {
+                val stream = (1..100_000).fold(ListT.pure(base, 0)) { acc, n ->
+                    acc orElse ListT.pure(base, n)
+                }
+
+                observe(stream.take(1)) shouldBe listOf(0)
+            }
+
+            it("should skip deeply concatenated empty streams in order") {
+                val empty = ListT.empty<Identity.T, Int>(base)
+                val prefix = (1..100_000).fold(empty) { acc, _ -> acc concat empty }
+
+                observe(prefix concat ListT.fromList(base, listOf(1, 2)) concat ListT.pure(base, 3)) shouldBe
+                    listOf(1, 2, 3)
+            }
+
+            it("should build right-hand steps only when reached on each read") {
+                val log = mutableListOf<Int>()
+                fun deferred(n: Int): ListT<Identity.T, Int> = ListT.defer(base) {
+                    log += n
+                    ListT.pure(base, n)
+                }
+                val stream = (deferred(1) concat deferred(2)) orElse (deferred(3) concat deferred(4))
+
+                log shouldBe emptyList<Int>()
+                observe(stream.take(3)) shouldBe listOf(1, 2, 3)
+                log shouldBe listOf(1, 2, 3)
+                observe(stream) shouldBe listOf(1, 2, 3, 4)
+                log shouldBe listOf(1, 2, 3, 1, 2, 3, 4)
+            }
+        }
+
         context("collection") {
             it("should collect a large finite stream over Identity in order") {
                 val base: Monad<Identity.T> = object : IdentityMonadRec {}
