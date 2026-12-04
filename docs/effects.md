@@ -127,9 +127,11 @@ failure seen on the way (for example the attempt that ended a `many`), which is 
 fails right afterwards.
 
 Each parse allows up to `Parser.defaultWorkLimit` (1,000,000) parser invocations across all branches.
-Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. If the next invocation
-would exceed the limit, the parse returns `ParseResult.WorkLimitExceeded(position, limit)` immediately,
-including inside alternatives and repetitions.
+Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. Explicit limits also
+apply to nested parses, whose invocations count toward every enclosing budget. Nested calls without
+an explicit limit share the active budget. If the next invocation would exceed a limit, the parse
+returns `ParseResult.WorkLimitExceeded(position, limit)` immediately, including inside alternatives
+and repetitions.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.parser.ParseError

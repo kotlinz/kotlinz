@@ -28,7 +28,7 @@ import com.github.kotlinz.kotlinz.syntax.fx
  */
 class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
   val run: (String, Int) -> ParseResult<A> = { input, position ->
-    ParseWork.withLimit(defaultWorkLimit) { it.run(position) { run(input, position) } }
+    ParseWork.withDefaultLimit { it.run(position) { run(input, position) } }
   }
 
   class T
@@ -143,11 +143,11 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
 
   /** Runs the parser from the start of [input]; trailing input is allowed. */
   fun parse(input: String): ParseResult<A> = run(input, 0)
-  /** Runs with the given nonnegative invocation budget. Nested calls share the active budget. */
+  /** Runs with the given nonnegative invocation budget, also charging any enclosing budgets. */
   fun parse(input: String, workLimit: Int): ParseResult<A> = ParseWork.withLimit(workLimit) { parse(input) }
 
   /** Runs the parser from the start of [input] and requires it to consume everything. */
-  fun parseAll(input: String): ParseResult<A> = parseAll(input, defaultWorkLimit)
+  fun parseAll(input: String): ParseResult<A> = (this keepLeft eof()).parse(input)
 
   /** Requires full consumption within [workLimit] invocations, including the end-of-input check. */
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)

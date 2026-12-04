@@ -268,6 +268,33 @@ class ParserTest : DescribeSpec({
         }
 
         context("work limit") {
+            it("should reject nested parse and parseAll with zero work before invoking the parser") {
+                val inner = Parser<Char> { _, _ -> error("Unexpected parser invocation") }
+                val nestedParse = Parser { input, _ -> inner.parse(input, workLimit = 0) }
+                val nestedParseAll = Parser { input, _ -> inner.parseAll(input, workLimit = 0) }
+
+                nestedParse.parse("a", workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(0, 0)
+                nestedParseAll.parse("a", workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(0, 0)
+            }
+
+            it("should stop nested parse and parseAll at the enclosing limit") {
+                val nestedParse = Parser { input, _ -> a.parse(input, workLimit = 10) }
+                val nestedParseAll = Parser { input, _ -> a.parseAll(input, workLimit = 10) }
+
+                nestedParse.parse("a", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+                nestedParseAll.parse("a", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(0, 2)
+            }
+
+            it("should count nested invocations against the enclosing budget after restoring it") {
+                val nested = Parser { input, position ->
+                    a.parse(input, workLimit = 1) shouldBe ParseResult.Success('a', 1)
+                    b.run(input, position + 1)
+                }
+
+                nested.parse("ab", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(1, 2)
+                nested.parse("ab", workLimit = 3) shouldBe ParseResult.Success('b', 2)
+            }
+
             it("should stop choice after merging tied failures when the budget is exhausted") {
                 var fallbackCalls = 0
                 val fallback = Parser<Char> { _, position ->
