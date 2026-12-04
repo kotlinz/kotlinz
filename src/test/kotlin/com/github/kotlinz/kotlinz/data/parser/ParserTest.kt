@@ -268,6 +268,20 @@ class ParserTest : DescribeSpec({
         }
 
         context("work limit") {
+            it("should charge for inserting an empty alternative") {
+                val p = Parser.pure(1)
+
+                p.parse("", workLimit = 1) shouldBe ParseResult.Success(1, 0)
+                (Parser.empty<Int>() orElse p).parse("", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+            }
+
+            it("should reach the first branch at different budgets when alternatives are regrouped") {
+                val p = Parser.pure(1)
+
+                (p orElse (p orElse p)).parse("", workLimit = 2) shouldBe ParseResult.Success(1, 0)
+                ((p orElse p) orElse p).parse("", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(0, 2)
+            }
+
             it("should stop choice after merging tied failures when the budget is exhausted") {
                 var fallbackCalls = 0
                 val fallback = Parser<Char> { _, position ->

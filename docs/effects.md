@@ -131,6 +131,11 @@ Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run.
 would exceed the limit, the parse returns `ParseResult.WorkLimitExceeded(position, limit)` immediately,
 including inside alternatives and repetitions.
 
+The parser's `Alternative` identity and associativity laws compare parse results for the same input
+and starting offset when both sides have enough invocation budget to finish. Each `orElse` wrapper
+uses one unit of that budget and propagates `WorkLimitExceeded` immediately, so inserting an `empty()`
+branch or regrouping alternatives can change when the same budget runs out.
+
 ```kotlin
 import com.github.kotlinz.kotlinz.data.parser.ParseError
 import com.github.kotlinz.kotlinz.data.parser.ParseResult
