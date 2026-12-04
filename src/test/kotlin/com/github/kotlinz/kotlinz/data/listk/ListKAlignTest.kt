@@ -60,6 +60,10 @@ class ListKAlignTest : DescribeSpec({
                     Ior.both(null, 10), Ior.both(2, null), Ior.right(30), Ior.right(null)
                 )
             }
+
+            it("should align a singleton linked list without indexed reads") {
+                linkedListKOf(1).alignWith(empty) { it } shouldBe listKOf(Ior.left(1))
+            }
         }
 
         context("as Align") {
