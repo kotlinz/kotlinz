@@ -1,0 +1,53 @@
+package com.github.kotlinz.kotlinz.optics
+
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.law.LensLaw
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+
+class MapEntryLensTest : DescribeSpec({
+  val theme = Lens.at<String, String?>("theme")
+  val missing = mapOf("locale" to "en")
+  val present = missing + ("theme" to "light")
+  val presentNull = missing + ("theme" to null)
+
+  describe("Lens.at") {
+    it("should satisfy lens laws for missing, present and null entries") {
+      LensLaw(theme).assertSatisfyingLensLaw(
+        listOf(emptyMap(), missing, present, presentNull),
+        listOf(Maybe.None(), Maybe.Just("dark"), Maybe.Just(null))
+      )
+    }
+
+    it("should distinguish a missing key from a present null") {
+      theme.get(missing) shouldBe Maybe.None<String?>()
+      theme.get(present) shouldBe Maybe.Just("light")
+      theme.get(presentNull) shouldBe Maybe.Just(null)
+    }
+
+    it("should insert, replace and remove only the focused entry") {
+      val source = present.toMutableMap()
+      theme.set(Maybe.Just("light"))(missing) shouldBe present
+      theme.set(Maybe.Just(null))(source) shouldBe presentNull
+      theme.set(Maybe.None())(source) shouldBe missing
+      theme.set(Maybe.None())(missing) shouldBe missing
+      source shouldBe present
+    }
+
+    it("should compose with a data-class field lens") {
+      data class Settings(val profile: String, val overrides: Map<String, String?>)
+
+      val overrides = Lens(Settings::overrides) { settings, entries: Map<String, String?> ->
+        settings.copy(overrides = entries)
+      }
+      val themeOverride = overrides andThen theme
+      val settings = Settings("work", missing)
+      val updated = themeOverride.set(Maybe.Just("light"))(settings)
+
+      themeOverride.get(settings) shouldBe Maybe.None<String?>()
+      themeOverride.get(updated) shouldBe Maybe.Just("light")
+      updated shouldBe Settings("work", present)
+      themeOverride.set(Maybe.None())(updated) shouldBe settings
+    }
+  }
+})
