@@ -99,7 +99,7 @@ check(rws.run(2, 5) == Triple(10, 7, ListMonoid(listOf("r=2 s=5"))))
 
 ## Lazy monads
 
-For lazy monads such as `Eval`, `State`, and `Reader`, the generic `fx` starts a fresh coroutine on each run.
+`State.fx` and `Reader.fx` defer the block until the computation runs. Each run starts a fresh coroutine.
 `IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
 `.bind()` in the block runs the bound `IO` synchronously:
 
@@ -129,6 +129,22 @@ val recovered = IO.fx {
   }
 }
 check(recovered.unsafeRun() == 42)
+```
+
+`Eval.fx` defers the block until the first read of `value`. If the block throws, the exception propagates
+to the caller and the next read starts a fresh coroutine from the beginning of the block. Once a read
+succeeds, later reads of that same `Eval` return the cached result without running the block again.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.eval.Eval
+
+var runs = 0
+val result = Eval.fx { ++runs }
+
+check(runs == 0)
+check(result.value == 1)
+check(result.value == 1)
+check(runs == 1)
 ```
 
 ## Multi-shot monads: `fxReplay`
