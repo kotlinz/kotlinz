@@ -3,7 +3,6 @@ package com.github.kotlinz.kotlinz.data.parser
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 
 /**
  * A backtracking parser: a function from the input and a start offset to a [ParseResult].
@@ -49,7 +48,9 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     fun <A> join(v: K1<T, K1<T, A>>): Parser<A> = monad.join(v)
     private val monad = object: ParserMonadPlus {}
     /** Builds a [Parser] with monad comprehension syntax. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Parser<A> = narrow(monad.fx(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Parser<A> = Parser { input, position ->
+      ParserFx<A>(input, position).run(block)
+    }
 
     // Alternative / MonadPlus
     /** Always fails without expectations; the identity of [orElse]. */

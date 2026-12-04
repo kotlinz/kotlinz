@@ -418,10 +418,51 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should propagate work exhaustion without resuming the block or trying a fallback") {
+                val fallback = Parser<Char> { _, _ -> error("Unexpected fallback") }
+                val parser = Parser.fx {
+                    (b orElse a).bind()
+                    b.bind().also { error("Unexpected continuation") }
+                } orElse fallback
+
+                parser.parse("ab", workLimit = 5) shouldBe ParseResult.WorkLimitExceeded(1, 5)
+            }
+
             it("should sequence parsers") {
                 val pair = Parser.fx { Pair(a.bind(), b.bind()) }
                 pair.parse("ab") shouldBe ParseResult.Success(Pair('a', 'b'), 2)
                 pair.parse("aa") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
+            }
+
+            it("should parse long flat input with sequential binds") {
+                val size = 50_000
+                val count = Parser.fx {
+                    var total = 0
+                    repeat(size) {
+                        total += a.bind().code
+                    }
+                    total
+                }
+                count.parseAll("a".repeat(size)) shouldBe ParseResult.Success(size * 'a'.code, size)
+            }
+
+            it("should short-circuit and merge diagnostics at a failing token after many binds") {
+                val offset = 50_000
+                val firstHint = Parser.fail<Unit>("first hint") orElse Parser.pure(Unit)
+                val secondHint = Parser.fail<Unit>("second hint") orElse Parser.pure(Unit)
+                var continued = false
+                val parser = Parser.fx {
+                    repeat(offset) { a.bind() }
+                    firstHint.bind()
+                    secondHint.bind()
+                    b.bind()
+                    continued = true
+                }
+
+                val result = parser.parse("a".repeat(offset) + "c")
+                result shouldBe ParseResult.Failure(ParseError(offset, setOf("first hint", "second hint", "'b'")))
+                (result as ParseResult.Failure).error.expected.toList() shouldBe listOf("first hint", "second hint", "'b'")
+                continued shouldBe false
             }
 
             it("should be reusable under repetition and backtracking") {
