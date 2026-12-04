@@ -5,6 +5,7 @@ import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.forget.ForgetStrong
 import com.github.kotlinz.kotlinz.data.function.Function1
 import com.github.kotlinz.kotlinz.data.function.Function1Strong
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
 import com.github.kotlinz.kotlinz.type.profunctor.Strong
@@ -41,7 +42,7 @@ interface Lens<S, T, A, B> : Optional<S, T, A, B>, Getter<S, A> {
   override fun <P, F, Q> runOptional(profunctor: Q, pab: K3<P, F, A, B>): K3<P, F, S, T> where Q : Strong<P, F>, Q : Choice<P, F> =
     runStrong(profunctor, pab)
 
-  /** Hosts ready-made lenses such as [first] and [second]. */
+  /** Hosts ready-made lenses such as [first], [second], and [at]. */
   companion object
 }
 
@@ -60,6 +61,22 @@ fun <A, B, C> Lens.Companion.first(): Lens<Pair<A, C>, Pair<B, C>, A, B> = objec
 fun <A, B, C> Lens.Companion.second(): Lens<Pair<C, A>, Pair<C, B>, A, B> = object : Lens<Pair<C, A>, Pair<C, B>, A, B> {
   override fun <P, F> runStrong(strong: Strong<P, F>, pab: K3<P, F, A, B>) = strong.second<A, B, C>(pab)
 }
+
+/**
+ * Focuses on the entry at [key]. A missing key is [Maybe.None], while a present key is [Maybe.Just],
+ * even when its value is null. Setting [Maybe.Just] inserts or replaces the entry, and setting
+ * [Maybe.None] removes it.
+ */
+fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe<V>> =
+  Lens(
+    get = { map -> if (map.containsKey(key)) Maybe.Just(map.getValue(key)) else Maybe.None() },
+    set = { map, entry ->
+      when (entry) {
+        is Maybe.Just -> map + (key to entry.value)
+        is Maybe.None -> map - key
+      }
+    }
+  )
 
 /** Reads the focus. */
 fun <S, T, A, B> Lens<S, T, A, B>.get(s: S): A =

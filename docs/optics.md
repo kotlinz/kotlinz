@@ -97,6 +97,34 @@ check(personCity.modify { it.uppercase() }(ann).address.city == "TOKYO")
 check(Lens.first<Int, String, Boolean>().set("one")(1 to true) == ("one" to true))
 ```
 
+### Map entries
+
+`Lens.at(key)` focuses on one entry in a `Map<K, V>` as a `Maybe<V>`. A missing key reads as
+`None`, and a present key reads as `Just(value)`, including `Just(null)` for a nullable value.
+Setting `Just(value)` inserts or replaces the entry. Setting `None` removes it.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.optics.Lens
+import com.github.kotlinz.kotlinz.optics.andThen
+import com.github.kotlinz.kotlinz.optics.at
+import com.github.kotlinz.kotlinz.optics.get
+import com.github.kotlinz.kotlinz.optics.set
+
+data class Settings(val overrides: Map<String, String>)
+
+val overrides = Lens(Settings::overrides) { settings, entries: Map<String, String> ->
+  settings.copy(overrides = entries)
+}
+val theme = overrides andThen Lens.at<String, String>("theme")
+val settings = Settings(mapOf("locale" to "en"))
+
+check(theme.get(settings) == Maybe.None<String>())
+val updated = theme.set(Maybe.Just("dark"))(settings)
+check(theme.get(updated) == Maybe.Just("dark"))
+check(theme.set(Maybe.None())(updated) == settings)
+```
+
 ## Prism
 
 A focus on one case of a sum type: `getMaybe` succeeds only for that case, and `reverseGet` builds the whole
