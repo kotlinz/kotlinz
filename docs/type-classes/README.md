@@ -88,7 +88,7 @@ See [Data types](../data-types.md).
 | `Ior<A, _>` * | ✓ | ✓ | ✓ | | | | ✓ | `Bifunctor`, `Bitraversable` |
 | `Eval` | ✓ | ✓ | ✓ | | | ✓ | | `MonadRec`, `MonadFix` |
 | `Reader<R, _>` | ✓ | ✓ | ✓ | | | | | `MonadReader<R>`, `MonadFix`, `Distributive`, `Representable<R>` |
-| `Writer<W, _>` * | ✓ | ✓ | ✓ | | | | | `MonadWriter<W>`, `Bifunctor` |
+| `Writer<W, _>` * | ✓ | ✓ | ✓ | | | | | `MonadWriter<W>` |
 | `State<S, _>` | ✓ | ✓ | ✓ | | | | | `MonadState<S>`, `MonadRec` |
 | `IndexedState<I, O, _>` | | | ✓ (`I = O`) | | | | | `IxFunctor`, `IxApplicative`, `IxMonad` |
 | `RWS<R, W, S, _>` * | ✓ | ✓ | ✓ | | | | | `MonadReader`, `MonadWriter`, `MonadState` |

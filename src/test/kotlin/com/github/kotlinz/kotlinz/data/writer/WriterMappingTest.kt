@@ -1,28 +1,22 @@
 package com.github.kotlinz.kotlinz.data.writer
 
-import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
-import com.github.kotlinz.kotlinz.law.BifunctorLaw
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
-class WriterBifunctorTest : DescribeSpec({
+class WriterMappingTest : DescribeSpec({
     describe("Writer") {
-        context("as Bifunctor") {
-            val law = BifunctorLaw(object : WriterBifunctor {}) { a, b -> runOf(a) == runOf(b) }
+        context("mapping") {
             val writer = Writer(StringMonoid::class.java, Pair(1, "log".toStringMonoid()))
-            val f = { s: StringMonoid -> (s.value + "!").toStringMonoid() }
-            val g = { s: StringMonoid -> s.value.uppercase().toStringMonoid() }
-            val h = { i: Int -> i + 1 }
-            val i = { i: Int -> i * 2 }
+            val appendEntry = { value: String -> Writer(ListMonoid::class.java, Pair(value, ListMonoid(listOf("next")))) }
 
-            it("should satisfy laws") { law.assertSatisfyingBifunctorLaw(writer, f, g, h, i) }
-
-            it("should map both the log and the value") {
-                writer.bimap(g, h).run shouldBe Pair(2, "LOG".toStringMonoid())
+            it("should map both sides and combine logs using the new monoid") {
+                val mapped: Writer<ListMonoid, String> = writer.bimap({ ListMonoid(listOf(it.value)) }, Int::toString)
+                mapped.type shouldBe ListMonoid::class.java
+                (mapped bind appendEntry).run shouldBe Pair("1", ListMonoid(listOf("log", "next")))
             }
 
             val logType = Log::class.java
@@ -30,16 +24,7 @@ class WriterBifunctorTest : DescribeSpec({
             val appendLog = { value: Int -> Writer(logType, Pair(value * 2, Log(5))) }
 
             it("should preserve the configured log type through Writer.second") {
-                val mapped = taggedWriter second h
-                val (value, log) = (mapped bind appendLog).run
-                value shouldBe 4
-                log.value shouldBe 8
-                mapped.type shouldBe logType
-            }
-
-            it("should preserve the configured log type through WriterBifunctor.second") {
-                val bifunctor = object : WriterBifunctor {}
-                val mapped = Writer.narrow(bifunctor.second(h, taggedWriter))
+                val mapped = taggedWriter second { it + 1 }
                 val (value, log) = (mapped bind appendLog).run
                 value shouldBe 4
                 log.value shouldBe 8
@@ -62,5 +47,3 @@ class WriterBifunctorTest : DescribeSpec({
 
     class TaggedLog(value: Int) : Log(value)
 }
-
-private fun runOf(v: K2<Writer.T, *, *>) = (v as Writer<*, *>).run
