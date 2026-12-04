@@ -71,7 +71,7 @@ data class Tree<A>(val root: A, val children: List<Tree<A>> = listOf()): K1<Tree
   // Monad
   /** Applies [f] to every node. */
   infix fun <B> fmap(f: (A) -> B): Tree<B> = monad.fmap(f, this)
-  /** Applies the functions in [f] to this tree, following the standard rose tree applicative. */
+  /** Applies [f] to this tree, placing mapped value children before results from child functions. */
   infix fun <B> ap(f: K1<T, (A) -> B>): Tree<B> = monad.ap(f, this)
   /** Replaces every node with the tree produced by [f], appending the original children after the new ones. */
   infix fun <B> bind(f: (A) -> K1<T, B>): Tree<B> = monad.bind(f, this)

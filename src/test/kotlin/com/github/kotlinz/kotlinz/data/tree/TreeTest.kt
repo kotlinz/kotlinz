@@ -33,14 +33,21 @@ class TreeTest : DescribeSpec({
                 ApplicativeLaw(object : TreeApplicative {}).assertSatisfyingApplicativeLaw(t, 1, fs, gs, { x: Int -> x * 3 })
             }
             it("should map every node") { (t fmap { it * 2 }) shouldBe tree(2, tree(4, Tree.leaf(8)), Tree.leaf(6)) }
-            it("should apply like Data.Tree") {
+            it("should place mapped value children before child function results") {
                 (tree(1, Tree.leaf(2)) ap tree({ x: Int -> x + 1 }, Tree.leaf { x: Int -> x * 10 })) shouldBe
                         tree(2, Tree.leaf(3), tree(10, Tree.leaf(20)))
             }
         }
 
         context("as Monad") {
-            val law = MonadLaw(object : TreeMonad {})
+            val monad = object : TreeMonad {}
+            val law = MonadLaw(monad)
+            it("should agree with bind and fmap when both trees have children") {
+                val fs = tree({ x: Int -> x + 1 }, Tree.leaf { x: Int -> x * 10 })
+                val xs = tree(1, Tree.leaf(2))
+
+                monad.ap(fs, xs) shouldBe monad.bind({ function -> monad.fmap(function, xs) }, fs)
+            }
             it("should satisfy left identity") { law.leftIdentity(1, f).shouldBeTrue() }
             it("should satisfy right identity") { law.rightIdentity(t).shouldBeTrue() }
             it("should satisfy associativity") { law.associativity(t, f, g).shouldBeTrue() }

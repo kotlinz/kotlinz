@@ -25,6 +25,8 @@ category-theory constructs, with no dependencies.**
 
 ## Installation
 
+For JitPack dependencies, replace `$version` with the release tag shown in the badge above.
+
 ### Gradle (Kotlin DSL)
 
 <!-- nocheck -->
@@ -68,6 +70,12 @@ dependencies {
     <version>$version</version>
 </dependency>
 ```
+
+### From source
+
+With JDK 17 installed, run `./gradlew build` from the repository checkout. Gradle runs the
+checks and writes the library JAR to `build/libs/`. To use it in another Gradle project,
+add the library JAR (the one without the `-sources` suffix) as a file dependency.
 
 ## Quick start
 
