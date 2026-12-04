@@ -14,7 +14,7 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * is the Monoid class used for `mzero`/`op`.
  *
  * Instances: [WriterFunctor], [WriterApplicative], [WriterMonad], [WriterApplicativeOps],
- * [WriterMonadOps], [WriterMonadWriter], [WriterBifunctor].
+ * [WriterMonadOps], [WriterMonadWriter].
  *
  * ```kotlin
  * val type = StringMonoid::class.java
@@ -81,14 +81,16 @@ class Writer<W: Monoid<*, W>, A> (val type: Class<W>, val run: Pair<A, W>) : K2<
     infix fun censor(f: (W) -> W): Writer<W, A> = narrow(monadWriter.censor(f, this))
     private val monadWriter = object: WriterMonadWriter<W> { override val type = this@Writer.type }
 
-    // Bifunctor
     /** Maps both the log and the value. */
-    fun <V: Monoid<*, V>, B> bimap(f: (W) -> V, g: (A) -> B): Writer<V, B> = narrow(bifunctor.bimap(f, g, this))
+    fun <V: Monoid<*, V>, B> bimap(f: (W) -> V, g: (A) -> B): Writer<V, B> {
+        val (value, log) = run
+        val mappedLog = f(log)
+        return Writer(mappedLog.javaClass, Pair(g(value), mappedLog))
+    }
     /** Maps the log. */
-    infix fun <V: Monoid<*, V>> first(f: (W) -> V): Writer<V, A> = narrow(bifunctor.first(f, this))
+    infix fun <V: Monoid<*, V>> first(f: (W) -> V): Writer<V, A> = bimap(f) { it }
     /** Maps the value, keeping the log. */
     infix fun <B> second(g: (A) -> B): Writer<W, B> = fmap(g)
-    private val bifunctor = object: WriterBifunctor {}
 
     /** Two writers are equal when their `(value, log)` pairs are equal. */
     override fun equals(other: Any?): Boolean = other is Writer<*, *> && run == other.run
