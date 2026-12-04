@@ -5,8 +5,11 @@ how to add it to your build and walks through a first example.
 
 ## Installation
 
-Kotlinz is published through [JitPack](https://jitpack.io/#kotlinz/kotlinz). Replace `$version` with the
-latest release shown on the JitPack badge.
+The walkthrough uses APIs from the current source, including `State.fx` and `ListK`, which are absent
+from the `0.3.0` tag. [Build from source](#build-from-source) to follow the full walkthrough.
+
+To install a tagged version through [JitPack](https://jitpack.io/#kotlinz/kotlinz), replace `$version`
+in the dependency coordinates with the tag you want to use.
 
 ::: code-group
 
@@ -50,7 +53,26 @@ dependencies {
 
 :::
 
-Kotlinz targets JDK 17 or newer.
+### Build from source
+
+With JDK 17 installed, run this command from a checkout of the current source:
+
+```sh
+./gradlew build
+```
+
+The build runs the checks and writes the library JAR to `build/libs/`. Copy the JAR without the
+`-sources` suffix to `libs/kotlinz.jar` in your Kotlin/JVM project. Add it to your project's
+`build.gradle.kts` alongside the Kotlin JVM plugin:
+
+<!-- nocheck -->
+```kotlin
+dependencies {
+    implementation(files("libs/kotlinz.jar"))
+}
+```
+
+The current source targets JVM 17.
 
 ## A first example
 
@@ -114,9 +136,8 @@ check(ListK.narrow(describe(object : ListKFunctor {}, listKOf(1, 2))) == listKOf
 
 ### Why is `State.fx` unresolved after installation?
 
-The examples in this guide follow the current source. The `0.3.0` tag predates `State.fx`. If you installed
-that version, check out the current source and run `./gradlew build` with JDK 17 to build the library and run
-its tests.
+The `0.3.0` tag predates `State.fx`. Follow the [source installation steps](#build-from-source)
+to use it in your project.
 
 ### How do I call `Maybe` methods on a `K1<Maybe.T, A>` result?
 
