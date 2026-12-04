@@ -9,7 +9,7 @@ internal fun stringParser(s: String): Parser<String> = Parser { input, position 
 }
 
 internal fun eofParser(): Parser<Unit> = Parser { input, position ->
-  if (position >= input.length) ParseResult.Success(Unit, position) else failure(position, "end of input")
+  if (position == input.length) ParseResult.Success(Unit, position) else failure(position, "end of input")
 }
 
 internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {
@@ -42,6 +42,7 @@ internal fun <A> manyParser(p: Parser<A>): Parser<List<A>> = Parser { input, pos
   var offset = position
   while (true) {
     when (val result = p.run(input, offset)) {
+      is ParseResult.WorkLimitExceeded -> return@Parser result
       is ParseResult.Failure -> {
         diagnostics.add(result.error)
         break
@@ -62,6 +63,7 @@ internal fun <A> relabel(result: ParseResult<A>, start: Int, name: String): Pars
   return when (result) {
     is ParseResult.Failure -> if (result.error.position == start) ParseResult.Failure(labelled) else result
     is ParseResult.Success -> if (result.hint?.position == start) success(result.value, result.position, labelled) else result
+    is ParseResult.WorkLimitExceeded -> result
   }
 }
 

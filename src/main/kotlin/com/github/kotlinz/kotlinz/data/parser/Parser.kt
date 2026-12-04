@@ -3,7 +3,6 @@ package com.github.kotlinz.kotlinz.data.parser
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 
 /**
  * A backtracking parser: a function from the input and a start offset to a [ParseResult].
@@ -19,17 +18,26 @@ import com.github.kotlinz.kotlinz.syntax.fx
  *
  * ```kotlin
  * val digit = Parser.satisfy("digit") { it.isDigit() }
- * val number = Parser.some(digit) fmap { it.joinToString("").toInt() }
+ * val number = Parser.some(digit) bind { digits ->
+ *   digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
+ * }
  * val list = Parser.char('[') keepRight Parser.sepBy(number, Parser.char(',')) keepLeft Parser.char(']')
  * list.parseAll("[1,22,3]") // Success([1, 22, 3], 8)
  * ```
  *
  * @property run parses `input` starting at the given offset.
  */
-class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
+class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
+  val run: (String, Int) -> ParseResult<A> = { input, position ->
+    ParseWork.withDefaultLimit { it.run(position) { run(input, position) } }
+  }
+
   class T
 
   companion object {
+    /** Default maximum number of parser invocations in one parse. */
+    const val defaultWorkLimit = 1_000_000
+
     /** Downcasts a higher-kinded representation back to [Parser]. */
     fun <A> narrow(v: K1<T, A>): Parser<A> = v as Parser<A>
 
@@ -40,7 +48,9 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     fun <A> join(v: K1<T, K1<T, A>>): Parser<A> = monad.join(v)
     private val monad = object: ParserMonadPlus {}
     /** Builds a [Parser] with monad comprehension syntax. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Parser<A> = narrow(monad.fx(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Parser<A> = Parser { input, position ->
+      ParserFx<A>(input, position).run(block)
+    }
 
     // Alternative / MonadPlus
     /** Always fails without expectations; the identity of [orElse]. */
@@ -55,6 +65,7 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
         var mergedExpectations: LinkedHashSet<String>? = null
         for (alternative in alternatives) {
           when (val result = alternative.run(input, position)) {
+            is ParseResult.WorkLimitExceeded -> return@Parser result
             is ParseResult.Success -> return@Parser furthest.prependTo(result)
             is ParseResult.Failure -> {
               val error = result.error
@@ -135,6 +146,13 @@ class Parser<A>(val run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
 
   /** Runs the parser from the start of [input]; trailing input is allowed. */
   fun parse(input: String): ParseResult<A> = withFreshDeferredDepth { run(input, 0) }
+
+  /** Runs with the given nonnegative invocation budget, also charging any enclosing budgets. */
+  fun parse(input: String, workLimit: Int): ParseResult<A> = ParseWork.withLimit(workLimit) { parse(input) }
+
   /** Runs the parser from the start of [input] and requires it to consume everything. */
   fun parseAll(input: String): ParseResult<A> = (this keepLeft eof()).parse(input)
+
+  /** Requires full consumption within [workLimit] invocations, including the end-of-input check. */
+  fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }

@@ -101,9 +101,13 @@ A rose tree: `Tree(root, children)`, built with `tree(root, vararg children)` an
 from a seed with `Tree.unfoldTree`. Folds and traversals are pre-order (a node before its children). `flatten`
 lists the nodes in pre-order, `levels` groups them breadth-first.
 
-The `Applicative` / `Monad` follow Haskell's `Data.Tree`. As a `Comonad`, `duplicate` replaces every node with the
-subtree rooted at it, so `extend` computes a value per node from its whole subtree. `Zip` pairs children by
-index and drops subtrees that exist in only one tree; there is no `Align`, because a tree is never empty.
+In `ap`, the root function maps the value tree. Its mapped children come first, followed by the results
+of recursively applying each child subtree of the function tree to the whole value tree. This is
+equivalent to binding over the function tree and mapping each function over the value tree.
+
+As a `Comonad`, `duplicate` replaces every node with the subtree rooted at it, so `extend` computes a value
+per node from its whole subtree. `Zip` pairs children by index and drops subtrees that exist in only one tree;
+there is no `Align`, because a tree is never empty.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
