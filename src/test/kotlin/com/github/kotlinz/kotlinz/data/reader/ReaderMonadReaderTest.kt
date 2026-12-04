@@ -27,6 +27,16 @@ class ReaderMonadReaderTest : DescribeSpec({
             it("should modify the environment with local") {
                 monad.local({ it * 2 }, Reader.ask<Int>()).run(21) shouldBe 42
             }
+
+            it("should scope the modified environment to the wrapped computation") {
+                val read = Reader.ask<Int>()
+                val scoped = (read bind { first -> read fmap { second -> first to second } })
+                    .local { it * 2 }
+                val program = scoped bind { inside -> read fmap { outside -> inside to outside } }
+
+                program.run(3) shouldBe ((6 to 6) to 3)
+                program.run(5) shouldBe ((10 to 10) to 5)
+            }
         }
     }
 })
