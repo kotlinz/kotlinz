@@ -11,6 +11,9 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
  * - Right identity: `orElse(v, empty()) == v`
  * - Associativity: `orElse(a, orElse(b, c)) == orElse(orElse(a, b), c)`
  *
+ * For [com.github.kotlinz.kotlinz.data.parser.ParserAlternative], these laws compare parse
+ * results when both sides have enough invocation budget to finish.
+ *
  * @see Applicative
  * @see com.github.kotlinz.kotlinz.type.monad.MonadPlus
  */

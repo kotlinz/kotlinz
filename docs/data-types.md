@@ -225,8 +225,7 @@ check(port.run(mapOf("port" to "8080")) == 8080)
 
 ### Writer
 
-A value paired with accumulated output `W`, which must be a `Monoid` class. `Monad`, `MonadWriter<W>`,
-`Bifunctor`.
+A value paired with accumulated output `W`, which must be a `Monoid` class. `Monad`, `MonadWriter<W>`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
@@ -236,6 +235,16 @@ val cost = SumMonoid::class.java
 val priced = Writer.writer(cost, Pair("a", SumMonoid(3))) bind { a -> Writer.writer(cost, Pair(a + "b", SumMonoid(4))) }
 check(priced.run == Pair("ab", SumMonoid(7)))
 ```
+
+#### Migrating from `WriterBifunctor`
+
+For code that passed `WriterBifunctor` as a `Bifunctor<Writer.T>`, use a Writer-specific helper
+that accepts `Writer<W, A>` with `W : Monoid<*, W>`. Call `writer.first(mapLog)` to map the log or
+`writer.bimap(mapLog, mapValue)` to map both sides. The log mapper must return a type
+`V : Monoid<*, V>`. Subsequent `bind` calls combine logs using the resulting monoid.
+
+For generic code that only maps values, accept a `Functor<K1<Writer.T, W>>` and supply a
+`WriterFunctor<W>` configured with the log class. On a concrete Writer, use `fmap` or `second`.
 
 ### State
 

@@ -5,7 +5,7 @@ These classes abstract over types with two type parameters. They take the tag *b
 
 | Type class | Instances |
 |---|---|
-| `Bifunctor<T>` | `Either`, `Ior`, `Tuple2`, `Validated`, `Writer` |
+| `Bifunctor<T>` | `Either`, `Ior`, `Tuple2`, `Validated` |
 | `Bifoldable<T>` / `Bitraversable<T>` | `Either`, `Ior`, `Tuple2`, `Validated` (see [Foldable and Traversable](foldable-traversable.md#bifoldable-and-bitraversable)) |
 | `Profunctor<T, F>` | `Function1`, `Kleisli`, `Star`, `Costar`, `Forget`, `Tagged`, `Procompose`, `Cayley`, `Tambara`, `Cokleisli`, `Mealy`, `Moore`, `Fold` |
 | `Strong<T, F>` | `Function1`, `Kleisli`, `Star`, `Forget`, `Mealy`, `Procompose`, `Cayley`, `Tambara` |

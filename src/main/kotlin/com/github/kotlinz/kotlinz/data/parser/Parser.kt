@@ -53,7 +53,10 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     }
 
     // Alternative / MonadPlus
-    /** Always fails without expectations; the identity of [orElse]. */
+    /**
+     * Fails without expectations when invoked. It is the identity of [orElse] when both sides
+     * have enough invocation budget to finish.
+     */
     fun <A> empty(): Parser<A> = monad.empty()
     /** Same as [empty]. */
     fun <A> mzero(): Parser<A> = monad.mzero()
@@ -105,7 +108,7 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     /**
      * Builds the parser lazily on first use; needed for recursive grammars.
      *
-     * At most 64 deferred calls may be active on the current thread. Further calls fail
+     * At most 64 deferred calls may be active within a parse run. Further calls fail
      * at their starting offset and participate in backtracking like other parse failures.
      */
     fun <A> defer(f: () -> Parser<A>): Parser<A> = deferParser(f)
@@ -130,7 +133,12 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
   infix fun <B> bind(f: (A) -> Parser<B>): Parser<B> = monad.bind(f, this)
 
   // Alternative
-  /** Tries this parser, falling back to [other] from the same offset on failure. */
+  /**
+   * Tries this parser, falling back to [other] from the same offset on failure.
+   * Propagates [ParseResult.WorkLimitExceeded] immediately. The wrapper itself uses one unit
+   * of the invocation budget, so adding [empty] as a branch or regrouping alternatives can
+   * change when the budget is exhausted. See [ParserAlternative] for the conditions on the laws.
+   */
   infix fun orElse(other: Parser<A>): Parser<A> = monad.orElse(this, other)
   /** Succeeds with `Just` the value, or `None` without consuming input when this fails. */
   fun optional(): Parser<Maybe<A>> = narrow(monad.optional(this))
@@ -145,7 +153,8 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
   infix fun label(name: String): Parser<A> = Parser { input, position -> relabel(run(input, position), position, name) }
 
   /** Runs the parser from the start of [input]; trailing input is allowed. */
-  fun parse(input: String): ParseResult<A> = run(input, 0)
+  fun parse(input: String): ParseResult<A> = withFreshDeferredDepth { run(input, 0) }
+
   /** Runs with the given nonnegative invocation budget, also charging any enclosing budgets. */
   fun parse(input: String, workLimit: Int): ParseResult<A> = ParseWork.withLimit(workLimit) { parse(input) }
 

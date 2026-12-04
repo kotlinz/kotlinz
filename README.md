@@ -300,7 +300,7 @@ Core data types × type classes (✓ = instance provided; * = takes a `Monoid` /
 | `Eval` | ✓ | ✓ | ✓ | | ✓ | `MonadRec`, `MonadFix` |
 | `IO` | ✓ | ✓ | ✓ | | | `MonadError`, `MonadIO` |
 | `Reader` | ✓ | ✓ | ✓ | | | `MonadReader`, `MonadFix`, `Representable` |
-| `Writer` * | ✓ | ✓ | ✓ | | | `MonadWriter`, `Bifunctor` |
+| `Writer` * | ✓ | ✓ | ✓ | | | `MonadWriter` |
 | `State` | ✓ | ✓ | ✓ | | | `MonadState`, `MonadRec` |
 | `ListK` | ✓ | ✓ | ✓ | ✓ | | `MonadPlus`, `MonadZip`, `Witherable`, `Align`, `Zip`, `Eq` / `Order` / `Show` / `Hash` |
 | `NonEmptyList` | ✓ | ✓ | ✓ | ✓ | ✓ | `Traversable1`, `Zip`, `Eq` / `Order` / `Show` / `Hash` |

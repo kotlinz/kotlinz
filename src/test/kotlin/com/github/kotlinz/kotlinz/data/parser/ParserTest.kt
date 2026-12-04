@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.parser
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -275,6 +276,20 @@ class ParserTest : DescribeSpec({
         }
 
         context("work limit") {
+            it("should charge for inserting an empty alternative") {
+                val p = Parser.pure(1)
+
+                p.parse("", workLimit = 1) shouldBe ParseResult.Success(1, 0)
+                (Parser.empty<Int>() orElse p).parse("", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+            }
+
+            it("should reach the first branch at different budgets when alternatives are regrouped") {
+                val p = Parser.pure(1)
+
+                (p orElse (p orElse p)).parse("", workLimit = 2) shouldBe ParseResult.Success(1, 0)
+                ((p orElse p) orElse p).parse("", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(0, 2)
+            }
+
             it("should reject nested parse and parseAll with zero work before invoking the parser") {
                 val inner = Parser<Char> { _, _ -> error("Unexpected parser invocation") }
                 val nestedParse = Parser { input, _ -> inner.parse(input, workLimit = 0) }
@@ -393,6 +408,39 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("deferred recursion across parse runs") {
+            val inner = Parser.defer { Parser.char('x') }
+            val depthFailure = ParseResult.Failure(ParseError(0, setOf("maximum parser recursion depth (64)")))
+            val atDepthLimit = { parser: Parser<Char> ->
+                (1..64).fold(parser) { nested, _ -> Parser.defer { nested } }
+            }
+
+            it("should give nested parse and parseAll calls their own depth budget") {
+                val outer = atDepthLimit(Parser { input, position ->
+                    inner.parse(input) shouldBe ParseResult.Success('x', 1)
+                    inner.parse(input, workLimit = 2) shouldBe ParseResult.Success('x', 1)
+                    inner.parseAll(input) shouldBe ParseResult.Success('x', 1)
+                    val result = inner.parseAll(input, workLimit = 10)
+                    inner.run(input, position) shouldBe depthFailure
+                    result
+                })
+
+                outer.parseAll("x") shouldBe inner.parseAll("x")
+            }
+
+            it("should restore the enclosing depth after a nested parse throws") {
+                val problem = IllegalStateException("parser callback failed")
+                val throwing = Parser.defer { Parser<Char> { _, _ -> throw problem } }
+                val outer = atDepthLimit(Parser { input, position ->
+                    shouldThrow<IllegalStateException> { throwing.parseAll(input) } shouldBe problem
+                    inner.run(input, position)
+                })
+
+                outer.parse("x") shouldBe depthFailure
+                inner.parseAll("x") shouldBe ParseResult.Success('x', 1)
+            }
+        }
+
         val digit = Parser.satisfy("digit") { it.isDigit() }
         val number = Parser.some(digit) bind { digits ->
             digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
@@ -418,7 +466,26 @@ class ParserTest : DescribeSpec({
             expr = Parser.fx {
                 val head = atom.bind()
                 val tail = Parser.many(Parser.char('+') keepRight atom).bind()
-                head + tail.sum()
+                val total = head.toLong() + tail.sumOf { it.toLong() }
+                if (total > Int.MAX_VALUE) Parser.fail<Int>("a sum in Int range").bind() else total.toInt()
+            }
+
+            it("should accept a sum equal to Int.MAX_VALUE") {
+                val result = expr.parseAll("2147483646+1") as ParseResult.Success
+                result.value shouldBe Int.MAX_VALUE
+            }
+
+            it("should report sums above Int.MAX_VALUE as parse failures") {
+                listOf("2147483647+1", "0+2147483647+2147483647+2", "1+(2147483647+1)").forEach { input ->
+                    val result = expr.parseAll(input) as ParseResult.Failure
+                    result.error.position shouldBe input.trimEnd(')').length
+                    result.error.expected.contains("a sum in Int range") shouldBe true
+                }
+            }
+
+            it("should report an out-of-range literal as a parse failure") {
+                val result = expr.parseAll("2147483648") as ParseResult.Failure
+                result.error.expected.contains("integer in 0..${Int.MAX_VALUE}") shouldBe true
             }
 
             it("should check the range of nested integer literals") {

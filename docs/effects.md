@@ -133,6 +133,11 @@ an explicit limit share the active budget. If the next invocation would exceed a
 returns `ParseResult.WorkLimitExceeded(position, limit)` immediately, including inside alternatives
 and repetitions.
 
+The parser's `Alternative` identity and associativity laws compare parse results for the same input
+and starting offset when both sides have enough invocation budget to finish. Each `orElse` wrapper
+uses one unit of that budget and propagates `WorkLimitExceeded` immediately, so inserting an `empty()`
+branch or regrouping alternatives can change when the same budget runs out.
+
 ```kotlin
 import com.github.kotlinz.kotlinz.data.parser.ParseError
 import com.github.kotlinz.kotlinz.data.parser.ParseResult
@@ -165,12 +170,16 @@ val atom: Parser<Int> = number orElse (Parser.char('(') keepRight Parser.defer {
 val sum: Parser<Int> = Parser.fx {
   val head = atom.bind()
   val tail = Parser.many(Parser.char('+') keepRight atom).bind()
-  head + tail.sum()
+  val total = head.toLong() + tail.sumOf { it.toLong() }
+  if (total > Int.MAX_VALUE) Parser.fail<Int>("a sum in Int range").bind() else total.toInt()
 }
 
 expr = sum
 check((expr.parseAll("1+(2+3)+4") as ParseResult.Success).value == 10)
 check(expr.parseAll("1+") is ParseResult.Failure)
+check((expr.parseAll("2147483646+1") as ParseResult.Success).value == Int.MAX_VALUE)
+check(expr.parseAll("2147483647+1") is ParseResult.Failure)
+check(expr.parseAll("1+(2147483647+1)") is ParseResult.Failure)
 ```
 
 ## Gen

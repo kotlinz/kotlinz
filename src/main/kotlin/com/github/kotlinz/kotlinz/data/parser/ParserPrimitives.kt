@@ -17,17 +17,24 @@ internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {
   return Parser { input, position ->
     val depth = deferredDepth.get() ?: 0
     if (depth >= maxDeferredDepth) return@Parser failure(position, "maximum parser recursion depth ($maxDeferredDepth)")
-    deferredDepth.set(depth + 1)
-    try {
-      parser.run(input, position)
-    } finally {
-      if (depth == 0) deferredDepth.remove() else deferredDepth.set(depth)
-    }
+    withDeferredDepth(depth + 1) { parser.run(input, position) }
   }
 }
 
+internal fun <A> withFreshDeferredDepth(parse: () -> A): A = withDeferredDepth(0, parse)
+
 private const val maxDeferredDepth = 64
 private val deferredDepth = ThreadLocal<Int>()
+
+private inline fun <A> withDeferredDepth(depth: Int, parse: () -> A): A {
+  val previous = deferredDepth.get()
+  deferredDepth.set(depth)
+  try {
+    return parse()
+  } finally {
+    if (previous == null) deferredDepth.remove() else deferredDepth.set(previous)
+  }
+}
 
 internal fun <A> manyParser(p: Parser<A>): Parser<List<A>> = Parser { input, position ->
   val values = mutableListOf<A>()
