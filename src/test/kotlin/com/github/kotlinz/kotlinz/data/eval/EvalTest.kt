@@ -24,6 +24,16 @@ class EvalTest : DescribeSpec({
         }
 
         context("evaluation") {
+            it("should run a successful comprehension once across repeated reads") {
+                var runs = 0
+                val result = Eval.fx { ++runs }
+
+                runs shouldBe 0
+                result.value shouldBe 1
+                result.value shouldBe 1
+                runs shouldBe 1
+            }
+
             it("should restart a failed comprehension and memoize its successful result") {
                 var attempts = 0
                 val result = Eval.fx {

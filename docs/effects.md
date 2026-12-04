@@ -127,9 +127,11 @@ failure seen on the way (for example the attempt that ended a `many`), which is 
 fails right afterwards.
 
 Each parse allows up to `Parser.defaultWorkLimit` (1,000,000) parser invocations across all branches.
-Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. If the next invocation
-would exceed the limit, the parse returns `ParseResult.WorkLimitExceeded(position, limit)` immediately,
-including inside alternatives and repetitions.
+Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. Explicit limits also
+apply to nested parses, whose invocations count toward every enclosing budget. Nested calls without
+an explicit limit share the active budget. If the next invocation would exceed a limit, the parse
+returns `ParseResult.WorkLimitExceeded(position, limit)` immediately, including inside alternatives
+and repetitions.
 
 The parser's `Alternative` identity and associativity laws compare parse results for the same input
 and starting offset when both sides have enough invocation budget to finish. Each `orElse` wrapper
@@ -142,7 +144,9 @@ import com.github.kotlinz.kotlinz.data.parser.ParseResult
 import com.github.kotlinz.kotlinz.data.parser.Parser
 
 val digit = Parser.satisfy("digit") { it.isDigit() }
-val number = Parser.some(digit) fmap { it.joinToString("").toInt() }
+val number = Parser.some(digit) bind { digits ->
+  digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
+}
 val list = Parser.char('[') keepRight Parser.sepBy(number, Parser.char(',')) keepLeft Parser.char(']')
 
 check(list.parseAll("[1,22,3]") == ParseResult.Success(listOf(1, 22, 3), 8))
@@ -158,7 +162,9 @@ Recursive grammars are tied with `Parser.defer`, and `fx` works because a parser
 import com.github.kotlinz.kotlinz.data.parser.ParseResult
 import com.github.kotlinz.kotlinz.data.parser.Parser
 
-val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) fmap { it.joinToString("").toInt() }
+val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) bind { digits ->
+  digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
+}
 lateinit var expr: Parser<Int>
 val atom: Parser<Int> = number orElse (Parser.char('(') keepRight Parser.defer { expr } keepLeft Parser.char(')'))
 val sum: Parser<Int> = Parser.fx {

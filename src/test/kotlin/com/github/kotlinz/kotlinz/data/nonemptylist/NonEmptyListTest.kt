@@ -2,8 +2,15 @@ package com.github.kotlinz.kotlinz.data.nonemptylist
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.law.MonadLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
+import java.util.Collections
+import java.util.LinkedList
 
 class NonEmptyListTest : DescribeSpec({
     describe("NonEmptyList") {
@@ -53,10 +60,86 @@ class NonEmptyListTest : DescribeSpec({
                 nonEmptyListOf(1, 2, 3).extract() shouldBe 1
             }
 
+            it("should duplicate a singleton as its only suffix") {
+                val list = nonEmptyListOf(1)
+
+                list.duplicate().toList() shouldBe listOf(list)
+            }
+
+            it("should keep later suffixes in order and independent of the original mutable tail") {
+                val tail = LinkedList(listOf(2, 3, 4))
+                val list = NonEmptyList(1, tail)
+                val suffixes = list.duplicate()
+
+                tail[1] = 30
+                tail.add(5)
+
+                (suffixes.head === list) shouldBe true
+                NonEmptyList.narrow(suffixes.head).toList() shouldBe listOf(1, 2, 30, 4, 5)
+                suffixes.tail.map { NonEmptyList.narrow(it).toList() } shouldBe
+                    listOf(listOf(2, 3, 4), listOf(3, 4), listOf(4))
+            }
+
             it("should extend over suffixes") {
                 val sums = nonEmptyListOf(1, 2, 3).extend { NonEmptyList.narrow(it).toList().sum() }
                 sums shouldBe nonEmptyListOf(6, 5, 3)
             }
+
+            it("should allow Java list mutations on one suffix without affecting other suffixes") {
+                val original = nonEmptyListOf(1, 2, 3, 4, 5, 6)
+                val suffixes = original.duplicate().tail.map { NonEmptyList.narrow(it) }
+                val tail = suffixes[0].tail as MutableList<Int>
+                val view = tail.subList(1, 3)
+
+                Collections.swap(view, 0, 1)
+                view shouldBe listOf(5, 4)
+                view.clear()
+                val iterator = tail.listIterator()
+                iterator.next() shouldBe 3
+                iterator.remove()
+                iterator.add(7)
+
+                tail shouldBe listOf(7, 6)
+                suffixes[1].toList() shouldBe listOf(3, 4, 5, 6)
+                original.toList() shouldBe listOf(1, 2, 3, 4, 5, 6)
+            }
+
+            it("should serialize only the current suffix tail as an ArrayList") {
+                val original = nonEmptyListOf<Any>(1, Any(), 3, 4)
+                val suffix = NonEmptyList.narrow(original.duplicate().tail.first())
+                val tail = suffix.tail as MutableList<Any>
+
+                roundTrip(tail) shouldBe arrayListOf(3, 4)
+
+                tail[0] = 7
+                val restored = roundTrip(tail)
+                (restored is ArrayList<*>) shouldBe true
+                restored shouldBe arrayListOf(7, 4)
+            }
+
+            it("should keep singleton suffix tails unmodifiable") {
+                val suffix = NonEmptyList.narrow(nonEmptyListOf(1, 2, 3).duplicate().tail.first())
+
+                shouldThrow<UnsupportedOperationException> { Collections.fill(suffix.tail as MutableList<Int>, 4) }
+            }
+
+            it("should snapshot later suffixes before invoking the callback") {
+                val tail = mutableListOf(2, 3, 4)
+                val list = NonEmptyList(1, tail)
+                val heads = list.extend {
+                    val head = NonEmptyList.narrow(it).head
+                    if (head == 1) tail.clear()
+                    head
+                }
+
+                heads shouldBe nonEmptyListOf(1, 2, 3, 4)
+            }
         }
     }
 })
+
+private fun roundTrip(value: Any): Any {
+    val bytes = ByteArrayOutputStream()
+    ObjectOutputStream(bytes).use { it.writeObject(value) }
+    return ObjectInputStream(ByteArrayInputStream(bytes.toByteArray())).use { it.readObject() }
+}
