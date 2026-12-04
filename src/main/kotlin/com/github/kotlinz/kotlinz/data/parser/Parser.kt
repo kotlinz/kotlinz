@@ -53,7 +53,10 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
     }
 
     // Alternative / MonadPlus
-    /** Always fails without expectations; the identity of [orElse]. */
+    /**
+     * Fails without expectations when invoked. It is the identity of [orElse] when both sides
+     * have enough invocation budget to finish.
+     */
     fun <A> empty(): Parser<A> = monad.empty()
     /** Same as [empty]. */
     fun <A> mzero(): Parser<A> = monad.mzero()
@@ -130,7 +133,12 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
   infix fun <B> bind(f: (A) -> Parser<B>): Parser<B> = monad.bind(f, this)
 
   // Alternative
-  /** Tries this parser, falling back to [other] from the same offset on failure. */
+  /**
+   * Tries this parser, falling back to [other] from the same offset on failure.
+   * Propagates [ParseResult.WorkLimitExceeded] immediately. The wrapper itself uses one unit
+   * of the invocation budget, so adding [empty] as a branch or regrouping alternatives can
+   * change when the budget is exhausted. See [ParserAlternative] for the conditions on the laws.
+   */
   infix fun orElse(other: Parser<A>): Parser<A> = monad.orElse(this, other)
   /** Succeeds with `Just` the value, or `None` without consuming input when this fails. */
   fun optional(): Parser<Maybe<A>> = narrow(monad.optional(this))
