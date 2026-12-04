@@ -9,7 +9,7 @@ internal fun stringParser(s: String): Parser<String> = Parser { input, position 
 }
 
 internal fun eofParser(): Parser<Unit> = Parser { input, position ->
-  if (position >= input.length) ParseResult.Success(Unit, position) else failure(position, "end of input")
+  if (position == input.length) ParseResult.Success(Unit, position) else failure(position, "end of input")
 }
 
 internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {

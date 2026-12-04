@@ -68,6 +68,13 @@ class ParserTest : DescribeSpec({
         }
 
         context("primitives") {
+            it("should accept only the exact end offset") {
+                val eof = Parser.eof()
+                eof.run("abc", 3) shouldBe ParseResult.Success(Unit, 3)
+                eof.run("abc", 2) shouldBe ParseResult.Failure(ParseError(2, setOf("end of input")))
+                eof.run("abc", 4) shouldBe ParseResult.Failure(ParseError(4, setOf("end of input")))
+            }
+
             it("should parse characters and strings") {
                 a.parse("abc") shouldBe ParseResult.Success('a', 1)
                 Parser.string("ab").parse("abc") shouldBe ParseResult.Success("ab", 2)
@@ -268,6 +275,33 @@ class ParserTest : DescribeSpec({
         }
 
         context("work limit") {
+            it("should reject nested parse and parseAll with zero work before invoking the parser") {
+                val inner = Parser<Char> { _, _ -> error("Unexpected parser invocation") }
+                val nestedParse = Parser { input, _ -> inner.parse(input, workLimit = 0) }
+                val nestedParseAll = Parser { input, _ -> inner.parseAll(input, workLimit = 0) }
+
+                nestedParse.parse("a", workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(0, 0)
+                nestedParseAll.parse("a", workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(0, 0)
+            }
+
+            it("should stop nested parse and parseAll at the enclosing limit") {
+                val nestedParse = Parser { input, _ -> a.parse(input, workLimit = 10) }
+                val nestedParseAll = Parser { input, _ -> a.parseAll(input, workLimit = 10) }
+
+                nestedParse.parse("a", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+                nestedParseAll.parse("a", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(0, 2)
+            }
+
+            it("should count nested invocations against the enclosing budget after restoring it") {
+                val nested = Parser { input, position ->
+                    a.parse(input, workLimit = 1) shouldBe ParseResult.Success('a', 1)
+                    b.run(input, position + 1)
+                }
+
+                nested.parse("ab", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(1, 2)
+                nested.parse("ab", workLimit = 3) shouldBe ParseResult.Success('b', 2)
+            }
+
             it("should stop choice after merging tied failures when the budget is exhausted") {
                 var fallbackCalls = 0
                 val fallback = Parser<Char> { _, position ->
@@ -359,11 +393,26 @@ class ParserTest : DescribeSpec({
             }
         }
 
-        context("recursive expressions") {
-            val number = Parser.some(Parser.satisfy("digit") { it.isDigit() }) bind { digits ->
-                val value = digits.joinToString("").toIntOrNull()
-                if (value == null) Parser.fail("an integer in Int range") else Parser.pure(value)
+        val digit = Parser.satisfy("digit") { it.isDigit() }
+        val number = Parser.some(digit) bind { digits ->
+            digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
+        }
+
+        context("integer lists") {
+            val list = Parser.char('[') keepRight Parser.sepBy(number, Parser.char(',')) keepLeft Parser.char(']')
+
+            it("should accept the largest Int in a list") {
+                (list.parseAll("[1,2147483647,3]") as ParseResult.Success).value shouldBe listOf(1, Int.MAX_VALUE, 3)
             }
+
+            it("should report out-of-range literals in a list") {
+                val expected = setOf("digit", "integer in 0..2147483647")
+                list.parseAll("[2147483648]") shouldBe ParseResult.Failure(ParseError(11, expected))
+                list.parseAll("[1,2147483648]") shouldBe ParseResult.Failure(ParseError(13, expected))
+            }
+        }
+
+        context("recursive expressions") {
             lateinit var expr: Parser<Int>
             val atom = number orElse (Parser.char('(') keepRight Parser.defer { expr } keepLeft Parser.char(')'))
             expr = Parser.fx {
@@ -388,7 +437,13 @@ class ParserTest : DescribeSpec({
 
             it("should report an out-of-range literal as a parse failure") {
                 val result = expr.parseAll("2147483648") as ParseResult.Failure
-                result.error.expected.contains("an integer in Int range") shouldBe true
+                result.error.expected.contains("integer in 0..${Int.MAX_VALUE}") shouldBe true
+            }
+
+            it("should check the range of nested integer literals") {
+                (expr.parseAll("(2147483647)") as ParseResult.Success).value shouldBe Int.MAX_VALUE
+                expr.parseAll("(2147483648)") shouldBe
+                    ParseResult.Failure(ParseError(11, setOf("digit", "integer in 0..2147483647")))
             }
 
             it("should report a parse failure at the deferred depth limit") {
@@ -416,10 +471,51 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should propagate work exhaustion without resuming the block or trying a fallback") {
+                val fallback = Parser<Char> { _, _ -> error("Unexpected fallback") }
+                val parser = Parser.fx {
+                    (b orElse a).bind()
+                    b.bind().also { error("Unexpected continuation") }
+                } orElse fallback
+
+                parser.parse("ab", workLimit = 5) shouldBe ParseResult.WorkLimitExceeded(1, 5)
+            }
+
             it("should sequence parsers") {
                 val pair = Parser.fx { Pair(a.bind(), b.bind()) }
                 pair.parse("ab") shouldBe ParseResult.Success(Pair('a', 'b'), 2)
                 pair.parse("aa") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
+            }
+
+            it("should parse long flat input with sequential binds") {
+                val size = 50_000
+                val count = Parser.fx {
+                    var total = 0
+                    repeat(size) {
+                        total += a.bind().code
+                    }
+                    total
+                }
+                count.parseAll("a".repeat(size)) shouldBe ParseResult.Success(size * 'a'.code, size)
+            }
+
+            it("should short-circuit and merge diagnostics at a failing token after many binds") {
+                val offset = 50_000
+                val firstHint = Parser.fail<Unit>("first hint") orElse Parser.pure(Unit)
+                val secondHint = Parser.fail<Unit>("second hint") orElse Parser.pure(Unit)
+                var continued = false
+                val parser = Parser.fx {
+                    repeat(offset) { a.bind() }
+                    firstHint.bind()
+                    secondHint.bind()
+                    b.bind()
+                    continued = true
+                }
+
+                val result = parser.parse("a".repeat(offset) + "c")
+                result shouldBe ParseResult.Failure(ParseError(offset, setOf("first hint", "second hint", "'b'")))
+                (result as ParseResult.Failure).error.expected.toList() shouldBe listOf("first hint", "second hint", "'b'")
+                continued shouldBe false
             }
 
             it("should be reusable under repetition and backtracking") {

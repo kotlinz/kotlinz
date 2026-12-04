@@ -4,8 +4,8 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 
 /**
- * Applicative instance for [Tree], matching Haskell's `Data.Tree`: the root function is applied to
- * the whole value tree, and every child function subtree is applied recursively.
+ * Applicative instance for [Tree]. The root function maps the value tree. Its mapped children
+ * precede the results of recursively applying the function tree's children.
  */
 interface TreeApplicative: Applicative<Tree.T>, TreeFunctor {
   override fun <A> pure(v: A): Tree<A> = Tree.leaf(v)
