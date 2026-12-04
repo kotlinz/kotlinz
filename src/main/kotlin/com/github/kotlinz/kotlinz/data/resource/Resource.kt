@@ -10,8 +10,8 @@ import com.github.kotlinz.kotlinz.syntax.fx
  *
  * [allocate] acquires the value together with the [IO] that releases it. Composing resources with
  * `bind` acquires them in order and releases them in reverse order; releases always run, even when
- * a later acquisition, the use, or another release fails. When a release fails after a failure,
- * its exception is attached to the original one as suppressed.
+ * a later acquisition, the use, or another release fails. Release failures are suppressed directly
+ * on the acquisition or use failure, or on the first release failure if both succeeded.
  *
  * Instances: [ResourceFunctor], [ResourceApplicative], [ResourceMonad].
  *
@@ -23,7 +23,25 @@ import com.github.kotlinz.kotlinz.syntax.fx
  *
  * @property allocate acquires the value and returns it with its release action.
  */
-class Resource<A>(val allocate: IO<Pair<A, IO<Unit>>>): K1<Resource.T, A> {
+class Resource<A> private constructor(
+  internal val acquire: (ArrayDeque<IO<Unit>>) -> A,
+  val allocate: IO<Pair<A, IO<Unit>>>
+): K1<Resource.T, A> {
+  constructor(allocate: IO<Pair<A, IO<Unit>>>): this({ releases ->
+    val (value, release) = allocate.unsafeRun()
+    releases.addFirst(release)
+    value
+  }, allocate)
+
+  internal constructor(acquire: (ArrayDeque<IO<Unit>>) -> A): this(acquire, IO {
+    val releases = ArrayDeque<IO<Unit>>()
+    val value = runCatching { acquire(releases) }.getOrElse {
+      releaseAll(releases, it)
+      throw it
+    }
+    Pair(value, IO<Unit> { releaseAll(releases)?.let { throw it } })
+  })
+
   class T
 
   companion object {
@@ -58,7 +76,9 @@ class Resource<A>(val allocate: IO<Pair<A, IO<Unit>>>): K1<Resource.T, A> {
 
   /** Acquires the resource, runs [f] with it and releases it afterwards, whether [f] succeeds or fails. */
   fun <B> use(f: (A) -> IO<B>): IO<B> = IO {
-    val (a, release) = allocate.unsafeRun()
-    guarantee({ f(a).unsafeRun() }, release)
+    val releases = ArrayDeque<IO<Unit>>()
+    val result = runCatching { f(acquire(releases)).unsafeRun() }
+    releaseAll(releases, result.exceptionOrNull())?.let { throw it }
+    result.getOrThrow()
   }
 }
