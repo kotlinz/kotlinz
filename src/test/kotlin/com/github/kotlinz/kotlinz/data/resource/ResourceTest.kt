@@ -169,6 +169,71 @@ class ResourceTest : DescribeSpec({
             }
         }
 
+        context("cleanup diagnostics") {
+            fun failingRelease(failure: IllegalStateException): Resource<String> =
+                Resource.make(IO.pure(failure.message.orEmpty())) { name ->
+                    IO { log += "release $name"; throw failure }
+                }
+
+            fun grouped(releases: List<IllegalStateException>, leftGrouped: Boolean): Resource<String> {
+                val (a, b, c) = releases.map(::failingRelease)
+                return if (leftGrouped) (a bind { b }) bind { c } else a bind { b bind { c } }
+            }
+
+            it("should defer composed cleanup until the allocated release action runs") {
+                val releases = listOf("a", "b", "c").map(::IllegalStateException)
+                val (value, release) = grouped(releases, leftGrouped = true).allocate.unsafeRun()
+                value shouldBe "c"
+                log shouldBe emptyList<String>()
+
+                val error = shouldThrow<IllegalStateException> { release.unsafeRun() }
+                error shouldBe releases[2]
+                error.suppressed.toList() shouldBe listOf(releases[1], releases[0])
+                log shouldBe listOf("release c", "release b", "release a")
+            }
+
+            listOf(true, false).forEach { leftGrouped ->
+                val grouping = if (leftGrouped) "left-grouped" else "right-grouped"
+
+                it("should report flat release failures after successful $grouping use") {
+                    val releases = listOf("a", "b", "c").map(::IllegalStateException)
+                    val program = grouped(releases, leftGrouped)
+
+                    val error = shouldThrow<IllegalStateException> { program.use { IO.pure(Unit) }.unsafeRun() }
+                    error shouldBe releases[2]
+                    error.suppressed.toList() shouldBe listOf(releases[1], releases[0])
+                    releases.take(2).forEach { it.suppressed.toList() shouldBe emptyList<Throwable>() }
+                    log shouldBe listOf("release c", "release b", "release a")
+                }
+
+                it("should suppress each release failure after a failed $grouping use") {
+                    val releases = listOf("a", "b", "c").map(::IllegalStateException)
+                    val useFailure = IllegalStateException("use")
+                    val program = grouped(releases, leftGrouped)
+
+                    val error = shouldThrow<IllegalStateException> { program.use<Unit> { throw useFailure }.unsafeRun() }
+                    error shouldBe useFailure
+                    error.suppressed.toList() shouldBe releases.asReversed()
+                    releases.forEach { it.suppressed.toList() shouldBe emptyList<Throwable>() }
+                    log shouldBe listOf("release c", "release b", "release a")
+                }
+
+                it("should suppress each release failure after a later $grouping acquisition fails") {
+                    val releases = listOf("a", "b", "c").map(::IllegalStateException)
+                    val acquisitionFailure = IllegalStateException("acquire")
+                    val program = grouped(releases, leftGrouped) bind {
+                        Resource.liftIO(IO<String> { throw acquisitionFailure })
+                    }
+
+                    val error = shouldThrow<IllegalStateException> { program.allocate.unsafeRun() }
+                    error shouldBe acquisitionFailure
+                    error.suppressed.toList() shouldBe releases.asReversed()
+                    releases.forEach { it.suppressed.toList() shouldBe emptyList<Throwable>() }
+                    log shouldBe listOf("release c", "release b", "release a")
+                }
+            }
+        }
+
         context("fx") {
             it("should compose resources and release them in reverse order") {
                 val program = Resource.fx {
