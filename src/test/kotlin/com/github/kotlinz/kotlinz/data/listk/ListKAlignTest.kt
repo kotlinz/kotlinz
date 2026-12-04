@@ -62,7 +62,9 @@ class ListKAlignTest : DescribeSpec({
             }
 
             it("should align a singleton linked list without indexed reads") {
-                linkedListKOf(1).alignWith(empty) { it } shouldBe listKOf(Ior.left(1))
+                val singleton = linkedListKOf(1)
+                (singleton align empty) shouldBe listKOf(Ior.left(1))
+                singleton.alignWith(empty) { it } shouldBe listKOf(Ior.left(1))
             }
         }
 
