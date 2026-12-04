@@ -68,6 +68,13 @@ class ParserTest : DescribeSpec({
         }
 
         context("primitives") {
+            it("should accept only the exact end offset") {
+                val eof = Parser.eof()
+                eof.run("abc", 3) shouldBe ParseResult.Success(Unit, 3)
+                eof.run("abc", 2) shouldBe ParseResult.Failure(ParseError(2, setOf("end of input")))
+                eof.run("abc", 4) shouldBe ParseResult.Failure(ParseError(4, setOf("end of input")))
+            }
+
             it("should parse characters and strings") {
                 a.parse("abc") shouldBe ParseResult.Success('a', 1)
                 Parser.string("ab").parse("abc") shouldBe ParseResult.Success("ab", 2)
