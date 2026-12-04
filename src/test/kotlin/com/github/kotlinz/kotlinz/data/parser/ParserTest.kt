@@ -466,7 +466,26 @@ class ParserTest : DescribeSpec({
             expr = Parser.fx {
                 val head = atom.bind()
                 val tail = Parser.many(Parser.char('+') keepRight atom).bind()
-                head + tail.sum()
+                val total = head.toLong() + tail.sumOf { it.toLong() }
+                if (total > Int.MAX_VALUE) Parser.fail<Int>("a sum in Int range").bind() else total.toInt()
+            }
+
+            it("should accept a sum equal to Int.MAX_VALUE") {
+                val result = expr.parseAll("2147483646+1") as ParseResult.Success
+                result.value shouldBe Int.MAX_VALUE
+            }
+
+            it("should report sums above Int.MAX_VALUE as parse failures") {
+                listOf("2147483647+1", "0+2147483647+2147483647+2", "1+(2147483647+1)").forEach { input ->
+                    val result = expr.parseAll(input) as ParseResult.Failure
+                    result.error.position shouldBe input.trimEnd(')').length
+                    result.error.expected.contains("a sum in Int range") shouldBe true
+                }
+            }
+
+            it("should report an out-of-range literal as a parse failure") {
+                val result = expr.parseAll("2147483648") as ParseResult.Failure
+                result.error.expected.contains("integer in 0..${Int.MAX_VALUE}") shouldBe true
             }
 
             it("should check the range of nested integer literals") {
