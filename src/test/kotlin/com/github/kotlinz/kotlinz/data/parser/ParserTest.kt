@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.parser
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -390,6 +391,39 @@ class ParserTest : DescribeSpec({
 
             it("should describe errors with line and column") {
                 ParseError(4, setOf("'a'", "'b'")).describe("xy\nzw") shouldBe "line 2, column 2: expected 'a' or 'b'"
+            }
+        }
+
+        context("deferred recursion across parse runs") {
+            val inner = Parser.defer { Parser.char('x') }
+            val depthFailure = ParseResult.Failure(ParseError(0, setOf("maximum parser recursion depth (64)")))
+            val atDepthLimit = { parser: Parser<Char> ->
+                (1..64).fold(parser) { nested, _ -> Parser.defer { nested } }
+            }
+
+            it("should give nested parse and parseAll calls their own depth budget") {
+                val outer = atDepthLimit(Parser { input, position ->
+                    inner.parse(input) shouldBe ParseResult.Success('x', 1)
+                    inner.parse(input, workLimit = 2) shouldBe ParseResult.Success('x', 1)
+                    inner.parseAll(input) shouldBe ParseResult.Success('x', 1)
+                    val result = inner.parseAll(input, workLimit = 10)
+                    inner.run(input, position) shouldBe depthFailure
+                    result
+                })
+
+                outer.parseAll("x") shouldBe inner.parseAll("x")
+            }
+
+            it("should restore the enclosing depth after a nested parse throws") {
+                val problem = IllegalStateException("parser callback failed")
+                val throwing = Parser.defer { Parser<Char> { _, _ -> throw problem } }
+                val outer = atDepthLimit(Parser { input, position ->
+                    shouldThrow<IllegalStateException> { throwing.parseAll(input) } shouldBe problem
+                    inner.run(input, position)
+                })
+
+                outer.parse("x") shouldBe depthFailure
+                inner.parseAll("x") shouldBe ParseResult.Success('x', 1)
             }
         }
 
