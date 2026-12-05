@@ -94,6 +94,19 @@ class LogicTTest : DescribeSpec({
                 observe(instance.orElse(instance.orElse(a, b), c)) shouldBe observe(instance.orElse(a, instance.orElse(b, c)))
             }
 
+            it("should preserve input IO effects when binding to mzero") {
+                val io = object : IOMonad {}
+                val effectful = object : LogicTMonadPlus<IO.T> { override val monad = io }
+                var calls = 0
+                val source = LogicT.lift(io, IO { ++calls })
+                val discarded = effectful.bind({ _: Int -> effectful.mzero<Int>() }, source)
+
+                IO.narrow(effectful.mzero<Int>().observeAllT()).unsafeRun() shouldBe emptyList<Int>()
+                calls shouldBe 0
+                IO.narrow(discarded.observeAllT()).unsafeRun() shouldBe emptyList<Int>()
+                calls shouldBe 1
+            }
+
             it("should satisfy zero laws") {
                 observe(instance.bind({ x: Int -> Logic.pure(x) }, instance.mzero<Int>())) shouldBe listOf()
                 observe(instance.bind({ _: Int -> instance.mzero<Int>() }, a)) shouldBe listOf()
