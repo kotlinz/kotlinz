@@ -74,8 +74,9 @@ check(foldable.isEmpty(listKOf<Int>()))
 `foldMap` takes a `Class<M>` (see [Higher-kinded types](../hkt.md#passing-monoids-and-semigroups-classm)); the
 available monoids are listed in [Monoids](../monoids.md).
 
-Note that the default `toList` builds the list with `foldr` and list concatenation, so it is quadratic. For
-`ListK`, read `.value`; for `NonEmptyList`, call the member `toList()`.
+The default `toList` uses `buildList` and appends each element once in the order visited by `foldl`.
+Each append takes amortized O(1) time, so building the list takes O(n) time for n visited elements.
+The total cost also includes the instance's `foldl` traversal.
 
 ## Traversable
 
