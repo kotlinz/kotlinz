@@ -44,6 +44,10 @@ dependencies {
     testImplementation("io.kotest:kotest-assertions-core:6.2.7")
 }
 
+jacoco {
+    toolVersion = "0.8.16"
+}
+
 tasks.test {
     useJUnitPlatform()
     finalizedBy(tasks.jacocoTestReport)
