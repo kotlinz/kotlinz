@@ -9,7 +9,9 @@ import com.github.kotlinz.kotlinz.type.applicative.Alternative
  * Laws (in addition to the Alternative laws):
  * - Left zero: `bind(f, mzero()) == mzero()`
  * - Right zero: `bind({ mzero() }, m)` is equivalent to `mzero()` under the instance's result
- *   equivalence. An instance may document which failure diagnostics this equivalence ignores.
+ *   equivalence. This means both computations produce no successful results. Instance documentation
+ *   may specify observable differences, such as failure diagnostics or effects from evaluating `m`.
+ *   Replacing the bind with `mzero()` requires equivalence of the whole computation.
  *
  * @see com.github.kotlinz.kotlinz.type.applicative.Alternative
  */
