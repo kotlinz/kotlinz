@@ -89,8 +89,8 @@ interface Traversable<T>: Functor<T>, Foldable<T> {
 
 `traverse` maps every element to an effect and combines the effects with the given `Applicative`, turning
 "a list of results" inside out into "a result of a list". Instances: `Identity`, `Maybe`, `Either<L, _>`, `Try`,
-`ListK`, `NonEmptyList`, `Tuple2<S, _>`, `LazyList`, `Chain`, `Tree`, `NonEmptyMap<K, _>`, `ListZipper`. `traverse` is
-a member; `sequence` is on the companions. Types that are never empty are also
+`ListK`, `NonEmptyList`, `Tuple2<S, _>`, `LazyList`, `Chain`, `Tree`, `NonEmptyMap<K, _>`, `ListZipper`.
+Most of these types expose `traverse` as a member and `sequence` on the companion. Types that are never empty are also
 [`Traversable1`](#foldable1-and-traversable1), and `Maybe`, `ListK`, `LazyList`, `Chain` and `Either` are also
 [`Witherable`](align-filterable.md#filterable-and-witherable) (traverse and filter in one pass).
 
@@ -132,6 +132,31 @@ check(Either.narrow(firstError) == Either.Left<String, ListK<Int>>("bad: x"))
 
 check(ListK.sequence(maybe, listKOf(Maybe.Just(1), Maybe.Just(2))) == Maybe.Just(listKOf(1, 2)))
 check(ListK.sequence(object : ListKApplicative {}, listKOf(listKOf(1, 2), listKOf(3))) == listKOf(listKOf(1, 3), listKOf(2, 3)))
+```
+
+### Sequencing a `NonEmptyMap` or `ListZipper`
+
+Both types can sequence effects by passing the identity callback `{ it }` to their `traverse` member with an
+`Applicative`. Neither companion provides `sequence`. Of the two companions, only `NonEmptyMap` provides
+`sequence1`, which requires an `Apply`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
+import com.github.kotlinz.kotlinz.data.nonemptymap.NonEmptyMap
+import com.github.kotlinz.kotlinz.data.nonemptymap.nonEmptyMapOf
+import com.github.kotlinz.kotlinz.data.zipper.ListZipper
+
+val maybe = object : MaybeApplicative {}
+
+val map = nonEmptyMapOf<String, K1<Maybe.T, Int>>("a" to Maybe.Just(1), "b" to Maybe.Just(2))
+val expectedMap = Maybe.Just(nonEmptyMapOf("a" to 1, "b" to 2))
+check(Maybe.narrow(map.traverse(maybe) { it }) == expectedMap)
+check(Maybe.narrow(NonEmptyMap.sequence1(maybe, map)) == expectedMap)
+
+val zipper = ListZipper.of(Maybe.Just(1), Maybe.Just(2)).end()
+check(Maybe.narrow(zipper.traverse(maybe) { it }) == Maybe.Just(ListZipper.of(1, 2).end()))
 ```
 
 ### Accumulating errors with `Validated`
