@@ -276,6 +276,31 @@ class ParserTest : DescribeSpec({
         }
 
         context("work limit") {
+            it("should reject negative limits before invoking the parser") {
+                val unused = Parser<Char> { _, _ -> error("Unexpected parser invocation") }
+
+                shouldThrow<IllegalArgumentException> {
+                    unused.parse("a", workLimit = -1)
+                }.message shouldBe "Parser work limit must be nonnegative"
+                shouldThrow<IllegalArgumentException> {
+                    unused.parseAll("a", workLimit = -1)
+                }.message shouldBe "Parser work limit must be nonnegative"
+            }
+
+            it("should restore the enclosing limit after a nested parse throws") {
+                val failure = IllegalStateException("Parser callback failed")
+                val throwing = Parser<Char> { _, _ -> throw failure }
+                val nested = Parser { input, position ->
+                    shouldThrow<IllegalStateException> {
+                        throwing.parse(input, workLimit = 1)
+                    } shouldBe failure
+                    a.run(input, position)
+                }
+
+                nested.parse("a", workLimit = 3) shouldBe ParseResult.Success('a', 1)
+                nested.parse("a", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(0, 2)
+            }
+
             it("should charge for inserting an empty alternative") {
                 val p = Parser.pure(1)
 
