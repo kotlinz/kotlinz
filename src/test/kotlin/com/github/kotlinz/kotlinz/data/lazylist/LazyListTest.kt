@@ -136,11 +136,20 @@ class LazyListTest : DescribeSpec({
                 calls shouldBe 4
             }
             it("should show only the evaluated prefix") {
-                val list = LazyList.iterate(1) { it + 1 }
+                val list = LazyList.cons(1) { LazyList.cons(1) { error("Rendering forced the tail") } }
                 list.toString() shouldBe "LazyList(?)"
                 list.take(2).toList()
-                list.toString() shouldBe "LazyList(1, 2, ?)"
+                list.toString() shouldBe "LazyList(1, 1, ?)"
                 lazyListOf(1, 2).also { it.toList() }.toString() shouldBe "LazyList(1, 2)"
+            }
+            it("should stop rendering when a tail revisits an evaluated cell") {
+                lateinit var list: LazyList<Int>
+                list = LazyList.cons(1) { list }
+
+                list.head()
+                list.toString() shouldBe "LazyList(1, ?)"
+                list.drop(1).head()
+                list.toString() shouldBe "LazyList(1, <cycle>)"
             }
             it("should drop, takeWhile and repeat") {
                 naturals.drop(5).take(2).toList() shouldBe listOf(5, 6)
