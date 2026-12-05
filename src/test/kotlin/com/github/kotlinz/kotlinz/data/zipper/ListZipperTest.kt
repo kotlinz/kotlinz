@@ -214,6 +214,10 @@ class ListZipperTest : DescribeSpec({
                 z.traverse(maybe, positive) shouldBe Maybe.Just(z)
                 z.set(-1).traverse1(maybe, positive) shouldBe Maybe.None()
             }
+            it("should sequence effectful values while keeping the focus position") {
+                val input = ListZipper.of(Maybe.Just(1), Maybe.Just(2)).end()
+                Maybe.narrow(input.traverse(maybe) { it }) shouldBe Maybe.Just(ListZipper.of(1, 2).end())
+            }
         }
     }
 })

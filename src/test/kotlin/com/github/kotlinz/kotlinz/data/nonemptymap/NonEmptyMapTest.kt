@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.nonemptymap
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.ior.Ior
@@ -85,7 +86,12 @@ class NonEmptyMapTest : DescribeSpec({
             it("should traverse the values") {
                 m.traverse(maybe, positive) shouldBe Maybe.Just(m)
                 (m + ("d" to -1)).traverse1(maybe, positive) shouldBe Maybe.None()
-                NonEmptyMap.sequence1(maybe, nonEmptyMapOf("a" to Maybe.Just(1))) shouldBe Maybe.Just(nonEmptyMapOf("a" to 1))
+            }
+            it("should sequence effectful values while keeping their keys") {
+                val input = nonEmptyMapOf<String, K1<Maybe.T, Int>>("a" to Maybe.Just(1), "b" to Maybe.Just(2))
+                val expected = Maybe.Just(nonEmptyMapOf("a" to 1, "b" to 2))
+                Maybe.narrow(input.traverse(maybe) { it }) shouldBe expected
+                Maybe.narrow(NonEmptyMap.sequence1(maybe, input)) shouldBe expected
             }
             it("should preserve insertion order in large Identity results") {
                 val identity = object : IdentityMonad {}
