@@ -566,6 +566,30 @@ class ParserTest : DescribeSpec({
                 continued shouldBe false
             }
 
+            it("should keep many tied expectations in bind order on success and failure") {
+                val offset = 20_000
+                val expectations = List(offset) { "token $it" }
+                val token = Parser { _: String, position: Int ->
+                    ParseResult.Success(Unit, position + 1, ParseError(offset, setOf(expectations[position])))
+                }
+                val parser = Parser.fx { repeat(offset) { token.bind() } }
+                val input = "a".repeat(offset)
+
+                val success = parser.parse(input) as ParseResult.Success
+                success.position shouldBe offset
+                success.hint?.position shouldBe offset
+                success.hint?.expected?.toList() shouldBe expectations
+
+                val failing = Parser.fx {
+                    repeat(offset) { token.bind() }
+                    Parser.empty<Unit>().bind()
+                }
+                val failure = failing.parse(input) as ParseResult.Failure
+                failure.error.position shouldBe offset
+                failure.error.expected.toList() shouldBe expectations
+                failing.parse(input, workLimit = offset + 1) shouldBe ParseResult.WorkLimitExceeded(offset, offset + 1)
+            }
+
             it("should be reusable under repetition and backtracking") {
                 val pair = Parser.fx { "${a.bind()}${b.bind()}" }
                 (Parser.many(pair) keepLeft Parser.char('a')).parse("ababa") shouldBe ParseResult.Success(listOf("ab", "ab"), 5, ParseError(5, setOf("'b'")))
