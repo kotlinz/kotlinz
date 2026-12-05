@@ -7,6 +7,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.startCoroutine
 
 internal class ParserFx<A>(
@@ -15,8 +16,8 @@ internal class ParserFx<A>(
 ) : MonadScope<Parser.T>, Continuation<A> {
   override val context = EmptyCoroutineContext
 
-  private var nextBind: (() -> ParseResult<Nothing>?)? = null
-  private lateinit var result: ParseResult<A>
+  private var nextBind: (() -> Unit)? = null
+  private var result: ParseResult<A>? = null
   private val hints = mutableListOf<ParseError>()
 
   fun run(block: suspend MonadScope<Parser.T>.() -> A): ParseResult<A> {
@@ -24,32 +25,36 @@ internal class ParserFx<A>(
     while (true) {
       val bind = nextBind ?: break
       nextBind = null
-      val stopped = bind()
-      if (stopped != null) {
-        result = stopped
-        break
-      }
+      bind()
     }
     // Apply hints in the same order as nested ParserMonad.bind calls unwind.
-    return hints.foldRight(result) { hint, next -> hint.prependTo(next) }
+    return hints.foldRight(checkNotNull(result)) { hint, next -> hint.prependTo(next) }
   }
 
   override fun resumeWith(result: Result<A>) {
-    this.result = ParseResult.Success(result.getOrThrow(), position)
+    if (result.exceptionOrNull() is BindAborted) return
+    val value = result.getOrThrow()
+    if (this.result == null) this.result = ParseResult.Success(value, position)
   }
 
   override suspend fun <B> K1<Parser.T, B>.bind(): B = suspendCoroutineUninterceptedOrReturn { continuation ->
+    // A bind reached during unwinding must not start another parser.
+    if (result != null) throw BindAborted()
     nextBind = {
       when (val parsed = Parser.narrow(this).run(input, position)) {
-        is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> parsed
+        is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> {
+          result = parsed
+          continuation.resumeWithException(BindAborted())
+        }
         is ParseResult.Success -> {
           position = parsed.position
           parsed.hint?.let(hints::add)
           continuation.resume(parsed.value)
-          null
         }
       }
     }
     COROUTINE_SUSPENDED
   }
+
+  private class BindAborted : RuntimeException(null, null, false, false)
 }
