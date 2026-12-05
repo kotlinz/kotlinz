@@ -56,5 +56,5 @@ internal class ParserFx<A>(
     COROUTINE_SUSPENDED
   }
 
-  private class BindAborted : RuntimeException(null, null, false, false)
+  private class BindAborted : Error(null, null, false, false)
 }

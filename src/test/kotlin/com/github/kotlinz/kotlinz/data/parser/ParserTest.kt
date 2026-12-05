@@ -519,6 +519,22 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should unwind a failed bind past an exception handler") {
+                var cleaned = 0
+                val parser = Parser.fx {
+                    try {
+                        a.bind()
+                    } catch (_: Exception) {
+                        error("Unexpected exception handler")
+                    } finally {
+                        cleaned++
+                    }
+                }
+
+                parser.parse("b") shouldBe ParseResult.Failure(ParseError(0, setOf("'a'")))
+                cleaned shouldBe 1
+            }
+
             it("should unwind once on work exhaustion without continuing or trying a fallback") {
                 var cleaned = 0
                 val fallback = Parser<Char> { _, _ -> error("Unexpected fallback") }
@@ -526,6 +542,8 @@ class ParserTest : DescribeSpec({
                     try {
                         (b orElse a).bind()
                         b.bind().also { error("Unexpected continuation") }
+                    } catch (_: Exception) {
+                        error("Unexpected exception handler")
                     } finally {
                         cleaned++
                     }
