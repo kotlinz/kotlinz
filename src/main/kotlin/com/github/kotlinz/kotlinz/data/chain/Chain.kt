@@ -42,7 +42,11 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
     /** A chain holding the single [value]. */
     fun <A> one(value: A): Chain<A> = Chain(ChainNode.Single(value))
     /** A chain wrapping [values] without copying them; [values] must not be mutated afterwards. */
-    fun <A> fromList(values: List<A>): Chain<A> = if (values.isEmpty()) empty() else Chain(ChainNode.Wrap(values))
+    fun <A> fromList(values: List<A>): Chain<A> = when {
+      values.isEmpty() -> empty()
+      values is RandomAccess -> Chain(ChainNode.Wrap(values))
+      else -> Chain(ChainNode.Sequential(values))
+    }
     /** A first-class concatenation monoid for chains. */
     fun <A> monoid(): MonoidOf<Chain<A>> = MonoidOf(empty()) { a, b -> a + b }
 

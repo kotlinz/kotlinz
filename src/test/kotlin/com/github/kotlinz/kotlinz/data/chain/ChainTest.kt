@@ -18,6 +18,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import java.util.LinkedList
 
 class ChainTest : DescribeSpec({
     describe("Chain") {
@@ -142,6 +143,47 @@ class ChainTest : DescribeSpec({
                 (chainOf(1, 2) + chainOf(3)).uncons() shouldBe Maybe.Just(Pair(1, chainOf(2, 3)))
                 Chain.empty<Int>().uncons() shouldBe Maybe.None()
             }
+            it("should drain a linked list with a single sequential traversal") {
+                val values = 0 until 1_000
+                val linked = TraversalCountingLinkedList(values.toList())
+                val chain = Chain.fromList(linked)
+                linked.steps shouldBe 0
+
+                val rest = values.fold(chain) { remaining, expected ->
+                    val (head, tail) = (remaining.uncons() as Maybe.Just).value
+                    head shouldBe expected
+                    tail.size shouldBe values.last - expected
+                    tail
+                }
+                rest.uncons() shouldBe Maybe.None()
+                linked.steps shouldBe values.count()
+                linked.iteratorStarts shouldBe 1
+                linked.indexedReads shouldBe 0
+            }
+            it("should split and iterate a linked list remainder independently") {
+                val chain = Chain.fromList(LinkedList(listOf(1, null, 3))).append(4)
+                val (_, remainder) = (chain.uncons() as Maybe.Just).value
+                val (head, tail) = (remainder.uncons() as Maybe.Just).value
+
+                head shouldBe null
+                tail.uncons() shouldBe Maybe.Just(Pair(3, Chain.one(4)))
+                remainder.toList() shouldBe listOf(null, 3, 4)
+                remainder.uncons() shouldBe Maybe.Just(Pair(null, chainOf(3, 4)))
+                chain.uncons() shouldBe Maybe.Just(Pair(1, chainOf(null, 3, 4)))
+            }
+            it("should split an array-backed list using its sublist view") {
+                var slices = 0
+                val values = object : ArrayList<Int>(listOf(1, 2, 3)) {
+                    override fun subList(fromIndex: Int, toIndex: Int): MutableList<Int> {
+                        slices++
+                        return super.subList(fromIndex, toIndex)
+                    }
+                }
+                val chain = Chain.fromList(values)
+
+                chain.uncons() shouldBe Maybe.Just(Pair(1, chainOf(2, 3)))
+                slices shouldBe 1
+            }
             it("should drain nested concatenations with wrapped lists in order") {
                 val nested = ((chainOf(1, 2) + Chain.one(3)) + (chainOf(4) + chainOf(5, 6))) + chainOf(7, 8)
                 val rest = (1..8).fold(nested) { remaining, expected ->
@@ -200,5 +242,27 @@ private class CountingList : AbstractList<Int>() {
         require(index in indices)
         reads++
         return index
+    }
+}
+
+private class TraversalCountingLinkedList(values: Collection<Int>) : LinkedList<Int>(values) {
+    var steps = 0
+        private set
+    var iteratorStarts = 0
+        private set
+    var indexedReads = 0
+        private set
+
+    override fun get(index: Int): Int {
+        indexedReads++
+        return super.get(index)
+    }
+
+    override fun listIterator(index: Int): MutableListIterator<Int> {
+        iteratorStarts++
+        val cursor = super.listIterator(index)
+        return object : MutableListIterator<Int> by cursor {
+            override fun next(): Int = cursor.next().also { steps++ }
+        }
     }
 }
