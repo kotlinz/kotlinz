@@ -30,8 +30,11 @@ internal class ParserFx<A>(
         break
       }
     }
-    // Apply hints in the same order as nested ParserMonad.bind calls unwind.
-    return hints.foldRight(result) { hint, next -> hint.prependTo(next) }
+    return when (val parsed = result) {
+      is ParseResult.Success -> success(parsed.value, parsed.position, mergeDiagnostics(parsed.hint))
+      is ParseResult.Failure -> ParseResult.Failure(mergeDiagnostics(parsed.error) ?: parsed.error)
+      is ParseResult.WorkLimitExceeded -> parsed
+    }
   }
 
   override fun resumeWith(result: Result<A>) {
@@ -51,5 +54,19 @@ internal class ParserFx<A>(
       }
     }
     COROUTINE_SUSPENDED
+  }
+
+  private fun mergeDiagnostics(terminal: ParseError?): ParseError? {
+    val diagnostics = hints.asSequence() + listOfNotNull(terminal)
+    val furthest = diagnostics.maxByOrNull { it.position } ?: return null
+    val tied = diagnostics.filter { it.position == furthest.position }.iterator()
+    val first = tied.next()
+    if (!tied.hasNext()) return first
+
+    val expected = linkedSetOf<String>().apply {
+      addAll(first.expected)
+      tied.forEach { addAll(it.expected) }
+    }
+    return ParseError(first.position, expected)
   }
 }
