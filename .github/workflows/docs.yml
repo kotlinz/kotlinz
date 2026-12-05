@@ -10,6 +10,7 @@ on:
       - src/main/kotlin/**
       - build.gradle.kts
       - settings.gradle.kts
+      - gradle.properties
       - gradle/wrapper/**
       - gradlew
       - package.json

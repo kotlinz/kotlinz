@@ -18,7 +18,7 @@ end
 
 events = workflow.fetch('on') { workflow.fetch(true) }
 paths = events.fetch('pull_request').fetch('paths')
-dokka_paths = %w[Module.md src/main/kotlin/** build.gradle.kts settings.gradle.kts gradle/wrapper/** gradlew]
+dokka_paths = %w[Module.md src/main/kotlin/** build.gradle.kts settings.gradle.kts gradle.properties gradle/wrapper/** gradlew]
 missing_paths = dokka_paths - paths
 abort "Missing Dokka pull request paths: #{missing_paths.join(', ')}" unless missing_paths.empty?
 
