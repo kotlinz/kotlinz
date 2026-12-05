@@ -36,7 +36,8 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Maybe.fx` | Maybe-specific | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | `fx` | |
-| `Resource.fx`, `Parser.fx`, `Gen.fx` | `fx` | |
+| `Resource.fx`, `Gen.fx` | `fx` | |
+| `Parser.fx` | Dedicated `ParserFx` runner | |
 | `Writer.fx`, `Tuple2.fx`, `RWS.fx` | `fx` | monoid class |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
@@ -49,6 +50,10 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 `Maybe.fx` unwinds active `finally` blocks when a bind encounters `None`. This uses an internal exception,
 so broad catch clauses around a bind can intercept the unwind. A handled short-circuit still produces `None`
 if the block returns normally.
+
+`Parser.fx` uses the dedicated `ParserFx` runner. Each `.bind()` suspends the block and schedules the
+next parser. The runner executes pending binds in a loop, resuming the block on success. This keeps
+stack usage constant across long chains of sequential binds in a `Parser.fx` block.
 
 Any other monad can use the extension directly on an instance, for example `Cont` or `Codensity`, which have no
 companion helper:
@@ -209,9 +214,9 @@ the transformer's monad instance.
   `ClassCastException`. Each companion helper uses the implementation listed above. Use `StateT.fx` with a
   single-shot inner monad and `StateT.fxReplay` with a branching inner monad.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
-- **Generic `fx` can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block inside
-  the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw `StackOverflowError` even for
-  `Identity`. Use `MonadRec.tailRecM` or `Free` interpreted into a `MonadRec` for long loops (see
+- **The generic `Monad.fx` extension can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block
+  inside the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw
+  `StackOverflowError` even for `Identity`. Use `MonadRec.tailRecM` or `Free` interpreted into a `MonadRec` for long loops (see
   [MonadRec](type-classes/functor-applicative-monad.md#monadrec)).
 - **Restricted suspension.** `MonadScope` is annotated with `@RestrictsSuspension`, so only `.bind()` can be called
   inside the block; other suspending functions (`delay`, `withContext`, ...) are not allowed. `fx` is not an
