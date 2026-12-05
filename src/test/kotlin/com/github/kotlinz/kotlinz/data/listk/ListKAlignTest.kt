@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.law.SemialignLaw
 import com.github.kotlinz.kotlinz.law.ZipLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.LinkedList
 
 class ListKAlignTest : DescribeSpec({
     describe("ListK") {
@@ -29,6 +30,41 @@ class ListKAlignTest : DescribeSpec({
 
             it("should alignWith a function") {
                 listKOf(1, 2).alignWith(listKOf(10)) { i -> if (i is Ior.Both) i.left + i.right else -1 } shouldBe listKOf(11, -1)
+            }
+
+            it("should read both inputs before invoking alignWith callbacks") {
+                val left = LinkedList(listOf(1, 2))
+                val right = LinkedList(listOf(10, 20, 30))
+
+                left.toListK().alignWith(right.toListK()) {
+                    left.clear()
+                    right.clear()
+                    it
+                } shouldBe listKOf(Ior.both(1, 10), Ior.both(2, 20), Ior.right(30))
+            }
+
+            it("should align linked lists in order without indexed reads") {
+                val short = linkedListKOf(null, 2)
+                val long = linkedListKOf(10, null, 30, null)
+
+                (long align short) shouldBe listKOf<Ior<Int?, Int?>>(
+                    Ior.both(10, null), Ior.both(null, 2), Ior.left(30), Ior.left(null)
+                )
+
+                val aligned = mutableListOf<Ior<Int?, Int?>>()
+                short.alignWith(long) {
+                    aligned.add(it)
+                    aligned.size
+                } shouldBe listKOf(1, 2, 3, 4)
+                aligned shouldBe listOf<Ior<Int?, Int?>>(
+                    Ior.both(null, 10), Ior.both(2, null), Ior.right(30), Ior.right(null)
+                )
+            }
+
+            it("should align a singleton linked list without indexed reads") {
+                val singleton = linkedListKOf(1)
+                (singleton align empty) shouldBe listKOf(Ior.left(1))
+                singleton.alignWith(empty) { it } shouldBe listKOf(Ior.left(1))
             }
         }
 
@@ -58,3 +94,8 @@ class ListKAlignTest : DescribeSpec({
         }
     }
 })
+
+private fun <A> linkedListKOf(vararg values: A): ListK<A> =
+    object : LinkedList<A>(values.asList()) {
+        override fun get(index: Int): A = error("Unexpected indexed read at $index")
+    }.toListK()
