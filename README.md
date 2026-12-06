@@ -27,6 +27,9 @@ Kotlinz requires only the Kotlin standard library at runtime.
 
 ## Installation
 
+The Quick start and Highlights use APIs from the current source, including `ListK` and `State.fx`,
+which are absent from the `0.3.0` tag. Follow the [From source](#from-source) instructions to run all the examples.
+
 For JitPack dependencies, replace `$version` with the release tag shown in the badge above.
 
 ### Gradle (Kotlin DSL)
