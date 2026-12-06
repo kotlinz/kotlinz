@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
+import java.util.Collections
 
 /**
  * A higher-kinded wrapper around Kotlin's [List], modelling non-deterministic computations.
@@ -25,7 +26,22 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * listKOf(1, 2) mzip listKOf("a", "b")             // ListK([(1, a), (2, b)])
  * ```
  */
-data class ListK<A>(val value: List<A>): K1<ListK.T, A> {
+class ListK<A>(value: List<A>): K1<ListK.T, A> {
+  /** A read-only snapshot of the supplied list. */
+  val value: List<A> = Collections.unmodifiableList(ArrayList(value))
+
+  operator fun component1(): List<A> = value
+
+  /** Creates a [ListK] with a snapshot of the supplied [value]. */
+  fun copy(value: List<A> = this.value): ListK<A> = ListK(value)
+
+  override fun equals(other: Any?): Boolean =
+    this === other || (other is ListK<*> && value == other.value)
+
+  override fun hashCode(): Int = value.hashCode()
+
+  override fun toString(): String = "ListK(value=$value)"
+
   /** Witness type used to encode `ListK` as a higher-kinded `K1<ListK.T, A>`. */
   class T
 
@@ -162,7 +178,7 @@ data class ListK<A>(val value: List<A>): K1<ListK.T, A> {
   private val zip = object: ListKZip {}
 }
 
-/** Wraps this [List] in a [ListK]. */
+/** Creates a [ListK] with a read-only snapshot of this [List]. */
 fun <A> List<A>.toListK(): ListK<A> = ListK(this)
 /** Creates a [ListK] from the given values. */
 fun <A> listKOf(vararg values: A): ListK<A> = ListK(values.toList())
