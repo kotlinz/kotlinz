@@ -591,6 +591,43 @@ class ParserTest : DescribeSpec({
                 continued shouldBe false
             }
 
+            it("should keep only the furthest diagnostic after many advancing hints") {
+                val size = 50_000
+                val token = Parser { _: String, position: Int ->
+                    ParseResult.Success(Unit, position + 1, ParseError(position + 1, setOf("token ${position + 1}")))
+                }
+                val parser = Parser.fx { repeat(size) { token.bind() } }
+
+                parser.parse("a".repeat(size)) shouldBe ParseResult.Success(Unit, size, ParseError(size, setOf("token $size")))
+            }
+
+            it("should merge only furthest hints and terminal failures in encounter order") {
+                fun hint(offset: Int, vararg expected: String) = Parser { _: String, position: Int ->
+                    ParseResult.Success(Unit, position, ParseError(offset, expected.toSet()))
+                }
+                fun withHints(last: Parser<Unit>) = Parser.fx {
+                    hint(1, "superseded").bind()
+                    hint(2, "first", "shared").bind()
+                    hint(0, "earlier").bind()
+                    hint(2, "shared", "second").bind()
+                    last.bind()
+                }
+                fun failureAt(offset: Int) = Parser<Unit> { _, _ ->
+                    ParseResult.Failure(ParseError(offset, linkedSetOf("shared", "terminal")))
+                }
+
+                val success = withHints(Parser.pure(Unit)).parse("ab") as ParseResult.Success
+                success.hint?.position shouldBe 2
+                success.hint?.expected?.toList() shouldBe listOf("first", "shared", "second")
+                val earlier = withHints(failureAt(1)).parse("ab") as ParseResult.Failure
+                earlier.error.position shouldBe 2
+                earlier.error.expected.toList() shouldBe listOf("first", "shared", "second")
+                val tied = withHints(failureAt(2)).parse("ab") as ParseResult.Failure
+                tied.error.position shouldBe 2
+                tied.error.expected.toList() shouldBe listOf("first", "shared", "second", "terminal")
+                withHints(failureAt(3)).parse("abc") shouldBe ParseResult.Failure(ParseError(3, setOf("shared", "terminal")))
+            }
+
             it("should keep many tied expectations in bind order on success and failure") {
                 val offset = 20_000
                 val expectations = List(offset) { "token $it" }
