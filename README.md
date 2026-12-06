@@ -96,6 +96,9 @@ check(chained == Maybe.Just(12))
 check(parse("x").getOrElse(0) == 0)
 ```
 
+For the generic example below, [build from source](#from-source). It uses `ListK`, which is absent
+from the `0.3.0` tag.
+
 Type-class instances are public interfaces (`MaybeMonad`, `ListKTraversable`, `StateMonadState<S>`, ...), so
 generic code takes them as parameters and `narrow` recovers the concrete type:
 
