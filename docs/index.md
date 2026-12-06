@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Kotlinz
   text: Functional programming for Kotlin
-  tagline: HKT-encoded type classes, data types, and category-theory constructs, with no dependencies.
+  tagline: HKT-encoded type classes, data types, and category-theory constructs. Requires only the Kotlin standard library at runtime.
   image:
     src: /logo.svg
     alt: Kotlinz

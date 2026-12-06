@@ -5,7 +5,9 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 **Typed functional programming for Kotlin: higher-kinded type classes, data types, monad transformers and
-category-theory constructs, with no dependencies.**
+category-theory constructs.**
+
+Kotlinz requires only the Kotlin standard library at runtime.
 
 **[Documentation website](https://kotlinz.github.io/kotlinz/)** · **[API reference](https://kotlinz.github.io/kotlinz/api/)**
 
@@ -76,6 +78,8 @@ dependencies {
 With JDK 17 installed, run `./gradlew build` from the repository checkout. Gradle runs the
 checks and writes the library JAR to `build/libs/`. To use it in another Gradle project,
 add the library JAR (the one without the `-sources` suffix) as a file dependency.
+The consuming project's Kotlin/JVM Gradle plugin adds the Kotlin standard library by default.
+See [Build from source](docs/getting-started.md#build-from-source) for the full setup.
 
 ## Quick start
 
