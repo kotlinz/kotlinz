@@ -196,6 +196,35 @@ class ListZipperTest : DescribeSpec({
         context("as Foldable and Foldable1") {
             it("should satisfy foldable laws") { FoldableLaw(object : ListZipperFoldable {}).assertSatisfyingFoldableLaw(z) }
             it("should satisfy foldable1 laws") { Foldable1Law(object : ListZipperFoldable1 {}).assertSatisfyingFoldable1Law(z) { x, y -> x - y } }
+            it("should read endpoints without materializing the zipper") {
+                val foldable = object : ListZipperFoldable1 {
+                    override fun <A> toList(v: K1<ListZipper.T, A>): List<A> =
+                        error("Endpoint access should not call toList")
+                }
+
+                listOf(z.start(), z, z.end()).forEach { zipper ->
+                    foldable.head(zipper) shouldBe 1
+                    foldable.last(zipper) shouldBe 5
+                }
+
+                val singleton = ListZipper.of(42)
+                foldable.head(singleton) shouldBe 42
+                foldable.last(singleton) shouldBe 42
+            }
+            it("should preserve null endpoints at every focus position") {
+                val foldable = object : ListZipperFoldable1 {}
+                val zipper = ListZipper.of(null, 1, null)
+
+                (0 until zipper.size).forEach { index ->
+                    val position = zipper.moveTo(index)
+                    foldable.head(position) shouldBe null
+                    foldable.last(position) shouldBe null
+                }
+
+                val singleton = ListZipper.of<Int?>(null)
+                foldable.head(singleton) shouldBe null
+                foldable.last(singleton) shouldBe null
+            }
             it("should fold in list order") {
                 z.foldl("") { acc, x -> acc + x } shouldBe "12345"
                 z.foldr("") { x, acc -> acc + x } shouldBe "54321"
