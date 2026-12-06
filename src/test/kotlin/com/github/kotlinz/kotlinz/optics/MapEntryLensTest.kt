@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.LensLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.SortedMap
 
 class MapEntryLensTest : DescribeSpec({
   val theme = Lens.at<String, String?>("theme")
@@ -32,6 +33,33 @@ class MapEntryLensTest : DescribeSpec({
       theme.set(Maybe.None())(source) shouldBe missing
       theme.set(Maybe.None())(missing) shouldBe missing
       source shouldBe present
+    }
+
+    it("should satisfy lens laws for comparator-equivalent keys") {
+      val entry = Lens.at<String, Int>("abc")
+      val source = sortedMapOf(String.CASE_INSENSITIVE_ORDER, "ABC" to 1)
+      val missing = sortedMapOf<String, Int>(String.CASE_INSENSITIVE_ORDER)
+
+      entry.get(source) shouldBe Maybe.Just(1)
+      LensLaw(entry).assertSatisfyingLensLaw(
+        listOf(source, missing),
+        listOf(Maybe.None(), Maybe.Just(2))
+      )
+    }
+
+    it("should replace and remove a comparator-equivalent key without changing the source") {
+      val comparator = String.CASE_INSENSITIVE_ORDER
+      val source = sortedMapOf(comparator, "ABC" to 1, "zzz" to 3)
+      val entry = Lens.at<String, Int>("abc")
+
+      val replaced = entry.set(Maybe.Just(2))(source)
+      val removed = entry.set(Maybe.None())(source)
+
+      replaced.toList() shouldBe listOf("ABC" to 2, "zzz" to 3)
+      removed.toList() shouldBe listOf("zzz" to 3)
+      (replaced as SortedMap<String, Int>).comparator() shouldBe comparator
+      (removed as SortedMap<String, Int>).comparator() shouldBe comparator
+      source.toList() shouldBe listOf("ABC" to 1, "zzz" to 3)
     }
 
     it("should compose with a data-class field lens") {
