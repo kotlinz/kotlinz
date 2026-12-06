@@ -603,14 +603,56 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
-            it("should propagate work exhaustion without resuming the block or trying a fallback") {
+            it("should unwind a failed bind past an exception handler") {
+                var cleaned = 0
+                val parser = Parser.fx {
+                    try {
+                        a.bind()
+                    } catch (_: Exception) {
+                        error("Unexpected exception handler")
+                    } finally {
+                        cleaned++
+                    }
+                }
+
+                parser.parse("b") shouldBe ParseResult.Failure(ParseError(0, setOf("'a'")))
+                cleaned shouldBe 1
+            }
+
+            it("should unwind once on work exhaustion without continuing or trying a fallback") {
+                var cleaned = 0
                 val fallback = Parser<Char> { _, _ -> error("Unexpected fallback") }
                 val parser = Parser.fx {
-                    (b orElse a).bind()
-                    b.bind().also { error("Unexpected continuation") }
+                    try {
+                        (b orElse a).bind()
+                        b.bind().also { error("Unexpected continuation") }
+                    } catch (_: Exception) {
+                        error("Unexpected exception handler")
+                    } finally {
+                        cleaned++
+                    }
                 } orElse fallback
 
                 parser.parse("ab", workLimit = 5) shouldBe ParseResult.WorkLimitExceeded(1, 5)
+                cleaned shouldBe 1
+            }
+
+            it("should unwind a failed bind before trying a fallback") {
+                var cleaned = 0
+                val parser = Parser.fx {
+                    try {
+                        a.bind().also { error("Unexpected continuation") }
+                    } finally {
+                        cleaned++
+                    }
+                }
+                val fallback = Parser { input, position ->
+                    cleaned shouldBe 1
+                    ParseResult.Success(input[position], position + 1)
+                }
+
+                (parser orElse fallback).parse("b") shouldBe ParseResult.Success('b', 1)
+                cleaned shouldBe 1
             }
 
             it("should sequence parsers") {
@@ -636,18 +678,24 @@ class ParserTest : DescribeSpec({
                 val firstHint = Parser.fail<Unit>("first hint") orElse Parser.pure(Unit)
                 val secondHint = Parser.fail<Unit>("second hint") orElse Parser.pure(Unit)
                 var continued = false
+                var cleaned = 0
                 val parser = Parser.fx {
                     repeat(offset) { a.bind() }
                     firstHint.bind()
                     secondHint.bind()
-                    b.bind()
-                    continued = true
+                    try {
+                        b.bind()
+                        continued = true
+                    } finally {
+                        cleaned++
+                    }
                 }
 
                 val result = parser.parse("a".repeat(offset) + "c")
                 result shouldBe ParseResult.Failure(ParseError(offset, setOf("first hint", "second hint", "'b'")))
                 (result as ParseResult.Failure).error.expected.toList() shouldBe listOf("first hint", "second hint", "'b'")
                 continued shouldBe false
+                cleaned shouldBe 1
             }
 
             it("should keep only the furthest diagnostic after many advancing hints") {
