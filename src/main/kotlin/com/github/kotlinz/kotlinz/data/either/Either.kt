@@ -4,7 +4,6 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
@@ -41,8 +40,8 @@ sealed class Either<L, R>: K2<Either.T, L, R> {
     /** Flattens a nested [Either]. */
     fun <L, S> join(v: K1<K1<T, L>, K1<K1<T, L>, S>>): Either<L, S> = monad<L>().join(v)
     private fun <L> monad() = object: EitherMonad<L> {}
-    /** Runs a monad comprehension [block] in the [Either] monad. */
-    fun <L, R> fx(block: suspend MonadScope<K1<T, L>>.() -> R): Either<L, R> = narrow(monad<L>().fx(block))
+    /** Runs [block], unwinding active `finally` blocks when `bind()` short-circuits on [Left]. */
+    fun <L, R> fx(block: suspend MonadScope<K1<T, L>>.() -> R): Either<L, R> = EitherFx<L, R>().run(block)
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [Either] values via Applicative. */
