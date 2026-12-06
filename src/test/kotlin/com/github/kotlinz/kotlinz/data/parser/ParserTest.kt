@@ -24,6 +24,36 @@ class ParserTest : DescribeSpec({
             it("should satisfy laws with pure") { law.assertSatisfyingMonadLaw('a', Parser.pure('a'), f, g) }
         }
 
+        context("ap") {
+            val digit = Parser.satisfy("digit") { it in '0'..'9' } fmap { it.digitToInt() }
+            val negate = Parser.char('-') fmap { { value: Int -> -value } }
+
+            it("should parse the function before the argument and apply it to the result") {
+                (digit ap negate).parse("-7!") shouldBe ParseResult.Success(-7, 2)
+            }
+
+            it("should return the function parser's failure without parsing the argument") {
+                var argumentCalls = 0
+                val argument = digit fmap {
+                    argumentCalls++
+                    it
+                }
+
+                (argument ap negate).parse("7") shouldBe ParseResult.Failure(ParseError(0, setOf("'-'")))
+                argumentCalls shouldBe 0
+            }
+
+            it("should merge a function parser hint into a failure at the same offset") {
+                val sign = negate orElse Parser.pure { value: Int -> value }
+
+                (digit ap sign).parse("x") shouldBe ParseResult.Failure(ParseError(0, setOf("'-'", "digit")))
+            }
+
+            it("should propagate work exhaustion from the function parser") {
+                (digit ap negate).parse("-7", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+            }
+        }
+
         context("as Alternative") {
             val alt = object : ParserMonadPlus {}
             val parsers = listOf(a, b, Parser.string("ab"), Parser.pure('x'), Parser.empty(), Parser.fail("x"))
