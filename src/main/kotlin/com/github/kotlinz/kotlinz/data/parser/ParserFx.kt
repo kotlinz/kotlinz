@@ -7,6 +7,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.startCoroutine
 
 internal class ParserFx<A>(
@@ -15,8 +16,8 @@ internal class ParserFx<A>(
 ) : MonadScope<Parser.T>, Continuation<A> {
   override val context = EmptyCoroutineContext
 
-  private var nextBind: (() -> ParseResult<Nothing>?)? = null
-  private lateinit var result: ParseResult<A>
+  private var nextBind: (() -> Unit)? = null
+  private var result: ParseResult<A>? = null
   private val furthestHints = mutableListOf<ParseError>()
 
   fun run(block: suspend MonadScope<Parser.T>.() -> A): ParseResult<A> {
@@ -24,13 +25,9 @@ internal class ParserFx<A>(
     while (true) {
       val bind = nextBind ?: break
       nextBind = null
-      val stopped = bind()
-      if (stopped != null) {
-        result = stopped
-        break
-      }
+      bind()
     }
-    return when (val parsed = result) {
+    return when (val parsed = checkNotNull(result)) {
       is ParseResult.Success -> success(parsed.value, parsed.position, mergeDiagnostics(parsed.hint))
       is ParseResult.Failure -> ParseResult.Failure(mergeDiagnostics(parsed.error) ?: parsed.error)
       is ParseResult.WorkLimitExceeded -> parsed
@@ -38,23 +35,31 @@ internal class ParserFx<A>(
   }
 
   override fun resumeWith(result: Result<A>) {
-    this.result = ParseResult.Success(result.getOrThrow(), position)
+    if (result.exceptionOrNull() is BindAborted) return
+    val value = result.getOrThrow()
+    if (this.result == null) this.result = ParseResult.Success(value, position)
   }
 
   override suspend fun <B> K1<Parser.T, B>.bind(): B = suspendCoroutineUninterceptedOrReturn { continuation ->
+    // A bind reached during unwinding must not start another parser.
+    if (result != null) throw BindAborted()
     nextBind = {
       when (val parsed = Parser.narrow(this).run(input, position)) {
-        is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> parsed
+        is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> {
+          result = parsed
+          continuation.resumeWithException(BindAborted())
+        }
         is ParseResult.Success -> {
           position = parsed.position
           parsed.hint?.let(::recordHint)
           continuation.resume(parsed.value)
-          null
         }
       }
     }
     COROUTINE_SUSPENDED
   }
+
+  private class BindAborted : Error(null, null, false, false)
 
   private fun recordHint(hint: ParseError) {
     val furthest = furthestHints.firstOrNull()?.position
