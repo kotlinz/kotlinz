@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
 /**
@@ -18,6 +19,10 @@ interface Foldable<T> {
   fun <A, B> foldl(initial: B, f: (B, A) -> B, v: K1<T, A>): B
   /** Right-associative fold: `f(a1, f(a2, f(a3, initial)))`. */
   fun <A, B> foldr(initial: B, f: (A, B) -> B, v: K1<T, A>): B
+
+  /** Returns the first element in fold order, or [Maybe.None] if empty. The default visits every element. */
+  fun <A> firstOrNone(v: K1<T, A>): Maybe<A> =
+    foldl<A, Maybe<A>>(Maybe.None(), { first, a -> if (first is Maybe.None) Maybe.Just(a) else first }, v)
 
   /**
    * Maps every element to the monoid `M` and combines the results.
