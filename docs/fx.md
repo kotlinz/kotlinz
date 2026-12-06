@@ -32,8 +32,9 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 
 | Companion helper | Implementation | Extra arguments |
 |---|---|---|
-| `Identity.fx`, `Either.fx`, `Try.fx`, `Eval.fx`, `Function0.fx` | `fx` | |
+| `Identity.fx`, `Try.fx`, `Eval.fx`, `Function0.fx` | `fx` | |
 | `Maybe.fx` | Maybe-specific | |
+| `Either.fx` | Either-specific | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | `fx` | |
 | `Resource.fx`, `Gen.fx` | `fx` | |
@@ -47,9 +48,9 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |
 
-`Maybe.fx` unwinds active `finally` blocks when a bind encounters `None`. This uses an internal exception,
-so broad catch clauses around a bind can intercept the unwind. A handled short-circuit still produces `None`
-if the block returns normally.
+`Maybe.fx` and `Either.fx` unwind active `finally` blocks when a bind encounters `None` or `Left`,
+respectively. This uses an internal exception, so broad catch clauses around a bind can intercept the
+unwind. If the block returns normally after catching it, the result is still `None` or the first `Left`.
 
 `Parser.fx` uses the dedicated `ParserFx` runner. Each `.bind()` suspends the block and schedules the
 next parser. The runner executes pending binds in a loop, resuming the block on success. This keeps
