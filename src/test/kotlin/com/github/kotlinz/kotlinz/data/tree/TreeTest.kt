@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.tree
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
@@ -64,10 +65,32 @@ class TreeTest : DescribeSpec({
 
             it("should satisfy foldable laws") { FoldableLaw(object : TreeFoldable {}).assertSatisfyingFoldableLaw(t) }
             it("should satisfy traversable laws") { TraversableLaw(object : TreeTraversable {}).assertSatisfyingTraversableLaw(t, positive) { listKOf(it, -it) } }
-            it("should fold in pre-order") {
-                t.foldl("") { acc, x -> acc + x } shouldBe "1243"
-                t.foldr("") { x, acc -> acc + x } shouldBe "3421"
+            it("should fold left in pre-order and right in reverse pre-order") {
+                val leftCalls = mutableListOf<Int>()
+                val rightCalls = mutableListOf<Int>()
+
+                t.foldl("seed") { acc, x ->
+                    leftCalls.add(x)
+                    "($acc+$x)"
+                } shouldBe "((((seed+1)+2)+4)+3)"
+                t.foldr("seed") { x, acc ->
+                    rightCalls.add(x)
+                    "($x+$acc)"
+                } shouldBe "(1+(2+(4+(3+seed))))"
+
+                leftCalls shouldBe listOf(1, 2, 4, 3)
+                rightCalls shouldBe listOf(3, 4, 2, 1)
                 t.foldMap(SumMonoid::class.java) { SumMonoid(it) } shouldBe SumMonoid(10)
+            }
+            it("should fold a wide tree without converting it to a list") {
+                val foldable = object : TreeFoldable {
+                    override fun <A> toList(v: K1<Tree.T, A>): List<A> =
+                        error("Folding should not call toList")
+                }
+                val wide = Tree(1, List(10_000) { Tree.leaf(1) })
+
+                foldable.foldl(0, Int::plus, wide) shouldBe 10_001
+                foldable.foldr(0, Int::plus, wide) shouldBe 10_001
             }
             it("should traverse") {
                 t.traverse(maybe, positive) shouldBe Maybe.Just(t)
