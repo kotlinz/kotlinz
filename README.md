@@ -5,7 +5,9 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 **Typed functional programming for Kotlin: higher-kinded type classes, data types, monad transformers and
-category-theory constructs, with no dependencies.**
+category-theory constructs.**
+
+Kotlinz requires only the Kotlin standard library at runtime.
 
 **[Documentation website](https://kotlinz.github.io/kotlinz/)** · **[API reference](https://kotlinz.github.io/kotlinz/api/)**
 
@@ -24,6 +26,9 @@ category-theory constructs, with no dependencies.**
 - Type-class instances are checked against their laws in the test suite.
 
 ## Installation
+
+The Quick start and Highlights use APIs from the current source, including `ListK` and `State.fx`,
+which are absent from the `0.3.0` tag. Follow the [From source](#from-source) instructions to run all the examples.
 
 For JitPack dependencies, replace `$version` with the release tag shown in the badge above.
 
@@ -76,6 +81,8 @@ dependencies {
 With JDK 17 installed, run `./gradlew build` from the repository checkout. Gradle runs the
 checks and writes the library JAR to `build/libs/`. To use it in another Gradle project,
 add the library JAR (the one without the `-sources` suffix) as a file dependency.
+The consuming project's Kotlin/JVM Gradle plugin adds the Kotlin standard library by default.
+See [Build from source](docs/getting-started.md#build-from-source) for the full setup.
 
 ## Quick start
 
@@ -95,6 +102,9 @@ check(sum == Maybe.Just(3))
 check(chained == Maybe.Just(12))
 check(parse("x").getOrElse(0) == 0)
 ```
+
+For the generic example below, [build from source](#from-source). It uses `ListK`, which is absent
+from the `0.3.0` tag.
 
 Type-class instances are public interfaces (`MaybeMonad`, `ListKTraversable`, `StateMonadState<S>`, ...), so
 generic code takes them as parameters and `narrow` recovers the concrete type:

@@ -7,7 +7,8 @@ import java.util.Collections
  * Multisets (bags) under sum, with multiset difference as [Monus].
  *
  * [counts] maps each element to its multiplicity; only positive counts are stored, so equal multisets
- * are equal maps. [op] adds multiplicities and [monus] subtracts them, dropping elements that reach zero.
+ * are equal maps. [op] adds multiplicities and throws [ArithmeticException] if any sum exceeds
+ * [Int.MAX_VALUE]. [monus] subtracts multiplicities, dropping elements that reach zero.
  *
  * ```kotlin
  * val clazz = MultisetMonoid::class.java as Class<MultisetMonoid<String>>
@@ -30,7 +31,7 @@ class MultisetMonoid<A>(counts: Map<A, Int>) : Monus<Map<A, Int>, MultisetMonoid
     operator fun component1(): Map<A, Int> = counts
 
     override fun op(a: MultisetMonoid<A>, b: MultisetMonoid<A>) =
-        MultisetMonoid((a.counts.keys + b.counts.keys).associateWith { a.count(it) + b.count(it) })
+        MultisetMonoid((a.counts.keys + b.counts.keys).associateWith { Math.addExact(a.count(it), b.count(it)) })
     override fun mzero() = MultisetMonoid<A>(mapOf())
     override fun monus(a: MultisetMonoid<A>, b: MultisetMonoid<A>) =
         MultisetMonoid(a.counts.mapValues { (k, n) -> n - b.count(k) }.filterValues { it > 0 })

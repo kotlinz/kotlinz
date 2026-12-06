@@ -1,6 +1,9 @@
 package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.lazylist.LazyList
+import com.github.kotlinz.kotlinz.data.lazylist.LazyListFoldable
+import com.github.kotlinz.kotlinz.data.lazylist.lazyListOf
 import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKFoldable
 import com.github.kotlinz.kotlinz.data.listk.listKOf
@@ -35,6 +38,8 @@ class GetterFoldTest : DescribeSpec({
   }
 
   describe("Fold") {
+    val lazyFold = Fold.fromFoldable<LazyList.T, Int>(object : LazyListFoldable {})
+
     it("should fold, list and preview the foci") {
       digits.toListOf("a1b2") shouldBe listOf('1', '2')
       digits.preview("abc") shouldBe Maybe.None()
@@ -44,6 +49,29 @@ class GetterFoldTest : DescribeSpec({
 
     it("should build from any Foldable") {
       Fold.fromFoldable<ListK.T, Int>(object : ListKFoldable {}).foldMapOf(sum, { it }, listKOf(1, 2, 3)) shouldBe 6
+    }
+
+    it("should preview an infinite LazyList without forcing its tail") {
+      val values = LazyList.iterate(0) { error("Unexpected evaluation of the tail") }
+
+      lazyFold.preview(values) shouldBe Maybe.Just(0)
+      lazyFold.preview(LazyList.empty()) shouldBe Maybe.None()
+    }
+
+    it("should visit every LazyList focus in order for full folds") {
+      val visited = mutableListOf<Int>()
+      fun values() = lazyListOf(3, 1, 2) fmap { it.also(visited::add) }
+
+      val input = values()
+      lazyFold.preview(input) shouldBe Maybe.Just(3)
+      visited shouldBe listOf(3)
+      lazyFold.toListOf(input) shouldBe listOf(3, 1, 2)
+      visited shouldBe listOf(3, 1, 2)
+
+      visited.clear()
+      val concatenate = MonoidOf("") { a, b -> a + b }
+      lazyFold.foldMapOf(concatenate, { "[$it]" }, values()) shouldBe "[3][1][2]"
+      visited shouldBe listOf(3, 1, 2)
     }
 
     it("should fold in order without calling Foldable.toList") {

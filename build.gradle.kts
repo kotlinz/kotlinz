@@ -39,9 +39,26 @@ java {
     withSourcesJar()
 }
 
+val ktlint = configurations.create("ktlint") {
+    isCanBeConsumed = false
+}
+
 dependencies {
     testImplementation("io.kotest:kotest-runner-junit5:6.2.7")
     testImplementation("io.kotest:kotest-assertions-core:6.2.7")
+    ktlint("com.pinterest.ktlint:ktlint-cli:1.8.0")
+}
+
+val lintKotlin = tasks.register<JavaExec>("lintKotlin") {
+    group = "verification"
+    description = "Checks Kotlin source and Gradle scripts with ktlint."
+    classpath = ktlint
+    mainClass.set("com.pinterest.ktlint.Main")
+    args("src/**/*.kt", "*.gradle.kts")
+}
+
+jacoco {
+    toolVersion = "0.8.16"
 }
 
 tasks.test {
@@ -69,7 +86,7 @@ tasks.jacocoTestCoverageVerification {
 }
 
 tasks.check {
-    dependsOn(tasks.jacocoTestCoverageVerification)
+    dependsOn(lintKotlin, tasks.jacocoTestCoverageVerification)
 }
 
 publishing {

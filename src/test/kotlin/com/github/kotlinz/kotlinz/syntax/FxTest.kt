@@ -73,13 +73,53 @@ class FxTest : DescribeSpec({
             (thrown === failure) shouldBe true
         }
 
-        it("should short-circuit on Left") {
+        it("should bind Right values") {
+            Either.fx<String, Int> {
+                Either.Right<String, Int>(1).bind() + Either.Right<String, Int>(2).bind()
+            } shouldBe Either.Right<String, Int>(3)
+        }
+
+        it("should short-circuit on Left and run cleanup exactly once") {
+            var reached = false
+            var cleanups = 0
             val result = Either.fx<String, Int> {
                 val a = Either.Right<String, Int>(1).bind()
-                val b = Either.Left<String, Int>("error").bind()
-                a + b
+                try {
+                    val b = Either.Left<String, Int>("error").bind()
+                    reached = true
+                    a + b
+                } finally {
+                    cleanups += 1
+                }
             }
             result shouldBe Either.Left<String, Int>("error")
+            reached shouldBe false
+            cleanups shouldBe 1
+        }
+
+        it("should preserve the first Left when cleanup binds another Left") {
+            val result = Either.fx<String?, Int> {
+                try {
+                    Either.Left<String?, Int>(null).bind()
+                } finally {
+                    Either.Left<String?, Unit>("cleanup failed").bind()
+                }
+            }
+            result shouldBe Either.Left<String?, Int>(null)
+        }
+
+        it("should propagate an exception raised during Either cleanup") {
+            val failure = IllegalStateException("cleanup failed")
+            val thrown = shouldThrow<IllegalStateException> {
+                Either.fx<String, Int> {
+                    try {
+                        Either.Left<String, Int>("error").bind()
+                    } finally {
+                        throw failure
+                    }
+                }
+            }
+            (thrown === failure) shouldBe true
         }
 
         it("should turn exceptions into Failure") {

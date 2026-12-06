@@ -10,9 +10,13 @@ so you run the same Gradle version as CI.
 ./gradlew build
 ```
 
-This is the command CI runs to compile the library and run the Kotest suite.
+This is the command CI runs to compile the library, run the Kotest suite, and
+check lint and formatting.
 Kotlin compiler warnings in library sources fail the build.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
+
+Run `./gradlew lintKotlin` to check Kotlin sources and Gradle Kotlin scripts for
+unused imports with ktlint. The build runs the same lint check.
 
 Run `./gradlew spotlessApply` to remove trailing whitespace from Kotlin sources
 and Gradle Kotlin scripts. Run `./gradlew spotlessCheck` to check formatting

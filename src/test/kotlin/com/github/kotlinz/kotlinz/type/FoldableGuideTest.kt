@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.type
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.chain.chainOf
 import com.github.kotlinz.kotlinz.data.lazylist.lazyListOf
 import com.github.kotlinz.kotlinz.data.listk.ListK
@@ -28,6 +29,19 @@ class FoldableGuideTest : DescribeSpec({
             foldable.toList(numbers) shouldBe listOf(1, 2, 3, 4)
             foldable.length(numbers) shouldBe 4
             foldable.isEmpty(listKOf<Int>()) shouldBe true
+        }
+
+        it("collects elements in left-fold order with the default toList") {
+            val foldable = object : Foldable<ListK.T> {
+                override fun <A, B> foldl(initial: B, f: (B, A) -> B, v: K1<ListK.T, A>): B =
+                    ListK.narrow(v).value.fold(initial, f)
+
+                override fun <A, B> foldr(initial: B, f: (A, B) -> B, v: K1<ListK.T, A>): B =
+                    error("Expected toList to use foldl")
+            }
+
+            foldable.toList(listKOf(3, 1, 3, 2)) shouldBe listOf(3, 1, 3, 2)
+            foldable.toList(listKOf<Int>()) shouldBe emptyList<Int>()
         }
     }
 })

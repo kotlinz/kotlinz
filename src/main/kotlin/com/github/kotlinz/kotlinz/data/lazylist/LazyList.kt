@@ -7,12 +7,14 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
+import java.util.IdentityHashMap
 
 /**
- * A lazy, possibly infinite list whose cells are evaluated on demand and memoized.
+ * A lazy, possibly infinite list whose cells are evaluated on demand.
  *
- * Each cell is computed at most once, the first time it is inspected, so transformations such as
- * [fmap], [bind] and [take] can be applied to infinite lists. Operations that must visit every
+ * Successful cell evaluations are memoized. If evaluation throws an exception, the next access
+ * that needs the cell retries the evaluation. Lazy transformations such as [fmap], [bind] and
+ * [take] can be applied to infinite lists. Operations that must visit every
  * element ([foldl], [traverse], [toList], [equals], [hashCode]) only terminate on finite lists.
  *
  * Instances: Functor, Applicative, Monad, Alternative, Foldable, Traversable (finite lists),
@@ -161,7 +163,7 @@ class LazyList<A> private constructor(
   /** Returns true for the same instance without forcing cells. Otherwise compares element by element. */
   override fun equals(other: Any?): Boolean = this === other || (other is LazyList<*> && sameElements(this, other))
   override fun hashCode(): Int = asSequence().fold(1) { hash, element -> 31 * hash + (element?.hashCode() ?: 0) }
-  /** Shows only the cells evaluated so far, ending with `?` when the rest is not computed yet. */
+  /** Shows only evaluated cells, ending with `?` for an unevaluated tail or `<cycle>` for a repeated cell. */
   override fun toString(): String = "LazyList(" + evaluatedPrefix().joinToString(", ") + ")"
 
   private fun consOrNil(f: (Cell.Cons<A>) -> Cell<A>): Cell<A> = when (val s = step) {
@@ -174,8 +176,13 @@ class LazyList<A> private constructor(
   }.last().first.step
 
   private fun evaluatedPrefix(): List<String> = buildList {
+    val visited = IdentityHashMap<Cell.Cons<A>, Unit>()
     var cell = evaluatedCell()
     while (cell is Cell.Cons) {
+      if (visited.put(cell, Unit) != null) {
+        add("<cycle>")
+        return@buildList
+      }
       add(cell.head.toString())
       cell = cell.tail.evaluatedCell()
     }

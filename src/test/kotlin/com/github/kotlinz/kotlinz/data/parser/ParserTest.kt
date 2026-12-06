@@ -24,6 +24,36 @@ class ParserTest : DescribeSpec({
             it("should satisfy laws with pure") { law.assertSatisfyingMonadLaw('a', Parser.pure('a'), f, g) }
         }
 
+        context("ap") {
+            val digit = Parser.satisfy("digit") { it in '0'..'9' } fmap { it.digitToInt() }
+            val negate = Parser.char('-') fmap { { value: Int -> -value } }
+
+            it("should parse the function before the argument and apply it to the result") {
+                (digit ap negate).parse("-7!") shouldBe ParseResult.Success(-7, 2)
+            }
+
+            it("should return the function parser's failure without parsing the argument") {
+                var argumentCalls = 0
+                val argument = digit fmap {
+                    argumentCalls++
+                    it
+                }
+
+                (argument ap negate).parse("7") shouldBe ParseResult.Failure(ParseError(0, setOf("'-'")))
+                argumentCalls shouldBe 0
+            }
+
+            it("should merge a function parser hint into a failure at the same offset") {
+                val sign = negate orElse Parser.pure { value: Int -> value }
+
+                (digit ap sign).parse("x") shouldBe ParseResult.Failure(ParseError(0, setOf("'-'", "digit")))
+            }
+
+            it("should propagate work exhaustion from the function parser") {
+                (digit ap negate).parse("-7", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+            }
+        }
+
         context("as Alternative") {
             val alt = object : ParserMonadPlus {}
             val parsers = listOf(a, b, Parser.string("ab"), Parser.pure('x'), Parser.empty(), Parser.fail("x"))
@@ -276,6 +306,31 @@ class ParserTest : DescribeSpec({
         }
 
         context("work limit") {
+            it("should reject negative limits before invoking the parser") {
+                val unused = Parser<Char> { _, _ -> error("Unexpected parser invocation") }
+
+                shouldThrow<IllegalArgumentException> {
+                    unused.parse("a", workLimit = -1)
+                }.message shouldBe "Parser work limit must be nonnegative"
+                shouldThrow<IllegalArgumentException> {
+                    unused.parseAll("a", workLimit = -1)
+                }.message shouldBe "Parser work limit must be nonnegative"
+            }
+
+            it("should restore the enclosing limit after a nested parse throws") {
+                val failure = IllegalStateException("Parser callback failed")
+                val throwing = Parser<Char> { _, _ -> throw failure }
+                val nested = Parser { input, position ->
+                    shouldThrow<IllegalStateException> {
+                        throwing.parse(input, workLimit = 1)
+                    } shouldBe failure
+                    a.run(input, position)
+                }
+
+                nested.parse("a", workLimit = 3) shouldBe ParseResult.Success('a', 1)
+                nested.parse("a", workLimit = 2) shouldBe ParseResult.WorkLimitExceeded(0, 2)
+            }
+
             it("should charge for inserting an empty alternative") {
                 val p = Parser.pure(1)
 
@@ -518,6 +573,35 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("left-associated binds") {
+            it("should parse a 100,000-step chain and charge each invocation in order") {
+                val size = 100_000
+                val token = Parser.char('a').fmap { Unit }
+                val parser = (1..size).fold(Parser.pure(Unit)) { acc, _ -> acc keepRight token }
+                val input = "a".repeat(size)
+                val exactLimit = 3 * size + 1
+
+                parser.parse(input) shouldBe ParseResult.Success(Unit, size)
+                parser.parse(input, workLimit = size) shouldBe ParseResult.WorkLimitExceeded(0, size)
+                parser.parse(input, workLimit = exactLimit - 1) shouldBe
+                    ParseResult.WorkLimitExceeded(size - 1, exactLimit - 1)
+                parser.parse(input, workLimit = exactLimit) shouldBe ParseResult.Success(Unit, size)
+            }
+
+            it("should merge hints in bind order and skip continuations after failure") {
+                val first = Parser.fail<Unit>("first") orElse Parser.pure(Unit)
+                val second = Parser.fail<Unit>("second") orElse Parser.pure(Unit)
+                val prefix = (a keepRight first) keepRight second
+                val parser: Parser<Char> = (prefix keepRight b) bind { error("Unexpected continuation") }
+
+                prefix.run("xab", 1) shouldBe ParseResult.Success(Unit, 2, ParseError(2, setOf("first", "second")))
+                (prefix keepRight b).run("xab", 1) shouldBe ParseResult.Success('b', 3)
+                val failure = parser.run("xac", 1) as ParseResult.Failure
+                failure.error.position shouldBe 2
+                failure.error.expected.toList() shouldBe listOf("first", "second", "'b'")
+            }
+        }
+
         context("fx") {
             it("should unwind a failed bind past an exception handler") {
                 var cleaned = 0
@@ -612,6 +696,67 @@ class ParserTest : DescribeSpec({
                 (result as ParseResult.Failure).error.expected.toList() shouldBe listOf("first hint", "second hint", "'b'")
                 continued shouldBe false
                 cleaned shouldBe 1
+            }
+
+            it("should keep only the furthest diagnostic after many advancing hints") {
+                val size = 50_000
+                val token = Parser { _: String, position: Int ->
+                    ParseResult.Success(Unit, position + 1, ParseError(position + 1, setOf("token ${position + 1}")))
+                }
+                val parser = Parser.fx { repeat(size) { token.bind() } }
+
+                parser.parse("a".repeat(size)) shouldBe ParseResult.Success(Unit, size, ParseError(size, setOf("token $size")))
+            }
+
+            it("should merge only furthest hints and terminal failures in encounter order") {
+                fun hint(offset: Int, vararg expected: String) = Parser { _: String, position: Int ->
+                    ParseResult.Success(Unit, position, ParseError(offset, expected.toSet()))
+                }
+                fun withHints(last: Parser<Unit>) = Parser.fx {
+                    hint(1, "superseded").bind()
+                    hint(2, "first", "shared").bind()
+                    hint(0, "earlier").bind()
+                    hint(2, "shared", "second").bind()
+                    last.bind()
+                }
+                fun failureAt(offset: Int) = Parser<Unit> { _, _ ->
+                    ParseResult.Failure(ParseError(offset, linkedSetOf("shared", "terminal")))
+                }
+
+                val success = withHints(Parser.pure(Unit)).parse("ab") as ParseResult.Success
+                success.hint?.position shouldBe 2
+                success.hint?.expected?.toList() shouldBe listOf("first", "shared", "second")
+                val earlier = withHints(failureAt(1)).parse("ab") as ParseResult.Failure
+                earlier.error.position shouldBe 2
+                earlier.error.expected.toList() shouldBe listOf("first", "shared", "second")
+                val tied = withHints(failureAt(2)).parse("ab") as ParseResult.Failure
+                tied.error.position shouldBe 2
+                tied.error.expected.toList() shouldBe listOf("first", "shared", "second", "terminal")
+                withHints(failureAt(3)).parse("abc") shouldBe ParseResult.Failure(ParseError(3, setOf("shared", "terminal")))
+            }
+
+            it("should keep many tied expectations in bind order on success and failure") {
+                val offset = 20_000
+                val expectations = List(offset) { "token $it" }
+                val token = Parser { _: String, position: Int ->
+                    ParseResult.Success(Unit, position + 1, ParseError(offset, setOf(expectations[position])))
+                }
+                val parser = Parser.fx { repeat(offset) { token.bind() } }
+                val input = "a".repeat(offset)
+
+                val success = parser.parse(input) as ParseResult.Success
+                success.position shouldBe offset
+                success.hint?.position shouldBe offset
+                success.hint?.expected?.toList() shouldBe expectations
+
+                val failing = Parser.fx {
+                    repeat(offset) { token.bind() }
+                    Parser.empty<Unit>().bind()
+                }
+                val failure = failing.parse(input) as ParseResult.Failure
+                failure.error.position shouldBe offset
+                failure.error.expected.toList() shouldBe expectations
+                failing.parse(input, workLimit = offset + 1) shouldBe ParseResult.WorkLimitExceeded(offset, offset + 1)
             }
 
             it("should be reusable under repetition and backtracking") {

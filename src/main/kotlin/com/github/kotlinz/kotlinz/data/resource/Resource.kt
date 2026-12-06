@@ -3,7 +3,6 @@ package com.github.kotlinz.kotlinz.data.resource
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 
 /**
  * A resource that is safely acquired and released around its use, built on [IO].
@@ -62,7 +61,9 @@ class Resource<A> private constructor(
     fun <A> join(v: K1<T, K1<T, A>>): Resource<A> = monad.join(v)
     private val monad = object: ResourceMonad {}
     /** Builds a [Resource] with monad comprehension syntax. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Resource<A> = narrow(monad.fx(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Resource<A> = Resource { releases ->
+      ResourceFxScope(releases).run(block)
+    }
   }
 
   // Monad

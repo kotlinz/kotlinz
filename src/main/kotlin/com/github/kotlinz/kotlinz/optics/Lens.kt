@@ -9,6 +9,8 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
 import com.github.kotlinz.kotlinz.type.profunctor.Strong
+import java.util.SortedMap
+import java.util.TreeMap
 
 /**
  * A focus on exactly one `A` inside an `S` (polymorphic: replacing it with a `B` yields a `T`).
@@ -65,15 +67,24 @@ fun <A, B, C> Lens.Companion.second(): Lens<Pair<C, A>, Pair<C, B>, A, B> = obje
 /**
  * Focuses on the entry at [key]. A missing key is [Maybe.None], while a present key is [Maybe.Just],
  * even when its value is null. Setting [Maybe.Just] inserts or replaces the entry, and setting
- * [Maybe.None] removes it.
+ * [Maybe.None] removes it. Updates to a [SortedMap] preserve its comparator.
  */
 fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe<V>> =
   Lens(
     get = { map -> if (map.containsKey(key)) Maybe.Just(map.getValue(key)) else Maybe.None() },
     set = { map, entry ->
-      when (entry) {
-        is Maybe.Just -> map + (key to entry.value)
-        is Maybe.None -> map - key
+      if (map is SortedMap<K, V>) {
+        TreeMap(map).apply {
+          when (entry) {
+            is Maybe.Just -> put(key, entry.value)
+            is Maybe.None -> remove(key)
+          }
+        }
+      } else {
+        when (entry) {
+          is Maybe.Just -> map + (key to entry.value)
+          is Maybe.None -> map - key
+        }
       }
     }
   )

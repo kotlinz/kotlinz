@@ -1,11 +1,46 @@
 package com.github.kotlinz.kotlinz.data.listk
 
 import com.github.kotlinz.kotlinz.law.MonadLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class ListKTest : DescribeSpec({
     describe("ListK") {
+        context("as a read-only snapshot") {
+            val constructors: Map<String, (List<Int?>) -> ListK<Int?>> = mapOf(
+                "construction" to { ListK(value = it) },
+                "conversion" to { it.toListK() },
+                "copy" to { ListK.empty<Int?>().copy(value = it) },
+            )
+
+            constructors.forEach { (name, wrap) ->
+                it("should preserve contents and hash lookups after $name") {
+                    val source = mutableListOf(1, null, 1)
+                    val wrapped = wrap(source)
+                    val keys = hashSetOf(wrapped)
+                    val hash = wrapped.hashCode()
+                    source.clear()
+
+                    val (value) = wrapped
+                    value shouldBe listOf(1, null, 1)
+                    wrapped shouldBe listKOf(1, null, 1)
+                    wrapped.hashCode() shouldBe hash
+                    keys.contains(wrapped) shouldBe true
+                    wrapped.copy() shouldBe wrapped
+                }
+            }
+
+            it("should reject mutations through value") {
+                val wrapped = listKOf(1, 2)
+                val value = wrapped.value as MutableList<Int>
+
+                shouldThrow<UnsupportedOperationException> { value[0] = 3 }
+                shouldThrow<UnsupportedOperationException> { value.subList(0, 1).clear() }
+                wrapped shouldBe listKOf(1, 2)
+            }
+        }
+
         context("as Monad") {
             val law = MonadLaw(object : ListKMonad {})
 

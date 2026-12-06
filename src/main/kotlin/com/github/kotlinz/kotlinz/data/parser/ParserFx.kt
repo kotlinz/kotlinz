@@ -18,7 +18,7 @@ internal class ParserFx<A>(
 
   private var nextBind: (() -> Unit)? = null
   private var result: ParseResult<A>? = null
-  private val hints = mutableListOf<ParseError>()
+  private val furthestHints = mutableListOf<ParseError>()
 
   fun run(block: suspend MonadScope<Parser.T>.() -> A): ParseResult<A> {
     block.startCoroutine(this, this)
@@ -27,8 +27,11 @@ internal class ParserFx<A>(
       nextBind = null
       bind()
     }
-    // Apply hints in the same order as nested ParserMonad.bind calls unwind.
-    return hints.foldRight(checkNotNull(result)) { hint, next -> hint.prependTo(next) }
+    return when (val parsed = checkNotNull(result)) {
+      is ParseResult.Success -> success(parsed.value, parsed.position, mergeDiagnostics(parsed.hint))
+      is ParseResult.Failure -> ParseResult.Failure(mergeDiagnostics(parsed.error) ?: parsed.error)
+      is ParseResult.WorkLimitExceeded -> parsed
+    }
   }
 
   override fun resumeWith(result: Result<A>) {
@@ -48,7 +51,7 @@ internal class ParserFx<A>(
         }
         is ParseResult.Success -> {
           position = parsed.position
-          parsed.hint?.let(hints::add)
+          parsed.hint?.let(::recordHint)
           continuation.resume(parsed.value)
         }
       }
@@ -57,4 +60,21 @@ internal class ParserFx<A>(
   }
 
   private class BindAborted : Error(null, null, false, false)
+
+  private fun recordHint(hint: ParseError) {
+    val furthest = furthestHints.firstOrNull()?.position
+    if (furthest != null && hint.position < furthest) return
+    if (furthest != null && hint.position > furthest) furthestHints.clear()
+    furthestHints.add(hint)
+  }
+
+  private fun mergeDiagnostics(terminal: ParseError?): ParseError? {
+    terminal?.let(::recordHint)
+    val first = furthestHints.firstOrNull() ?: return null
+    if (furthestHints.size == 1) return first
+    val expected = linkedSetOf<String>().apply {
+      furthestHints.forEach { addAll(it.expected) }
+    }
+    return ParseError(first.position, expected)
+  }
 }
