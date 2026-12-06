@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
@@ -43,8 +44,18 @@ class EitherT<F, E, A>(val monad: Monad<F>, val run: K1<F, Either<E, A>>) : K3<E
         fun <F, E, A> pure(monad: Monad<F>, v: A): EitherT<F, E, A> = instance<F, E>(monad).pure(v)
         /** Flattens a nested [EitherT]. */
         fun <F, E, A> join(monad: Monad<F>, v: K1<K2<T, F, E>, K1<K2<T, F, E>, A>>): EitherT<F, E, A> = instance<F, E>(monad).join(v)
-        /** Runs a monad comprehension [block] in the [EitherT] monad. */
+        /**
+         * Runs [block] over a single-shot base monad, whose bind callback runs at most once per bind.
+         * Each bind short-circuits on [Either.Left]. Use [fxReplay] for branching base monads.
+         */
         fun <F, E, A> fx(monad: Monad<F>, block: suspend MonadScope<K2<T, F, E>>.() -> A): EitherT<F, E, A> = narrow(instance<F, E>(monad).fx(block))
+
+        /**
+         * Builds a EitherT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, E, A> fxReplay(monad: Monad<F>, block: suspend MonadScope<K2<T, F, E>>.() -> A): EitherT<F, E, A> =
+            narrow(instance<F, E>(monad).fxReplay(block))
 
         // MonadError
         /** Creates a failed [EitherT] holding the error [e]. */
