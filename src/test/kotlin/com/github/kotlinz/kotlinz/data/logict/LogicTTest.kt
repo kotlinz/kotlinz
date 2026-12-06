@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.logict
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.listk.ListK
@@ -53,6 +54,20 @@ class LogicTTest : DescribeSpec({
         }
 
         context("transformer observers") {
+            it("should use at most a linear number of base binds for bounded observation") {
+                var binds = 0
+                val base = object : IdentityMonad {
+                    override fun <A, B> bind(f: (A) -> K1<Identity.T, B>, v: K1<Identity.T, A>): Identity<B> {
+                        binds++
+                        return super.bind(f, v)
+                    }
+                }
+                val values = (0 until 64).toList()
+
+                Identity.narrow(LogicT.fromList(base, values).observeManyT(values.size)).value shouldBe values
+                (binds <= 2 * values.size) shouldBe true
+            }
+
             it("should collect Maybe results in search order") {
                 val maybe = object : MaybeMonad {}
                 val values = (0 until 64).toList()
@@ -60,6 +75,7 @@ class LogicTTest : DescribeSpec({
 
                 Maybe.narrow(search.observeAllT()) shouldBe Maybe.Just(values)
                 Maybe.narrow(search.observeManyT(32)) shouldBe Maybe.Just(values.take(32))
+                Maybe.narrow(search.observeManyT(65)) shouldBe Maybe.Just(values)
             }
 
             it("should collect independent result lists for each ListK branch") {
@@ -76,7 +92,9 @@ class LogicTTest : DescribeSpec({
                 val search = LogicT.lift(io, IO { 1.also(evaluated::add) }) orElse
                     LogicT.lift(io, IO { 2.also(evaluated::add) })
 
-                IO.narrow(search.observeManyT(1)).unsafeRun() shouldBe listOf(1)
+                val observed = IO.narrow(search.observeManyT(1))
+                evaluated shouldBe emptyList<Int>()
+                observed.unsafeRun() shouldBe listOf(1)
                 evaluated shouldBe listOf(1)
             }
         }
