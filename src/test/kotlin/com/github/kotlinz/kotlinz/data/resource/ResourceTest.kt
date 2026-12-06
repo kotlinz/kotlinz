@@ -235,6 +235,55 @@ class ResourceTest : DescribeSpec({
         }
 
         context("fx") {
+            listOf("use", "allocate").forEach { operation ->
+                fun <A> run(program: Resource<A>): A = if (operation == "use") {
+                    program.use { IO.pure(it) }.unsafeRun()
+                } else {
+                    val (value, release) = program.allocate.unsafeRun()
+                    release.unsafeRun()
+                    value
+                }
+
+                it("should catch an acquisition failure and run finally during $operation") {
+                    val program = Resource.fx {
+                        tracked("a").bind()
+                        try {
+                            Resource.liftIO(IO<Int> { log += "acquire b"; error("acquire") }).bind()
+                        } catch (_: IllegalStateException) {
+                            Resource.liftIO(IO { 42 }).bind()
+                        } finally {
+                            log += "finally"
+                        }
+                    }
+
+                    log shouldBe emptyList<String>()
+                    run(program) shouldBe 42
+                    log shouldBe listOf("acquire a", "acquire b", "finally", "release a")
+                }
+
+                it("should run finally and release in reverse order after an uncaught failure during $operation") {
+                    val acquisitionFailure = IllegalStateException("acquire c")
+                    val releaseFailure = IllegalArgumentException("release b")
+                    val brokenRelease = Resource.make(IO { log += "acquire b" }) {
+                        IO { log += "release b"; throw releaseFailure }
+                    }
+                    val program = Resource.fx {
+                        tracked("a").bind()
+                        brokenRelease.bind()
+                        try {
+                            Resource.liftIO(IO<Int> { throw acquisitionFailure }).bind()
+                        } finally {
+                            log += "finally"
+                        }
+                    }
+
+                    val error = shouldThrow<IllegalStateException> { run(program) }
+                    error shouldBe acquisitionFailure
+                    error.suppressed.toList() shouldBe listOf(releaseFailure)
+                    log shouldBe listOf("acquire a", "acquire b", "finally", "release b", "release a")
+                }
+            }
+
             it("should compose resources and release them in reverse order") {
                 val program = Resource.fx {
                     val a = tracked("a").bind()
