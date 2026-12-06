@@ -75,6 +75,18 @@ class ListTTest : DescribeSpec({
                 observe(instance.orElse(instance.orElse(a, b), c)) shouldBe observe(instance.orElse(a, instance.orElse(b, c)))
             }
 
+            it("should preserve input IO effects when binding to mzero") {
+                val effectful = object : ListTMonadPlus<IO.T> { override val monad = io }
+                var calls = 0
+                val source = ListT.lift(io, IO { ++calls })
+                val discarded = effectful.bind({ _: Int -> effectful.mzero<Int>() }, source)
+
+                IO.narrow(effectful.mzero<Int>().toList()).unsafeRun() shouldBe emptyList<Int>()
+                calls shouldBe 0
+                IO.narrow(discarded.toList()).unsafeRun() shouldBe emptyList<Int>()
+                calls shouldBe 1
+            }
+
             it("should satisfy zero laws") {
                 observe(instance.bind({ x: Int -> ids(x) }, instance.mzero<Int>())) shouldBe listOf()
                 observe(instance.bind({ _: Int -> instance.mzero<Int>() }, a)) shouldBe listOf()

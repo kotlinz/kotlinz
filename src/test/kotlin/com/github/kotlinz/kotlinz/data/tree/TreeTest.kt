@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.tree
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
@@ -13,6 +14,7 @@ import com.github.kotlinz.kotlinz.law.MonadLaw
 import com.github.kotlinz.kotlinz.law.SemialignLaw
 import com.github.kotlinz.kotlinz.law.TraversableLaw
 import com.github.kotlinz.kotlinz.law.ZipLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -24,6 +26,58 @@ class TreeTest : DescribeSpec({
         val w = tree(100, tree(200, Tree.leaf(300)))
         val f = { x: Int -> tree(x, Tree.leaf(x * 10)) }
         val g = { x: Int -> if (x > 5) Tree.leaf(-x) else tree(x, Tree.leaf(x + 1), Tree.leaf(x + 2)) }
+
+        context("child snapshots") {
+            it("should preserve the constructor's children in order") {
+                val children = mutableListOf(Tree.leaf(2), Tree.leaf(3))
+                val root = Tree(1, children)
+
+                children.add(Tree.leaf(4))
+                children[0] = Tree.leaf(5)
+                children.removeAt(1)
+
+                root.flatten() shouldBe listOf(1, 2, 3)
+            }
+
+            it("should preserve the children passed to copy in order") {
+                val children = mutableListOf(Tree.leaf(5), Tree.leaf(6))
+                val copied = t.copy(children = children)
+
+                children.add(Tree.leaf(7))
+                children[0] = Tree.leaf(8)
+                children.removeAt(1)
+
+                copied.flatten() shouldBe listOf(1, 5, 6)
+            }
+
+            it("should reject mutation through the public children accessor") {
+                shouldThrow<UnsupportedOperationException> { (t.children as MutableList)[0] = Tree.leaf(5) }
+                t.flatten() shouldBe listOf(1, 2, 4, 3)
+            }
+
+            it("should stay a leaf when the input list later contains the tree itself") {
+                val children = mutableListOf<Tree<Int>>()
+                val root = Tree(1, children)
+
+                children.add(root)
+
+                root.size() shouldBe 1
+                root.flatten() shouldBe listOf(1)
+            }
+
+            it("should preserve structural equality, copy defaults, and destructuring") {
+                val expected = tree(1, tree(2, Tree.leaf(4)), Tree.leaf(3))
+                val copied = t.copy()
+                val (root, children) = copied
+
+                copied shouldBe expected
+                copied.hashCode() shouldBe expected.hashCode()
+                copied.toString() shouldBe "Tree(root=1, children=[Tree(root=2, children=[Tree(root=4, children=[])]), Tree(root=3, children=[])])"
+                root shouldBe 1
+                children shouldBe listOf(tree(2, Tree.leaf(4)), Tree.leaf(3))
+                t.copy(root = 5).flatten() shouldBe listOf(5, 2, 4, 3)
+            }
+        }
 
         context("as Functor and Applicative") {
             it("should satisfy functor laws") { FunctorLaw(object : TreeFunctor {}).assertSatisfyingFunctorLaw(t, { it + 1 }, { it * 2 }) }
@@ -64,10 +118,32 @@ class TreeTest : DescribeSpec({
 
             it("should satisfy foldable laws") { FoldableLaw(object : TreeFoldable {}).assertSatisfyingFoldableLaw(t) }
             it("should satisfy traversable laws") { TraversableLaw(object : TreeTraversable {}).assertSatisfyingTraversableLaw(t, positive) { listKOf(it, -it) } }
-            it("should fold in pre-order") {
-                t.foldl("") { acc, x -> acc + x } shouldBe "1243"
-                t.foldr("") { x, acc -> acc + x } shouldBe "3421"
+            it("should fold left in pre-order and right in reverse pre-order") {
+                val leftCalls = mutableListOf<Int>()
+                val rightCalls = mutableListOf<Int>()
+
+                t.foldl("seed") { acc, x ->
+                    leftCalls.add(x)
+                    "($acc+$x)"
+                } shouldBe "((((seed+1)+2)+4)+3)"
+                t.foldr("seed") { x, acc ->
+                    rightCalls.add(x)
+                    "($x+$acc)"
+                } shouldBe "(1+(2+(4+(3+seed))))"
+
+                leftCalls shouldBe listOf(1, 2, 4, 3)
+                rightCalls shouldBe listOf(3, 4, 2, 1)
                 t.foldMap(SumMonoid::class.java) { SumMonoid(it) } shouldBe SumMonoid(10)
+            }
+            it("should fold a wide tree without converting it to a list") {
+                val foldable = object : TreeFoldable {
+                    override fun <A> toList(v: K1<Tree.T, A>): List<A> =
+                        error("Folding should not call toList")
+                }
+                val wide = Tree(1, List(10_000) { Tree.leaf(1) })
+
+                foldable.foldl(0, Int::plus, wide) shouldBe 10_001
+                foldable.foldr(0, Int::plus, wide) shouldBe 10_001
             }
             it("should traverse") {
                 t.traverse(maybe, positive) shouldBe Maybe.Just(t)

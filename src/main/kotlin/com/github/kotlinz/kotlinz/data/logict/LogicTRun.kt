@@ -23,7 +23,7 @@ internal fun <F, A> firstResult(v: LogicT<F, A>): K1<F, Maybe<A>> =
 
 internal fun <A> collectPure(v: LogicT<Identity.T, A>, limit: Int? = null): List<A> = buildList {
     if (limit != null && limit <= 0) return@buildList
-    val first = v.run<PureStep<A>?>({ a, next -> Identity(PureStep(a, next)) }, { Identity(null) })
+    val first = v.run<ObservationStep<Identity.T, A>?>({ a, next -> Identity(ObservationStep(a, next)) }, { Identity(null) })
     var step = Identity.narrow(first).value
     while (step != null) {
         add(step.value)
@@ -39,19 +39,20 @@ internal fun <F, A> collectAll(v: LogicT<F, A>): K1<F, List<A>> {
 }
 
 internal fun <F, A> collectMany(n: Int, v: LogicT<F, A>): K1<F, List<A>> {
-    if (n <= 0) return v.monad.pure(emptyList())
-    return v.monad.fmap(Chain<A>::toList, collectSteps(n, v))
+    val m = v.monad
+    if (n <= 0) return m.pure(emptyList())
+    val first = v.run<ObservationStep<F, A>?>({ a, next -> m.pure(ObservationStep(a, next)) }, { m.pure(null) })
+    return m.fmap(Chain<A>::toList, collectSteps(n, m, first))
 }
 
-private fun <F, A> collectSteps(n: Int, v: LogicT<F, A>): K1<F, Chain<A>> {
-    if (n <= 0) return v.monad.pure(Chain.empty())
-    return v.monad.bind({ step: Step<F, A> -> prependStep(n, v.monad, step) }, splitStep(v))
-}
-
-private fun <F, A> prependStep(n: Int, m: Monad<F>, step: Step<F, A>): K1<F, Chain<A>> = when (step) {
-    is Maybe.Just -> m.fmap({ it.prepend(step.value.first) }, collectSteps(n - 1, step.value.second))
-    is Maybe.None -> m.pure(Chain.empty())
-}
+private fun <F, A> collectSteps(n: Int, m: Monad<F>, steps: K1<F, ObservationStep<F, A>?>): K1<F, Chain<A>> =
+    m.bind({ step ->
+        when {
+            step == null -> m.pure(Chain.empty())
+            n == 1 -> m.pure(Chain.empty<A>().prepend(step.value))
+            else -> m.fmap({ it.prepend(step.value) }, collectSteps(n - 1, m, step.next()))
+        }
+    }, steps)
 
 private fun <F, A> reflect(m: Monad<F>, next: () -> K1<F, Step<F, A>>): LogicT<F, A> = object : LogicT<F, A>(m) {
     override fun <R> run(success: (A, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> =
@@ -63,4 +64,4 @@ private fun <F, A> fromStep(m: Monad<F>, step: Step<F, A>): LogicT<F, A> = when 
     is Maybe.None -> LogicT.empty(m)
 }
 
-private class PureStep<A>(val value: A, val next: () -> K1<Identity.T, PureStep<A>?>)
+private class ObservationStep<F, A>(val value: A, val next: () -> K1<F, ObservationStep<F, A>?>)

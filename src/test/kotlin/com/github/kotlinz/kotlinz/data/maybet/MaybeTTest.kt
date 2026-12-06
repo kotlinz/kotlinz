@@ -4,6 +4,9 @@ import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import io.kotest.core.spec.style.DescribeSpec
@@ -76,6 +79,16 @@ class MaybeTTest : DescribeSpec({
                 count shouldBe 0
                 IO.narrow(program.run).unsafeRun() shouldBe Maybe.Just(10)
                 IO.narrow(program.run).unsafeRun() shouldBe Maybe.Just(20)
+            }
+        }
+
+        context("fxReplay") {
+            it("should preserve ListK branches in order") {
+                val list = object : ListKMonad {}
+                val result = MaybeT.fxReplay(list) {
+                    MaybeT.lift(list, listKOf(1, 2)).bind() * 10
+                }
+                ListK.narrow(result.run) shouldBe listKOf(Maybe.Just(10), Maybe.Just(20))
             }
         }
     }

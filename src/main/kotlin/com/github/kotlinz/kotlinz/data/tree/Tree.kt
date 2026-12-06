@@ -11,6 +11,7 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
 
 /**
  * A rose tree: a [root] value with an ordered list of [children] subtrees.
+ * The child list is snapshotted at construction.
  *
  * Folds and traversals visit the nodes in pre-order (a node before its children, children left to
  * right). As a comonad, [duplicate] replaces every node with the subtree rooted at it.
@@ -27,7 +28,23 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * Tree.unfoldTree(1) { n -> Pair(n, if (n < 3) listOf(n * 2, n * 2 + 1) else listOf()) }
  * ```
  */
-data class Tree<A>(val root: A, val children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
+class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
+  val children: List<Tree<A>> = java.util.List.copyOf(children)
+
+  /** Creates a tree with the given root and an ordered snapshot of the given children. */
+  fun copy(root: A = this.root, children: List<Tree<A>> = this.children): Tree<A> =
+    Tree(root, children)
+
+  operator fun component1(): A = root
+  operator fun component2(): List<Tree<A>> = children
+
+  override fun equals(other: Any?): Boolean =
+    this === other || (other is Tree<*> && root == other.root && children == other.children)
+
+  override fun hashCode(): Int = 31 * (root?.hashCode() ?: 0) + children.hashCode()
+
+  override fun toString(): String = "Tree(root=$root, children=$children)"
+
   /** Witness type used to encode `Tree` as a higher-kinded `K1<Tree.T, A>`. */
   class T
 

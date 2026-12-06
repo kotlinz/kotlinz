@@ -1,7 +1,7 @@
 # Getting started
 
-Kotlinz is a typed functional programming library for Kotlin/JVM with no runtime dependencies. This page shows
-how to add it to your build and walks through a first example.
+Kotlinz is a typed functional programming library for Kotlin/JVM. It requires only the Kotlin standard
+library at runtime. This page shows how to add it to your build and walks through a first example.
 
 ## Installation
 
@@ -71,6 +71,11 @@ dependencies {
     implementation(files("libs/kotlinz.jar"))
 }
 ```
+
+The file dependency adds only the Kotlinz JAR. The
+[Kotlin/JVM Gradle plugin](https://kotlinlang.org/docs/gradle-configure-project.html#dependency-on-the-standard-library)
+in the consuming project adds the standard library (`kotlin-stdlib`) by default. If you disable that
+default, declare `implementation(kotlin("stdlib"))` in the consuming project's dependencies.
 
 The current source targets JVM 17.
 

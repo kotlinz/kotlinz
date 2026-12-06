@@ -21,7 +21,8 @@ and `Filterable` / `Witherable` in [Align and Filterable](type-classes/align-fil
 
 ## LazyList
 
-A lazy list whose cells are computed on demand and memoized, so it can be infinite. `fmap`, `bind`, `filter`,
+A lazy, possibly infinite list whose cells are computed on demand. Successful cell evaluations are memoized.
+If evaluation throws an exception, the next access that needs the cell retries the evaluation. `fmap`, `bind`, `filter`,
 `take`, `zip` and friends are lazy; operations that must see every element (`foldl`, `traverse`, `toList`,
 `equals`, `hashCode`) only terminate on finite lists. `toString` never forces evaluation: unevaluated cells print
 as `?`.

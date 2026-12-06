@@ -34,6 +34,14 @@ class MonusTest : DescribeSpec({
             MonusLaw(clazz).assertSatisfyingMonusLaw(aab, listOf("b", "b").toMultisetMonoid(), ac)
         }
         it("should add multiplicities") { Monoid.op(clazz, aab, ac) shouldBe listOf("a", "a", "a", "b", "c").toMultisetMonoid() }
+        it("should add multiplicities up to Int.MAX_VALUE per element") {
+            val nearLimit = MultisetMonoid(mapOf("a" to Int.MAX_VALUE - 1))
+            Monoid.op(clazz, nearLimit, ac) shouldBe MultisetMonoid(mapOf("a" to Int.MAX_VALUE, "c" to 1))
+        }
+        it("should throw when a multiplicity exceeds Int.MAX_VALUE by one") {
+            val atLimit = MultisetMonoid(mapOf("a" to Int.MAX_VALUE))
+            shouldThrow<ArithmeticException> { Monoid.op(clazz, atLimit, ac) }
+        }
         it("should subtract multiplicities and drop missing elements") {
             Monus.monus(clazz, aab, ac) shouldBe listOf("a", "b").toMultisetMonoid()
             Monus.monus(clazz, ac, aab) shouldBe listOf("c").toMultisetMonoid()
