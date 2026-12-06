@@ -5,6 +5,9 @@ import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.law.MonadErrorLaw
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import io.kotest.core.spec.style.DescribeSpec
@@ -77,6 +80,16 @@ class EitherTTest : DescribeSpec({
                 count shouldBe 0
                 IO.narrow(program.run).unsafeRun() shouldBe Either.Right<String, Int>(10)
                 IO.narrow(program.run).unsafeRun() shouldBe Either.Right<String, Int>(20)
+            }
+        }
+
+        context("fxReplay") {
+            it("should preserve ListK branches in order") {
+                val list = object : ListKMonad {}
+                val result = EitherT.fxReplay<ListK.T, String, Int>(list) {
+                    EitherT.lift<ListK.T, String, Int>(list, listKOf(1, 2)).bind() * 10
+                }
+                ListK.narrow(result.run) shouldBe listKOf(Either.Right<String, Int>(10), Either.Right<String, Int>(20))
             }
         }
     }
