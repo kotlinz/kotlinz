@@ -1,7 +1,7 @@
 package com.github.kotlinz.kotlinz.data.parser
 
 internal class ParseWork private constructor(private val limit: Int, private val enclosing: ParseWork?) {
-  fun <A> run(position: Int, parse: () -> ParseResult<A>): ParseResult<A> {
+  fun charge(position: Int): ParseResult.WorkLimitExceeded? {
     var budget: ParseWork? = this
     while (budget != null) {
       if (budget.remaining == 0) return ParseResult.WorkLimitExceeded(position, budget.limit)
@@ -12,7 +12,7 @@ internal class ParseWork private constructor(private val limit: Int, private val
       budget.remaining--
       budget = budget.enclosing
     }
-    return parse()
+    return null
   }
 
   companion object {

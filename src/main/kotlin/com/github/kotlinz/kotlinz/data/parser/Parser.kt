@@ -27,9 +27,14 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
  *
  * @property run parses `input` starting at the given offset.
  */
-class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
+class Parser<A> private constructor(
+  evaluate: (String, Int, ParseWork) -> ParseResult<A>,
+  private val binding: ParserBind?,
+): K1<Parser.T, A> {
+  constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
+
   val run: (String, Int) -> ParseResult<A> = { input, position ->
-    ParseWork.withDefaultLimit { it.run(position) { run(input, position) } }
+    ParseWork.withDefaultLimit { work -> work.charge(position) ?: evaluate(input, position, work) }
   }
 
   class T
@@ -40,6 +45,34 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
 
     /** Downcasts a higher-kinded representation back to [Parser]. */
     fun <A> narrow(v: K1<T, A>): Parser<A> = v as Parser<A>
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun <A, B> bound(source: K1<T, A>, next: (A) -> K1<T, B>): Parser<B> {
+      val binding = ParserBind(source) { value -> narrow(next(value as A)) }
+      return Parser({ input, position, work ->
+        runBind(binding, input, position, work) as ParseResult<B>
+      }, binding)
+    }
+
+    private fun runBind(root: ParserBind, input: String, position: Int, work: ParseWork): ParseResult<Any?> {
+      val pending = ArrayDeque<ParserBind>()
+      pending.addLast(root)
+      var source = narrow(root.source)
+      // Descend through the left operands, charging each bind before its source.
+      while (true) {
+        val binding = source.binding ?: break
+        work.charge(position)?.let { return it }
+        pending.addLast(binding)
+        source = narrow(binding.source)
+      }
+
+      var result = source.run(input, position)
+      while (result is ParseResult.Success && pending.isNotEmpty()) {
+        val next = pending.removeLast().next(result.value)
+        result = result.hint.prependTo(next.run(input, result.position))
+      }
+      return result
+    }
 
     // Monad
     /** Succeeds with [v] without consuming input. */
@@ -164,3 +197,5 @@ class Parser<A>(run: (String, Int) -> ParseResult<A>): K1<Parser.T, A> {
   /** Requires full consumption within [workLimit] invocations, including the end-of-input check. */
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }
+
+private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>)
