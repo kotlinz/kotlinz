@@ -543,6 +543,35 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("left-associated binds") {
+            it("should parse a 100,000-step chain and charge each invocation in order") {
+                val size = 100_000
+                val token = Parser.char('a').fmap { Unit }
+                val parser = (1..size).fold(Parser.pure(Unit)) { acc, _ -> acc keepRight token }
+                val input = "a".repeat(size)
+                val exactLimit = 3 * size + 1
+
+                parser.parse(input) shouldBe ParseResult.Success(Unit, size)
+                parser.parse(input, workLimit = size) shouldBe ParseResult.WorkLimitExceeded(0, size)
+                parser.parse(input, workLimit = exactLimit - 1) shouldBe
+                    ParseResult.WorkLimitExceeded(size - 1, exactLimit - 1)
+                parser.parse(input, workLimit = exactLimit) shouldBe ParseResult.Success(Unit, size)
+            }
+
+            it("should merge hints in bind order and skip continuations after failure") {
+                val first = Parser.fail<Unit>("first") orElse Parser.pure(Unit)
+                val second = Parser.fail<Unit>("second") orElse Parser.pure(Unit)
+                val prefix = (a keepRight first) keepRight second
+                val parser: Parser<Char> = (prefix keepRight b) bind { error("Unexpected continuation") }
+
+                prefix.run("xab", 1) shouldBe ParseResult.Success(Unit, 2, ParseError(2, setOf("first", "second")))
+                (prefix keepRight b).run("xab", 1) shouldBe ParseResult.Success('b', 3)
+                val failure = parser.run("xac", 1) as ParseResult.Failure
+                failure.error.position shouldBe 2
+                failure.error.expected.toList() shouldBe listOf("first", "second", "'b'")
+            }
+        }
+
         context("fx") {
             it("should propagate work exhaustion without resuming the block or trying a fallback") {
                 val fallback = Parser<Char> { _, _ -> error("Unexpected fallback") }
