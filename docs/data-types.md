@@ -81,6 +81,11 @@ check((divide(1, 0) handleError { -1 }) == Either.Right<String, Int>(-1))
 `Try.Success(value)` or `Try.Failure(throwable)`. `Try.of { ... }` catches `Exception`s. `Monad`, `Traversable`,
 `MonadError<Throwable>`. Exceptions thrown inside `Try.fx` also become `Failure`.
 
+On a `Failure`, `handleError` wraps the callback's return value in `Success`, while
+`handleErrorWith` returns the callback's `Try`. If either callback throws an `Exception`,
+the result is a new `Failure` that can be recovered from again. A thrown `Error` propagates.
+Both methods return an existing `Success` without calling the callback.
+
 ```kotlin
 import com.github.kotlinz.kotlinz.data.trying.Try
 
