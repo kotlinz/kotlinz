@@ -10,10 +10,11 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
 import java.util.IdentityHashMap
 
 /**
- * A lazy, possibly infinite list whose cells are evaluated on demand and memoized.
+ * A lazy, possibly infinite list whose cells are evaluated on demand.
  *
- * Each cell is computed at most once, the first time it is inspected, so transformations such as
- * [fmap], [bind] and [take] can be applied to infinite lists. Operations that must visit every
+ * Successful cell evaluations are memoized. If evaluation throws an exception, the next access
+ * that needs the cell retries the evaluation. Lazy transformations such as [fmap], [bind] and
+ * [take] can be applied to infinite lists. Operations that must visit every
  * element ([foldl], [traverse], [toList], [equals], [hashCode]) only terminate on finite lists.
  *
  * Instances: Functor, Applicative, Monad, Alternative, Foldable, Traversable (finite lists),

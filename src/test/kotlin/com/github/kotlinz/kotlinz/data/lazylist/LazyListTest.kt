@@ -12,6 +12,7 @@ import com.github.kotlinz.kotlinz.law.MonadLaw
 import com.github.kotlinz.kotlinz.law.SemialignLaw
 import com.github.kotlinz.kotlinz.law.TraversableLaw
 import com.github.kotlinz.kotlinz.law.ZipLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -128,12 +129,28 @@ class LazyListTest : DescribeSpec({
                 mapped.take(2).toList()
                 calls shouldBe 2
             }
-            it("should memoize evaluated cells") {
+            it("should memoize successfully evaluated cells") {
                 var calls = 0
                 val list = LazyList.unfold(0) { s -> calls++; if (s < 3) Maybe.Just(Pair(s, s + 1)) else Maybe.None() }
                 list.toList() shouldBe listOf(0, 1, 2)
                 list.toList() shouldBe listOf(0, 1, 2)
                 calls shouldBe 4
+            }
+            it("should retry failed cell evaluations and memoize the eventual result") {
+                var calls = 0
+                val list = LazyList.defer {
+                    calls++
+                    if (calls <= 2) error("Cell initialization failed")
+                    LazyList.pure(1)
+                }
+
+                repeat(2) { attempt ->
+                    shouldThrow<IllegalStateException> { list.uncons() }.message shouldBe "Cell initialization failed"
+                    calls shouldBe attempt + 1
+                }
+                list.head() shouldBe Maybe.Just(1)
+                list.head() shouldBe Maybe.Just(1)
+                calls shouldBe 3
             }
             it("should show only the evaluated prefix") {
                 val list = LazyList.cons(1) { LazyList.cons(1) { error("Rendering forced the tail") } }
