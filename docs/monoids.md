@@ -55,7 +55,7 @@ values just like `Functor` instances, with data-type instances such as `MaybeEq`
 | `AllMonoid` | `Boolean` | `&&` | `true` | `Band`, `CommutativeMonoid` | `toAllMonoid()` |
 | `AnyMonoid` | `Boolean` | `\|\|` | `false` | `Band`, `CommutativeMonoid` | `toAnyMonoid()` |
 | `SetMonoid<A>` | `Set<A>` | union | `{}` | `Band`, `Monus` (set difference) | `toSetMonoid()` |
-| `MultisetMonoid<A>` | `Map<A, Int>` (counts) | adds multiplicities | `{}` | `Monus` (multiset difference) | `toMultisetMonoid()` (from a `List`) |
+| `MultisetMonoid<A>` | `Map<A, Int>` (counts) | adds multiplicities (throws on overflow) | `{}` | `Monus` (multiset difference) | `toMultisetMonoid()` (from a `List`) |
 | `StringMonoid` | `String` | concatenation | `""` | | `toStringMonoid()` |
 | `ListMonoid` | `List<*>` | concatenation | `[]` | | `toListMonoid()` |
 | `FirstMonoid<A>` / `LastMonoid<A>` | `Maybe<A>` | first / last `Just` | `None` | `Band` | `toFirstMonoid()` / `toLastMonoid()` |
@@ -144,6 +144,7 @@ check(Monus.monus(sets, setOf(1, 2, 3).toSetMonoid(), setOf(2).toSetMonoid()) ==
 `NaturalMonoid` and `MultisetMonoid` validate their contents: constructing them with a negative value or a
 non-positive count throws `IllegalArgumentException`, and `NaturalMonoid` addition throws `ArithmeticException` on
 overflow instead of wrapping.
+`MultisetMonoid` addition throws `ArithmeticException` if the count for any element would exceed `Int.MAX_VALUE`.
 
 ## Semiring, Ring and Field
 
