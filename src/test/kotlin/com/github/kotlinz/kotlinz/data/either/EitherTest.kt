@@ -23,6 +23,44 @@ class EitherTest : DescribeSpec({
             }
         }
 
+        context("bind") {
+            it("should return the continuation's result after a Right") {
+                val input = Either.Right<String, Int>(21)
+
+                (input bind { Either.Right<String, Int>(it * 2) }) shouldBe Either.Right<String, Int>(42)
+                (input bind { Either.Left<String, Int>("invalid value: $it") }) shouldBe
+                    Either.Left<String, Int>("invalid value: 21")
+            }
+
+            it("should preserve a Left without invoking the continuation") {
+                val input = Either.Left<String, Int>("invalid input")
+
+                input.bind<Int> { error("unexpected continuation") } shouldBe input
+            }
+        }
+
+        context("ap") {
+            it("should apply a Right function to a Right value") {
+                val double = Either.Right<String, (Int) -> Int> { it * 2 }
+
+                (Either.Right<String, Int>(21) ap double) shouldBe Either.Right<String, Int>(42)
+            }
+
+            it("should preserve a Left value without applying the function") {
+                val input = Either.Left<String, Int>("invalid input")
+                val function = Either.Right<String, (Int) -> Int> { error("unexpected application") }
+
+                (input ap function) shouldBe input
+            }
+
+            it("should return the function's error when both sides are Left") {
+                val input = Either.Left<String, Int>("invalid input")
+                val function = Either.Left<String, (Int) -> Int>("missing function")
+
+                (input ap function) shouldBe Either.Left<String, Int>("missing function")
+            }
+        }
+
         context("as Bifunctor") {
             val law = BifunctorLaw(object : EitherBifunctor {})
             val f = { s: String -> s + "!" }
