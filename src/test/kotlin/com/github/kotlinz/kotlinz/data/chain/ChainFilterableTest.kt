@@ -25,6 +25,31 @@ class ChainFilterableTest : DescribeSpec({
                 (xs mapFilter even) shouldBe chainOf(0, 1, 2)
                 (xs collect { if (it > 2) "n$it" else null }) shouldBe chainOf("n3", "n4")
             }
+            it("should run filter and collect callbacks as each element is read") {
+                val events = mutableListOf<String>()
+                val source = object : AbstractList<Int>() {
+                    override val size = 3
+
+                    override fun get(index: Int): Int {
+                        events.add("read $index")
+                        return index
+                    }
+                }.toChain()
+                val expected = listOf("read 0", "visit 0", "read 1", "visit 1", "read 2", "visit 2")
+
+                (source filter {
+                    events.add("visit $it")
+                    false
+                }) shouldBe Chain.empty<Int>()
+                events shouldBe expected
+
+                events.clear()
+                source.collect<String> {
+                    events.add("visit $it")
+                    null
+                } shouldBe Chain.empty<String>()
+                events shouldBe expected
+            }
         }
 
         context("as Witherable") {
