@@ -225,9 +225,22 @@ class ListZipperTest : DescribeSpec({
                 foldable.head(singleton) shouldBe null
                 foldable.last(singleton) shouldBe null
             }
-            it("should fold in list order") {
-                z.foldl("") { acc, x -> acc + x } shouldBe "12345"
-                z.foldr("") { x, acc -> acc + x } shouldBe "54321"
+            it("should fold in callback order at every focus position") {
+                listOf(z.start(), z, z.end()).forEach { zipper ->
+                    zipper.foldl(9) { acc, x -> acc * 10 + x } shouldBe 912345
+                    zipper.foldr(9) { x, acc -> acc * 10 + x } shouldBe 954321
+                }
+            }
+            it("should fold without calling toList") {
+                val foldable = object : ListZipperFoldable {
+                    override fun <A> toList(v: K1<ListZipper.T, A>): List<A> =
+                        error("Folding should not call toList")
+                }
+
+                foldable.foldl(9, { acc, x -> acc * 10 + x }, z) shouldBe 912345
+                foldable.foldr(9, { x, acc -> acc * 10 + x }, z) shouldBe 954321
+            }
+            it("should combine elements in list order") {
                 z.foldMap(SumMonoid::class.java) { SumMonoid(it) } shouldBe SumMonoid(15)
                 z.reduceLeft { x, y -> x - y } shouldBe -13
                 z.reduceMap(StringMonoid::class.java) { StringMonoid("$it") } shouldBe StringMonoid("12345")
