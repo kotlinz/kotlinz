@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.listk
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.law.AlignLaw
 import com.github.kotlinz.kotlinz.law.SemialignLaw
@@ -30,6 +31,18 @@ class ListKAlignTest : DescribeSpec({
 
             it("should alignWith a function") {
                 listKOf(1, 2).alignWith(listKOf(10)) { i -> if (i is Ior.Both) i.left + i.right else -1 } shouldBe listKOf(11, -1)
+            }
+
+            it("should use the alignWith override when aligning") {
+                val semialign = object : ListKSemialign {
+                    override fun <A, B, C> alignWith(
+                        f: (Ior<A, B>) -> C,
+                        a: K1<ListK.T, A>,
+                        b: K1<ListK.T, B>
+                    ): ListK<C> = ListK(super.alignWith(f, a, b).value.reversed())
+                }
+
+                semialign.align(xs, ys) shouldBe listKOf(Ior.left(3), Ior.left(2), Ior.both(1, 10))
             }
 
             it("should read both inputs before invoking alignWith callbacks") {

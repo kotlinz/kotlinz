@@ -13,7 +13,7 @@ interface ListKSemialign: Semialign<ListK.T>, ListKFunctor {
   }
 
   override fun <A, B> align(a: K1<ListK.T, A>, b: K1<ListK.T, B>): ListK<Ior<A, B>> =
-    ListK(alignLists(ListK.narrow(a).value, ListK.narrow(b).value))
+    ListK.narrow(super.align(a, b))
 }
 
 /** Pairs up [xs] and [ys] in order, keeping the leftover elements of the longer list. */
