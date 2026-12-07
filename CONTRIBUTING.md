@@ -10,8 +10,10 @@ so you run the same Gradle version as CI.
 ./gradlew build
 ```
 
-This is the command CI runs to compile the library, run the Kotest suite, and
-check lint and formatting.
+This compiles the library, runs the Kotest suite, and checks lint and
+formatting. CI runs `./gradlew build publishToMavenLocal` on pull requests,
+`master`, and version tags to exercise the same Maven publication step as
+JitPack.
 Kotlin compiler warnings in library sources fail the build.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
 
