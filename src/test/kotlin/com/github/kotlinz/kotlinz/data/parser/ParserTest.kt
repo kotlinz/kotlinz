@@ -588,6 +588,32 @@ class ParserTest : DescribeSpec({
                 parser.parse(input, workLimit = exactLimit) shouldBe ParseResult.Success(Unit, size)
             }
 
+            it("should accumulate many tied hints within the same invocation budget") {
+                val expectations = (1..20_000).map { "token $it" }
+                val parser = expectations.fold(Parser.pure(Unit)) { acc, expected ->
+                    acc keepRight (Parser.fail<Unit>(expected) orElse Parser.pure(Unit))
+                }
+                val exactLimit = 4 * expectations.size + 1
+
+                parser.parse("", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+                val success = parser.parse("", workLimit = exactLimit) as ParseResult.Success
+                success.position shouldBe 0
+                success.hint?.position shouldBe 0
+                success.hint?.expected?.toList() shouldBe expectations
+
+                val failure = (parser keepRight Parser.fail<Unit>("terminal")).parse("") as ParseResult.Failure
+                failure.error.expected.toList() shouldBe expectations + "terminal"
+                (parser keepRight a).parse("a", workLimit = exactLimit + 2) shouldBe ParseResult.Success('a', 1)
+            }
+
+            it("should discard eclipsed hints before merging a later failure") {
+                val hinted = Parser.fail<Unit>("eclipsed") orElse Parser.pure(Unit)
+                val backdatedFailure = Parser<Unit> { _, _ -> ParseResult.Failure(ParseError(0, setOf("terminal"))) }
+
+                ((hinted keepRight a) keepRight backdatedFailure).parse("a") shouldBe
+                    ParseResult.Failure(ParseError(0, setOf("terminal")))
+            }
+
             it("should merge hints in bind order and skip continuations after failure") {
                 val first = Parser.fail<Unit>("first") orElse Parser.pure(Unit)
                 val second = Parser.fail<Unit>("second") orElse Parser.pure(Unit)
