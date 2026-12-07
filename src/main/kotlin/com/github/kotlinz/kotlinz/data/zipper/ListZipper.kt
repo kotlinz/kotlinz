@@ -114,9 +114,18 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
   fun <S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S): S = traversable.reduceMap(type, f, this)
 
   // Traversable / Traversable1
-  /** Applies an effectful [f] to every element left to right, keeping the focus position. */
+  /**
+   * Invokes [f] on each element from right to left while building the combined effect.
+   * With IO, the returned effects run from left to right when the combined IO runs.
+   * The resulting zipper preserves the original focus index.
+   */
   fun <G, B> traverse(applicative: Applicative<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse(applicative, f, this)
-  /** Like [traverse], but only needs an [Apply] because the zipper is never empty. */
+  /**
+   * Invokes [f] on each element from right to left while building the combined effect.
+   * With IO, the returned effects run from left to right when the combined IO runs.
+   * The resulting zipper preserves the original focus index.
+   * A non-empty zipper can be traversed using just an [Apply].
+   */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse1(apply, f, this)
 
   private fun sharedElements(): List<A>? {
