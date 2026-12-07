@@ -12,7 +12,7 @@ sealed class ParseResult<out A> {
   data class Success<out A>(val value: A, val position: Int, val hint: ParseError? = null): ParseResult<A>()
   /** The parser failed with [error]. */
   data class Failure(val error: ParseError): ParseResult<Nothing>()
-  /** The next invocation at [position] would exceed the parse-wide [limit]. */
+  /** The next parser invocation or literal character comparison at [position] would exceed [limit]. */
   data class WorkLimitExceeded(val position: Int, val limit: Int): ParseResult<Nothing>()
 }
 

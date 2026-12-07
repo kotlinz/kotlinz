@@ -4,8 +4,17 @@ internal fun satisfyParser(expected: String, predicate: (Char) -> Boolean): Pars
   input.getOrNull(position)?.takeIf(predicate)?.let { ParseResult.Success(it, position + 1) } ?: failure(position, expected)
 }
 
-internal fun stringParser(s: String): Parser<String> = Parser { input, position ->
-  if (input.startsWith(s, position)) ParseResult.Success(s, position + s.length) else failure(position, "\"$s\"")
+internal fun stringParser(s: String): Parser<String> {
+  val expected by lazy { "\"$s\"" }
+  return Parser.withWork { input, position, work ->
+    if (position < 0 || position > input.length - s.length) return@withWork failure(position, expected)
+    for (index in s.indices) {
+      val offset = position + index
+      work.charge(offset)?.let { return@withWork it }
+      if (input[offset] != s[index]) return@withWork failure(position, expected)
+    }
+    ParseResult.Success(s, position + s.length)
+  }
 }
 
 internal fun eofParser(): Parser<Unit> = Parser { input, position ->
