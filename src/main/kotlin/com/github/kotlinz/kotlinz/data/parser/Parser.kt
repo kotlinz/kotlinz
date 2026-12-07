@@ -55,23 +55,35 @@ class Parser<A> private constructor(
     }
 
     private fun runBind(root: ParserBind, input: String, position: Int, work: ParseWork): ParseResult<Any?> {
-      val pending = ArrayDeque<ParserBind>()
+      val pending = ArrayDeque<BindFrame>()
       pending.addLast(root)
       var source = narrow(root.source)
-      // Descend through the left operands, charging each bind before its source.
-      while (true) {
-        val binding = source.binding ?: break
-        work.charge(position)?.let { return it }
-        pending.addLast(binding)
-        source = narrow(binding.source)
-      }
+      var offset = position
 
-      var result = source.run(input, position)
-      while (result is ParseResult.Success && pending.isNotEmpty()) {
-        val next = pending.removeLast().next(result.value)
-        result = result.hint.prependTo(next.run(input, result.position))
+      evaluate@ while (true) {
+        val binding = source.binding
+        if (binding != null) {
+          work.charge(offset)?.let { return it }
+          pending.addLast(binding)
+          source = narrow(binding.source)
+          continue
+        }
+
+        var result = source.run(input, offset)
+        if (result is ParseResult.WorkLimitExceeded) return result
+        while (pending.isNotEmpty()) {
+          when (val frame = pending.removeLast()) {
+            is ParserBind -> if (result is ParseResult.Success) {
+              source = frame.next(result.value)
+              offset = result.position
+              pending.addLast(BindHint(result.hint))
+              continue@evaluate
+            }
+            is BindHint -> result = frame.error.prependTo(result)
+          }
+        }
+        return result
       }
-      return result
     }
 
     // Monad
@@ -198,4 +210,6 @@ class Parser<A> private constructor(
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }
 
-private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>)
+private sealed interface BindFrame
+private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
+private class BindHint(val error: ParseError?): BindFrame
