@@ -74,6 +74,30 @@ class GetterFoldTest : DescribeSpec({
       visited shouldBe listOf(3, 1, 2)
     }
 
+    it("should preview the first matching focus of composed folds over an infinite LazyList") {
+      val expand = Fold { n: Int -> listOf(n, n + 1) }
+      val select = Fold { n: Int -> listOf(n).filter { it >= 3 } }
+      val input = LazyList.iterate(0) {
+        check(it < 2) { "Unexpected evaluation after the first match" }
+        it + 1
+      }
+
+      ((lazyFold andThen expand) andThen select).preview(input) shouldBe Maybe.Just(3)
+      (lazyFold andThen (expand andThen select)).preview(input) shouldBe Maybe.Just(3)
+    }
+
+    it("should stop composed preview before later lazy cells and collect all foci in order") {
+      val visited = mutableListOf<Int>()
+      val input = lazyListOf(0, 2, 1, 3) fmap { it.also(visited::add) }
+      val composed = lazyFold andThen Fold { n: Int -> if (n < 2) emptyList() else listOf(n, -n) }
+
+      composed.preview(input) shouldBe Maybe.Just(2)
+      visited shouldBe listOf(0, 2)
+      composed.toListOf(input) shouldBe listOf(2, -2, 3, -3)
+      visited shouldBe listOf(0, 2, 1, 3)
+      composed.preview(lazyListOf(0, 1)) shouldBe Maybe.None()
+    }
+
     it("should fold in order without calling Foldable.toList") {
       val foldable = object : ListKFoldable {
         override fun <A> toList(v: K1<ListK.T, A>): List<A> = error("Unexpected call to Foldable.toList")

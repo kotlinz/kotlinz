@@ -30,7 +30,10 @@ interface Fold<S, A> {
 }
 
 /** Builds a [Fold] from a function listing the foci. */
-fun <S, A> Fold(toList: (S) -> List<A>): Fold<S, A> = object : Fold<S, A> {
+fun <S, A> Fold(toList: (S) -> List<A>): Fold<S, A> = object : PreviewableFold<S, A> {
+  override fun <B> firstMappedFocus(s: S, f: (A) -> Maybe<B>): Maybe<B> =
+    toList(s).asSequence().map(f).firstOrNull { it is Maybe.Just } ?: Maybe.None()
+
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, S, S> =
     Forget { s -> toList(s).fold(monoid.empty) { acc, a -> monoid.combine(acc, pab.run(a)) } }
 }
@@ -38,6 +41,8 @@ fun <S, A> Fold(toList: (S) -> List<A>): Fold<S, A> = object : Fold<S, A> {
 /** The fold over every element of a [foldable] container. */
 fun <F, A> Fold.Companion.fromFoldable(foldable: Foldable<F>): Fold<K1<F, A>, A> = object : PreviewableFold<K1<F, A>, A> {
   override fun firstFocus(s: K1<F, A>): Maybe<A> = foldable.firstOrNone(s)
+
+  override fun <B> firstMappedFocus(s: K1<F, A>, f: (A) -> Maybe<B>): Maybe<B> = foldable.firstMap(s, f)
 
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, K1<F, A>, K1<F, A>> =
     Forget { fa -> foldable.foldl(monoid.empty, { acc, a -> monoid.combine(acc, pab.run(a)) }, fa) }
@@ -54,11 +59,21 @@ fun <S, A> Fold<S, A>.preview(s: S): Maybe<A> =
   if (this is PreviewableFold<S, A>) firstFocus(s) else foldMapOf(firstJust(), { Maybe.Just(it) }, s)
 
 /** Composes with [other], folding first through this fold and then through [other]. */
-infix fun <S, A, C> Fold<S, A>.andThen(other: Fold<A, C>): Fold<S, C> = object : Fold<S, C> {
+infix fun <S, A, C> Fold<S, A>.andThen(other: Fold<A, C>): Fold<S, C> = object : PreviewableFold<S, C> {
+  override fun firstFocus(s: S): Maybe<C> =
+    this@andThen.previewWith(s) { other.preview(it) }
+
+  override fun <B> firstMappedFocus(s: S, f: (C) -> Maybe<B>): Maybe<B> =
+    this@andThen.previewWith(s) { other.previewWith(it, f) }
+
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, C, C>): Forget<R, S, S> =
     this@andThen.runFold(monoid, other.runFold(monoid, pab))
 }
 
 private interface PreviewableFold<S, A> : Fold<S, A> {
-  fun firstFocus(s: S): Maybe<A>
+  fun firstFocus(s: S): Maybe<A> = firstMappedFocus(s) { Maybe.Just(it) }
+  fun <B> firstMappedFocus(s: S, f: (A) -> Maybe<B>): Maybe<B>
 }
+
+private fun <S, A, B> Fold<S, A>.previewWith(s: S, f: (A) -> Maybe<B>): Maybe<B> =
+  if (this is PreviewableFold<S, A>) firstMappedFocus(s, f) else foldMapOf(firstJust(), f, s)
