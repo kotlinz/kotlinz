@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [master]
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
   pull_request:
 
 permissions:
@@ -13,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Check workflow action pins
         run: ruby .github/tests/ci_action_pins_test.rb
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -20,7 +23,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - run: ./gradlew build
+      - name: Build and verify the JitPack publication
+        run: ./gradlew build publishToMavenLocal
       - name: Report test coverage
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
