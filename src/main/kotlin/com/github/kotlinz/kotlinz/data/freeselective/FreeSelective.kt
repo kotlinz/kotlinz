@@ -68,8 +68,8 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
     override fun <G> foldMap(nt: NaturalTransformation<F, G>, selective: Selective<G>): K1<G, A> =
       selective.select(condition.foldMap(nt, selective), selective.fmap({ y: Y -> { x: X -> combine(y, x) } }, nt(effect)))
 
-    override fun effects(): List<K1<F, *>> = condition.effects() + listOf(effect)
-    override fun necessaryEffects(): List<K1<F, *>> = condition.necessaryEffects() + listOfNotNull(effect.takeIf { (condition as? Pure<*, *>)?.value is Either.Left<*, *> })
+    override fun effects(): List<K1<F, *>> = collectEffects(necessaryOnly = false)
+    override fun necessaryEffects(): List<K1<F, *>> = collectEffects(necessaryOnly = true)
 
     override fun <G> hoist(nt: NaturalTransformation<F, G>): FreeSelective<G, A> = Select(condition.hoist(nt), nt(effect), combine)
 
@@ -99,6 +99,20 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
   /** Statically folds every possible instruction into the monoid [type] via [nt], without running the program. */
   fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M =
     Const.narrow(foldMap(nt, object: ConstSelective<M> { override val type = type })).value
+}
+
+private fun <F> FreeSelective<F, *>.collectEffects(necessaryOnly: Boolean): List<K1<F, *>> {
+  val effects = mutableListOf<K1<F, *>>()
+  var current = this
+  while (current is FreeSelective.Select<F, *, *, *>) {
+    val condition = current.condition
+    if (!necessaryOnly || (condition is FreeSelective.Pure<*, *> && condition.value is Either.Left<*, *>)) {
+      effects.add(current.effect)
+    }
+    current = condition
+  }
+  effects.reverse()
+  return effects
 }
 
 private fun <L, R, B> Either<L, R>.mapRight(f: (R) -> B): Either<L, B> = when (this) {
