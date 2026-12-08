@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.chain
 
+import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
@@ -78,6 +79,46 @@ class ChainTest : DescribeSpec({
             it("should satisfy semialign laws") { SemialignLaw(object : ChainSemialign {}).assertSatisfyingSemialignLaw(xs, ys, zs, { it + 1 }, { it * 2 }) }
             it("should satisfy align laws") { AlignLaw(object : ChainAlign {}).assertSatisfyingAlignLaw(xs) }
             it("should satisfy zip laws") { ZipLaw(object : ChainZip {}).assertSatisfyingZipLaw(xs, ys, zs) }
+            it("should align null elements and keep the unmatched suffix on either side") {
+                val left = Chain.one<Int?>(null).append(2).append(null)
+                val right = chainOf("a", null)
+
+                (left align right) shouldBe chainOf<Ior<Int?, String?>>(Ior.both(null, "a"), Ior.both(2, null), Ior.left(null))
+                (right align left) shouldBe chainOf<Ior<String?, Int?>>(Ior.both("a", null), Ior.both(null, 2), Ior.right(null))
+            }
+            it("should align empty inputs") {
+                val empty = Chain.empty<Int>()
+                val values = chainOf(1, 2)
+                val semialign = object : ChainSemialign {}
+
+                semialign.alignWith({ error("Empty alignment must not call the callback") }, empty, empty).isEmpty().shouldBeTrue()
+                (values align empty) shouldBe chainOf<Ior<Int, Int>>(Ior.left(1), Ior.left(2))
+                (empty align values) shouldBe chainOf<Ior<Int, Int>>(Ior.right(1), Ior.right(2))
+            }
+            it("should apply the callback in order as large concatenated inputs are read") {
+                val leftValues = CountingList()
+                val rightValues = CountingList()
+                val left = Chain.fromList(leftValues).append(-1)
+                val right = Chain.fromList(rightValues).append(-2)
+                val semialign = object : ChainSemialign {}
+                var callbacks = 0
+
+                val result = semialign.alignWith({ value ->
+                    when (val index = callbacks++) {
+                        0 -> {
+                            leftValues.reads shouldBe 1
+                            rightValues.reads shouldBe 1
+                            value shouldBe Ior.both(0, 0)
+                        }
+                        leftValues.size -> value shouldBe Ior.both(-1, -2)
+                        else -> check(value == Ior.both(index, index))
+                    }
+                    callbacks - 1
+                }, left, right)
+
+                callbacks shouldBe left.size
+                result shouldBe Chain.fromList((0 until left.size).toList())
+            }
             it("should zip") {
                 (xs zip chainOf("a", "b")) shouldBe chainOf(Pair(1, "a"), Pair(2, "b"))
                 (chainOf("a", "b") zip xs) shouldBe chainOf(Pair("a", 1), Pair("b", 2))
