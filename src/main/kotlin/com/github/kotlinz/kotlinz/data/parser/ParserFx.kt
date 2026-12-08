@@ -39,8 +39,14 @@ internal class ParserFx<A>(
   override suspend fun <B> K1<Parser.T, B>.bind(): B = suspendCoroutineUninterceptedOrReturn { continuation ->
     // A bind reached during unwinding must not start another parser.
     if (result != null) throw BindAborted()
-    nextBind = {
-      when (val parsed = Parser.narrow(this).run(input, position)) {
+    nextBind = evaluate@{
+      val parsed = try {
+        Parser.narrow(this).run(input, position)
+      } catch (failure: Throwable) {
+        continuation.resumeWithException(failure)
+        return@evaluate
+      }
+      when (parsed) {
         is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> {
           result = parsed
           continuation.resumeWithException(BindAborted())

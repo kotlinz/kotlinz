@@ -756,6 +756,39 @@ class ParserTest : DescribeSpec({
                 pair.parse("aa") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
             }
 
+            it("should catch the original parser exception at bind and continue parsing") {
+                val failure = IllegalStateException("predicate failed")
+                val token = Parser.satisfy("letter") { throw failure }
+                val parser = Parser.fx {
+                    a.bind()
+                    try {
+                        token.bind()
+                    } catch (caught: IllegalStateException) {
+                        (caught === failure) shouldBe true
+                        b.bind()
+                    }
+                }
+
+                parser.parse("ab") shouldBe ParseResult.Success('b', 2)
+            }
+
+            it("should run finally once before rethrowing an uncaught parser exception") {
+                val failure = IllegalStateException("predicate failed")
+                val token = Parser.satisfy("letter") { throw failure }
+                var cleaned = 0
+                val parser = Parser.fx {
+                    try {
+                        token.bind()
+                    } finally {
+                        cleaned++
+                    }
+                }
+
+                val caught = shouldThrow<IllegalStateException> { parser.parse("a") }
+                (caught === failure) shouldBe true
+                cleaned shouldBe 1
+            }
+
             it("should parse long flat input with sequential binds") {
                 val size = 50_000
                 val count = Parser.fx {
