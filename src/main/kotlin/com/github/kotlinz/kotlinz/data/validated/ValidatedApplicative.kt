@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.validated
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 
@@ -13,16 +14,21 @@ interface ValidatedApplicative<E: Semigroup<*, E>>: Applicative<K1<Validated.T, 
 
   override fun <A> pure(v: A): Validated<E, A> = Validated.Valid(v)
 
-  override fun <A, B> ap(f: K1<K1<Validated.T, E>, (A) -> B>, v: K1<K1<Validated.T, E>, A>): Validated<E, B> {
-    val validated = Validated.narrow(v)
-    return when (val validatedf = Validated.narrow(f)) {
-      is Validated.Valid -> fmap(validatedf.value, validated)
-      is Validated.Invalid -> Validated.Invalid(accumulate(validatedf.error, validated))
-    }
-  }
+  override fun <A, B> ap(f: K1<K1<Validated.T, E>, (A) -> B>, v: K1<K1<Validated.T, E>, A>): Validated<E, B> =
+    applyValidated(f, v) { a, b -> SemigroupOf.from(type).combine(a, b) }
+}
 
-  private fun <A> accumulate(error: E, v: Validated<E, A>): E = when (v) {
-    is Validated.Valid -> error
-    is Validated.Invalid -> Semigroup.op(type, error, v.error)
+internal fun <E, A, B> ValidatedFunctor<E>.applyValidated(
+  f: K1<K1<Validated.T, E>, (A) -> B>,
+  v: K1<K1<Validated.T, E>, A>,
+  combine: (E, E) -> E
+): Validated<E, B> {
+  val validated = Validated.narrow(v)
+  return when (val function = Validated.narrow(f)) {
+    is Validated.Valid -> fmap(function.value, validated)
+    is Validated.Invalid -> when (validated) {
+      is Validated.Valid -> Validated.Invalid(function.error)
+      is Validated.Invalid -> Validated.Invalid(combine(function.error, validated.error))
+    }
   }
 }
