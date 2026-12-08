@@ -72,6 +72,53 @@ class FreeApTest : DescribeSpec({
                 ListK.narrow(pairs.retract(object : ListKApplicative {})) shouldBe listKOf("a1", "a2", "b1", "b2")
             }
 
+            it("should compose and interpret a long append chain") {
+                val size = 50_000
+                val chain = (1..size).fold(FreeAp.pure<Identity.T, Int>(0)) { prefix, _ ->
+                    FreeAp.lift(Identity(1)) ap (prefix fmap { total -> { n: Int -> total + n } })
+                }
+
+                val hoisted = chain.hoist(NaturalTransformation.identity())
+                Identity.narrow(hoisted.retract(object : IdentityMonad {})).value shouldBe size
+                Identity.narrow(chain.retract(object : IdentityMonad {})).value shouldBe size
+            }
+
+            it("should visit a long chain in function-first order during interpretation and analysis") {
+                val size = 20_000
+                val program = (1..size).fold(FreeAp.pure<Read.T, Int>(0)) { prefix, index ->
+                    read(index.toString(), String::toInt) ap (prefix fmap { total -> { n: Int -> total + n } })
+                }
+                val interpreted = mutableListOf<Int>()
+                val interpreter = object : NaturalTransformation<Read.T, Identity.T> {
+                    override fun <A> invoke(fa: K1<Read.T, A>): Identity<A> {
+                        val instruction = fa as Read<A>
+                        interpreted.add(instruction.key.toInt())
+                        return Identity(instruction.parse(instruction.key))
+                    }
+                }
+                val analyzed = mutableListOf<Int>()
+                val analysis = object : NaturalTransformation<Read.T, K1<Const.T, SumMonoid>> {
+                    override fun <A> invoke(fa: K1<Read.T, A>): Const<SumMonoid, A> {
+                        analyzed.add((fa as Read<A>).key.toInt())
+                        return Const(SumMonoid(1))
+                    }
+                }
+
+                Identity.narrow(program.foldMap(interpreter, object : IdentityMonad {})).value shouldBe (1..size).sum()
+                program.analyze(SumMonoid::class.java, analysis).value shouldBe size
+                interpreted shouldBe (1..size).toList()
+                analyzed shouldBe (1..size).toList()
+            }
+
+            it("should compose with directly constructed Ap nodes") {
+                val legacy = FreeAp.Ap(Read("name") { it }, read("age") { age -> { name: String -> "$name:$age" } })
+                val program = read("city") { it } ap (legacy fmap { user -> { city: String -> "$user:$city" } })
+
+                program.analyze(StringMonoid::class.java, keys).value shouldBe "name;age;city;"
+                val hoisted = program.hoist(config(mapOf("name" to "alice", "age" to "30", "city" to "Tokyo")))
+                Identity.narrow(hoisted.retract(object : IdentityMonad {})).value shouldBe "alice:30:Tokyo"
+            }
+
             it("should hoist into another functor") {
                 val hoisted = user.hoist(config(mapOf("name" to "bob", "age" to "4")))
                 Identity.narrow(hoisted.retract(object : IdentityMonad {})).value shouldBe "bob:4"
