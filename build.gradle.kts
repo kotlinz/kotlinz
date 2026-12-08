@@ -46,14 +46,14 @@ val ktlint = configurations.create("ktlint") {
 dependencies {
     testImplementation("io.kotest:kotest-runner-junit5:6.2.7")
     testImplementation("io.kotest:kotest-assertions-core:6.2.7")
-    ktlint("com.pinterest.ktlint:ktlint-cli:1.8.0")
+    ktlint("io.github.ktlint.core:ktlint-cli:2.0.0")
 }
 
 val lintKotlin = tasks.register<JavaExec>("lintKotlin") {
     group = "verification"
     description = "Checks Kotlin source and Gradle scripts with ktlint."
     classpath = ktlint
-    mainClass.set("com.pinterest.ktlint.Main")
+    mainClass.set("io.github.ktlint.core.Main")
     args("src/**/*.kt", "*.gradle.kts")
 }
 
