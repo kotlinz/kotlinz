@@ -17,6 +17,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import java.util.LinkedList
 
 class LazyListTest : DescribeSpec({
     describe("LazyList") {
@@ -110,6 +111,27 @@ class LazyListTest : DescribeSpec({
             it("should zip an infinite list with a finite one") {
                 (LazyList.iterate(0) { it + 1 } zip lazyListOf("a", "b")) shouldBe lazyListOf(Pair(0, "a"), Pair(1, "b"))
                 LazyList.nil<Int>() shouldBe LazyList.empty()
+            }
+        }
+
+        context("fromList") {
+            it("should expose only the head of a large list when requested") {
+                val list = LazyList.fromList(List(1_000_000) { it })
+                list.toString() shouldBe "LazyList(?)"
+                list.head() shouldBe Maybe.Just(0)
+                list.toString() shouldBe "LazyList(0, ?)"
+            }
+
+            it("should preserve the order and nulls of a sequential list after source mutations") {
+                val expected = listOf(3, null, 1, 2)
+                val source = LinkedList(expected)
+                val list = LazyList.fromList(source)
+
+                source[0] = 9
+                list.head() shouldBe Maybe.Just(3)
+                source.clear()
+                list.toList() shouldBe expected
+                list.toList() shouldBe expected
             }
         }
 
