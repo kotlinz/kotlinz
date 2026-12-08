@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.io
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.syntax.MonadScope
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A suspended side-effecting computation.
@@ -38,7 +39,7 @@ class IO<A>(private val run: () -> A): K1<IO.T, A> {
      * Builds an [IO] with monad comprehension syntax.
      * Each [unsafeRun] starts a fresh block, and bound effects throw at the bind call.
      */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): IO<A> = IO { IOFxScope.run(block) }
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): IO<A> = IO { IOFxScope.runFx(block) }
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [IO] values. */
