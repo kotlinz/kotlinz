@@ -25,4 +25,3 @@ class MonadLaw<T>(val monad: Monad<T>) {
         associativity(mv, f, g).shouldBeTrue()
     }
 }
-

@@ -28,6 +28,7 @@ spotless {
     format("kotlinWhitespace") {
         target("src/**/*.kt", "*.gradle.kts")
         trimTrailingWhitespace()
+        endWithNewline()
     }
 }
 
