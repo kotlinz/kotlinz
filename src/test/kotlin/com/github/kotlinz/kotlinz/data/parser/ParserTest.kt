@@ -317,6 +317,37 @@ class ParserTest : DescribeSpec({
                 }.message shouldBe "Parser work limit must be nonnegative"
             }
 
+            it("should charge each comparison of a long literal, including the final mismatch") {
+                val prefix = "a".repeat(4096)
+                val literal = prefix + "b"
+                val parser = Parser.char(':') keepRight Parser.string(literal)
+                val match = ":$literal!"
+                val mismatch = ":${prefix}c"
+                val exactLimit = 3 + literal.length
+
+                parser.parse(match, workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(8, 10)
+                parser.parse(mismatch, workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(8, 10)
+                parser.parse(match, workLimit = exactLimit) shouldBe ParseResult.Success(literal, literal.length + 1)
+                parser.parse(mismatch, workLimit = exactLimit - 1) shouldBe
+                    ParseResult.WorkLimitExceeded(literal.length, exactLimit - 1)
+                parser.parse(mismatch, workLimit = exactLimit) shouldBe
+                    ParseResult.Failure(ParseError(1, setOf("\"$literal\"")))
+            }
+
+            it("should propagate literal comparison exhaustion instead of trying a fallback") {
+                val unused = Parser<String> { _, _ -> error("Unexpected fallback") }
+                val parser = Parser.string("a".repeat(4096)) orElse unused
+
+                parser.parse("a".repeat(4095) + "b", workLimit = 10) shouldBe
+                    ParseResult.WorkLimitExceeded(8, 10)
+            }
+
+            it("should only charge the invocation when no literal comparisons are needed") {
+                Parser.string("").parse("", workLimit = 1) shouldBe ParseResult.Success("", 0)
+                Parser.string("abc").parse("ab", workLimit = 1) shouldBe
+                    ParseResult.Failure(ParseError(0, setOf("\"abc\"")))
+            }
+
             it("should restore the enclosing limit after a nested parse throws") {
                 val failure = IllegalStateException("Parser callback failed")
                 val throwing = Parser<Char> { _, _ -> throw failure }

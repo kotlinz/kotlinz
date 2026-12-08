@@ -40,7 +40,7 @@ class Parser<A> private constructor(
   class T
 
   companion object {
-    /** Default maximum number of parser invocations in one parse. */
+    /** Default work budget in one parse. See [parse] for the units charged. */
     const val defaultWorkLimit = 1_000_000
 
     /** Downcasts a higher-kinded representation back to [Parser]. */
@@ -53,6 +53,9 @@ class Parser<A> private constructor(
         runBind(binding, input, position, work) as ParseResult<B>
       }, binding)
     }
+
+    internal fun <A> withWork(evaluate: (String, Int, ParseWork) -> ParseResult<A>): Parser<A> =
+      Parser(evaluate, null)
 
     private fun runBind(root: ParserBind, input: String, position: Int, work: ParseWork): ParseResult<Any?> {
       val pending = ArrayDeque<ParserBind>()
@@ -94,7 +97,7 @@ class Parser<A> private constructor(
     // Alternative / MonadPlus
     /**
      * Fails without expectations when invoked. It is the identity of [orElse] when both sides
-     * have enough invocation budget to finish.
+     * have enough work budget to finish.
      */
     fun <A> empty(): Parser<A> = monad.empty()
     /** Same as [empty]. */
@@ -175,7 +178,7 @@ class Parser<A> private constructor(
   /**
    * Tries this parser, falling back to [other] from the same offset on failure.
    * Propagates [ParseResult.WorkLimitExceeded] immediately. The wrapper itself uses one unit
-   * of the invocation budget, so adding [empty] as a branch or regrouping alternatives can
+   * of the work budget, so adding [empty] as a branch or regrouping alternatives can
    * change when the budget is exhausted. See [ParserAlternative] for the conditions on the laws.
    */
   infix fun orElse(other: Parser<A>): Parser<A> = monad.orElse(this, other)
@@ -200,13 +203,16 @@ class Parser<A> private constructor(
     withFreshDeferredDepth { run(input, 0) }
   }
 
-  /** Runs with the given nonnegative invocation budget, also charging any enclosing budgets. */
+  /**
+   * Runs with the given nonnegative [workLimit], also charging any enclosing budgets.
+   * Each parser invocation and each character comparison performed by [string] costs one unit.
+   */
   fun parse(input: String, workLimit: Int): ParseResult<A> = ParseWork.withLimit(workLimit) { parse(input) }
 
   /** Runs the parser from the start of [input] and requires it to consume everything. */
   fun parseAll(input: String): ParseResult<A> = (this keepLeft eof()).parse(input)
 
-  /** Requires full consumption within [workLimit] invocations, including the end-of-input check. */
+  /** Requires full consumption within [workLimit] work units, including the end-of-input check. */
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }
 

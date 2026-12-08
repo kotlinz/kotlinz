@@ -126,15 +126,18 @@ grammars), `many`, `some`, `sepBy`, `sepBy1`, `choice`. Members add `keepLeft` /
 failure seen on the way (for example the attempt that ended a `many`), which is merged into the error if parsing
 fails right afterwards.
 
-Each parse allows up to `Parser.defaultWorkLimit` (1,000,000) parser invocations across all branches.
+Each parse allows up to `Parser.defaultWorkLimit` (1,000,000) work units across all branches.
+Each parser invocation costs one unit. `Parser.string` also charges one unit per character
+comparison, including the comparison that detects a mismatch. An empty literal or one that
+cannot fit in the remaining input uses only its invocation unit.
 Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. Explicit limits also
-apply to nested parses, whose invocations count toward every enclosing budget. Nested calls without
-an explicit limit share the active budget. If the next invocation would exceed a limit, the parse
-returns `ParseResult.WorkLimitExceeded(position, limit)` immediately, including inside alternatives
-and repetitions.
+apply to nested parses, whose work counts toward every enclosing budget. Nested calls without
+an explicit limit share the active budget. If the next invocation or comparison would exceed a
+limit, the parse returns `ParseResult.WorkLimitExceeded(position, limit)` immediately, including
+inside alternatives and repetitions. The position is the offset of the invocation or comparison.
 
 The parser's `Alternative` identity and associativity laws compare parse results for the same input
-and starting offset when both sides have enough invocation budget to finish. Each `orElse` wrapper
+and starting offset when both sides have enough work budget to finish. Each `orElse` wrapper
 uses one unit of that budget and propagates `WorkLimitExceeded` immediately, so inserting an `empty()`
 branch or regrouping alternatives can change when the same budget runs out.
 

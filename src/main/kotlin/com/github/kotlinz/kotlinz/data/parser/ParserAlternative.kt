@@ -11,7 +11,7 @@ import com.github.kotlinz.kotlinz.type.applicative.Alternative
  * [ParseResult.WorkLimitExceeded] is propagated immediately.
  *
  * The [Alternative] identity and associativity laws apply to parse results for the same input
- * and starting offset when both sides have enough invocation budget to finish. Each parser
+ * and starting offset when both sides have enough work budget to finish. Each parser
  * invocation, including an [orElse] wrapper, consumes one unit. Adding [empty] as a branch
  * or regrouping alternatives can change when the budget is exhausted.
  */
