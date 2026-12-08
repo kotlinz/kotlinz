@@ -23,6 +23,20 @@ internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {
 
 internal fun <A> withFreshDeferredDepth(parse: () -> A): A = withDeferredDepth(0, parse)
 
+internal fun <A> withParseDepth(parse: () -> ParseResult<A>): ParseResult<A> {
+  val previous = parseDepth.get() ?: 0
+  if (previous >= maxParseDepth) return failure(0, "maximum active parse calls ($maxParseDepth)")
+  parseDepth.set(previous + 1)
+  return try {
+    parse()
+  } finally {
+    if (previous == 0) parseDepth.remove() else parseDepth.set(previous)
+  }
+}
+
+private const val maxParseDepth = 8
+private val parseDepth = ThreadLocal<Int>()
+
 private const val maxDeferredDepth = 64
 private val deferredDepth = ThreadLocal<Int>()
 
