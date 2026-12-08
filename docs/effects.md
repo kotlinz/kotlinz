@@ -156,7 +156,13 @@ check(error == ParseError(3, setOf("digit")))
 check(error.describe("[1,x]") == "line 1, column 4: expected digit")
 ```
 
-Recursive grammars are tied with `Parser.defer`, and `fx` works because a parser yields at most one result per run:
+Recursive grammars are tied with `Parser.defer`. A parse can have up to 64 active deferred calls at once.
+The next deferred call fails at its starting offset with the expectation
+`maximum parser recursion depth (64)`. This is a syntax failure, so alternatives can backtrack from it.
+If you hit this limit, reduce the input's nesting or express repeated grammar elements with
+`Parser.many` where applicable. Increasing `workLimit` only changes the invocation budget.
+
+The example below uses `fx` because a parser yields at most one result per run:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.parser.ParseResult
