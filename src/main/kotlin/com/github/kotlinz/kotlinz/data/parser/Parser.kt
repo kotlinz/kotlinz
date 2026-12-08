@@ -66,12 +66,18 @@ class Parser<A> private constructor(
         source = narrow(binding.source)
       }
 
+      val diagnostics = ParseDiagnostics()
       var result = source.run(input, position)
+      diagnostics.record((result as? ParseResult.Success)?.hint)
       while (result is ParseResult.Success && pending.isNotEmpty()) {
         val next = pending.removeLast().next(result.value)
-        result = result.hint.prependTo(next.run(input, result.position))
+        result = next.run(input, result.position)
+        if (result is ParseResult.Success) {
+          diagnostics.record(result.hint)
+          if (pending.isNotEmpty()) diagnostics.discardEclipsed(result.position)
+        }
       }
-      return result
+      return diagnostics.finish(result)
     }
 
     // Monad
