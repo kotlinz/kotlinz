@@ -1,5 +1,8 @@
 package com.github.kotlinz.kotlinz.data.chain
 
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKApplicative
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
 import com.github.kotlinz.kotlinz.law.FilterableLaw
@@ -32,6 +35,14 @@ class ChainFilterableTest : DescribeSpec({
             val maybe = object : MaybeApplicative {}
 
             it("should satisfy laws") { law.assertSatisfyingWitherableLaw(xs, even) { x -> x > 1 } }
+            it("should filter each applicative result independently") {
+                val listK = object : ListKApplicative {}
+                val result = chainOf(1, 2).wither(listK) { value ->
+                    listKOf(Maybe.Just(value), Maybe.None<Int>())
+                }
+
+                ListK.narrow(result).value shouldBe listOf(chainOf(1, 2), chainOf(1), chainOf(2), Chain.empty())
+            }
             it("should wither and filterA with an effect") {
                 xs.wither(maybe) { Maybe.Just(even(it)) } shouldBe Maybe.Just(chainOf(0, 1, 2))
                 xs.filterA(maybe) { Maybe.Just(it > 2) } shouldBe Maybe.Just(chainOf(3, 4))

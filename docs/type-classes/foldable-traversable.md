@@ -93,7 +93,9 @@ interface Traversable<T>: Functor<T>, Foldable<T> {
 `ListK`, `NonEmptyList`, `Tuple2<S, _>`, `LazyList`, `Chain`, `Tree`, `NonEmptyMap<K, _>`, `ListZipper`.
 Most of these types expose `traverse` as a member and `sequence` on the companion. Types that are never empty are also
 [`Traversable1`](#foldable1-and-traversable1), and `Maybe`, `ListK`, `LazyList`, `Chain` and `Either` are also
-[`Witherable`](align-filterable.md#filterable-and-witherable) (traverse and filter in one pass).
+[`Witherable`](align-filterable.md#filterable-and-witherable). Its `wither` method combines effectful traversal
+and filtering in a single API call. The default calls `traverse` and then maps `catMaybes` over the resulting
+effect.
 
 The applicative determines how the results combine. `Maybe` returns `None` if any element returns `None`.
 `Either` returns the first `Left` in the traversal's sequencing order. `Validated` collects every error,
