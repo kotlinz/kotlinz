@@ -1,6 +1,8 @@
 package com.github.kotlinz.kotlinz.data.zipper
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.io.IO
+import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
@@ -255,6 +257,34 @@ class ListZipperTest : DescribeSpec({
             it("should traverse keeping the focus position") {
                 z.traverse(maybe, positive) shouldBe Maybe.Just(z)
                 z.set(-1).traverse1(maybe, positive) shouldBe Maybe.None()
+            }
+            val zipper = ListZipper.of(1, 2, 3).moveTo(1)
+            val io = object : IOMonad {}
+            val traversals: Map<String, ((Int) -> IO<Int>) -> K1<IO.T, K1<ListZipper.T, Int>>> = mapOf(
+                "traverse" to { callback -> zipper.traverse(io, callback) },
+                "traverse1" to { callback -> zipper.traverse1(io, callback) }
+            )
+
+            traversals.forEach { (name, traverse) ->
+                it("$name should invoke callbacks right to left and run IO effects left to right") {
+                    val callbacks = mutableListOf<Int>()
+                    val effects = mutableListOf<Int>()
+                    val combined = traverse { value ->
+                        callbacks.add(value)
+                        IO {
+                            effects.add(value)
+                            value * 10
+                        }
+                    }
+
+                    callbacks shouldBe listOf(3, 2, 1)
+                    effects shouldBe emptyList<Int>()
+
+                    val result = ListZipper.narrow(IO.narrow(combined).unsafeRun())
+                    effects shouldBe listOf(1, 2, 3)
+                    result.toList() shouldBe listOf(10, 20, 30)
+                    result.index shouldBe zipper.index
+                }
             }
             it("should sequence effectful values while keeping the focus position") {
                 val input = ListZipper.of(Maybe.Just(1), Maybe.Just(2)).end()
