@@ -94,12 +94,23 @@ class GenTest : DescribeSpec({
                 }
             }
 
-            it("should return an empty list and preserve the seed for non-positive sizes") {
+            it("should return an empty list and preserve the seed for non-positive fixed sizes") {
                 val element = Gen<Int>(State { error("Element generator must not run") })
                 val seed = Seed(42L)
 
                 Gen.listOf(0, element).run(seed) shouldBe Pair(emptyList<Int>(), seed)
                 Gen.listOf(-1, element).run(seed) shouldBe Pair(emptyList<Int>(), seed)
+            }
+
+            it("should return an empty list and keep the size generator's seed for non-positive generated sizes") {
+                val element = Gen<Int>(State { error("Element generator must not run") })
+                val seed = Seed(42L)
+                val nextSeed = seed.next().second
+
+                listOf(0, -1).forEach { size ->
+                    val sizeGen = Gen.long() fmap { size }
+                    Gen.listOf(sizeGen, element).run(seed) shouldBe Pair(emptyList<Int>(), nextSeed)
+                }
             }
         }
 

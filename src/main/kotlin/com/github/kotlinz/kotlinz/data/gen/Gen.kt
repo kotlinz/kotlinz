@@ -79,9 +79,16 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
       require(gens.isNotEmpty()) { "At least one generator is required." }
       return elements(*gens) bind { it }
     }
-    /** Runs [gen] [size] times, threading the seed, and collects the results. */
+    /**
+     * Runs [gen] [size] times, threading the seed, and collects the results.
+     * A non-positive [size] yields an empty list, skips [gen], and leaves the seed unchanged.
+     */
     fun <A> listOf(size: Int, gen: Gen<A>): Gen<List<A>> = Gen(State { seed -> collect(size, gen, seed) })
-    /** Generates a list whose length is drawn from [size]. */
+    /**
+     * Runs [size] first, then collects that many results from [gen] using the seed returned by [size].
+     * If [size] yields a non-positive value, the result is an empty list. Collection skips [gen]
+     * and consumes no further seed steps.
+     */
     fun <A> listOf(size: Gen<Int>, gen: Gen<A>): Gen<List<A>> = size bind { listOf(it, gen) }
 
     private const val DOUBLE_UNIT = 1.0 / (1L shl 53)
