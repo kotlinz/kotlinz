@@ -74,8 +74,10 @@ interface Witherable<T>: Traversable<T>, Filterable<T> {
 }
 ```
 
-`Filterable` generalizes `filter` / `mapNotNull` to any functor. `Witherable` is the effectful version: it filters
-while traversing with an `Applicative`, so the decision to keep an element can itself be an effect.
+`Filterable` generalizes `filter` / `mapNotNull` to any functor. `Witherable.wither` combines effectful traversal
+and filtering in a single API call. The default implementation first uses `traverse` to combine the element
+effects into an effect containing a structure of `Maybe` values. It then uses the applicative's `fmap` to apply
+`catMaybes` inside that effect, dropping `None` and unwrapping the retained `Just` values.
 
 Instances: `Maybe`, `ListK`, `LazyList`, `Chain` (members `mapFilter`, `filter`, `collect`, `wither`, `filterA`
 and companion `catMaybes`), and `Either<L, _>` when `L` is a `Monoid`: a dropped `Right` becomes `Left(mzero)`, so the
