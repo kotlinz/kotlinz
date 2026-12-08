@@ -185,8 +185,14 @@ class Parser<A> private constructor(
   /** Reports [name] instead of this parser's expectations when it fails without consuming input; an empty name hides them. */
   infix fun label(name: String): Parser<A> = Parser { input, position -> relabel(run(input, position), position, name) }
 
-  /** Runs the parser from the start of [input]; trailing input is allowed. */
-  fun parse(input: String): ParseResult<A> = withFreshDeferredDepth { run(input, 0) }
+  /**
+   * Runs the parser from the start of [input]; trailing input is allowed.
+   * At most eight [parse] or [parseAll] calls may be active on the same thread.
+   * Further calls return a [ParseResult.Failure] at offset zero of their input.
+   */
+  fun parse(input: String): ParseResult<A> = withParseDepth {
+    withFreshDeferredDepth { run(input, 0) }
+  }
 
   /** Runs with the given nonnegative invocation budget, also charging any enclosing budgets. */
   fun parse(input: String, workLimit: Int): ParseResult<A> = ParseWork.withLimit(workLimit) { parse(input) }

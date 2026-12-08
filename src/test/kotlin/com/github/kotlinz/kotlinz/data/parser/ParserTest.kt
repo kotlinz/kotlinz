@@ -496,6 +496,44 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("nested parse calls") {
+            val problem = IllegalStateException("parser callback failed")
+            fun embeddedParser(): Parser<Char> = Parser { input, position ->
+                when {
+                    input.startsWith("[", position) && input.endsWith("]") -> {
+                        val content = input.substring(position + 1, input.lastIndex)
+                        when (val result = embeddedParser().parseAll(content)) {
+                            is ParseResult.Success -> ParseResult.Success(result.value, input.length)
+                            else -> result
+                        }
+                    }
+                    input == "!" -> throw problem
+                    else -> Parser.char('x').run(input, position)
+                }
+            }
+            val embedded = embeddedParser()
+            val supported = "[".repeat(7) + "x" + "]".repeat(7)
+            val success = ParseResult.Success('x', supported.length)
+
+            it("should return a structured failure for excessive embedded nesting") {
+                val input = "[".repeat(2_000) + "x" + "]".repeat(2_000)
+
+                embedded.parseAll(input) shouldBe ParseResult.Failure(
+                    ParseError(0, setOf("maximum active parse calls (8)")),
+                )
+                embedded.parseAll(supported) shouldBe success
+            }
+
+            it("should restore the active call count after success and exceptions") {
+                embedded.parseAll(supported) shouldBe success
+                embedded.parseAll(supported) shouldBe success
+                shouldThrow<IllegalStateException> {
+                    embedded.parseAll(supported.replace('x', '!'))
+                } shouldBe problem
+                embedded.parseAll(supported) shouldBe success
+            }
+        }
+
         val digit = Parser.satisfy("digit") { it.isDigit() }
         val number = Parser.some(digit) bind { digits ->
             digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
