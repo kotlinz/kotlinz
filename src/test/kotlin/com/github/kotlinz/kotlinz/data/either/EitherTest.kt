@@ -83,4 +83,3 @@ class EitherTest : DescribeSpec({
         }
     }
 })
-

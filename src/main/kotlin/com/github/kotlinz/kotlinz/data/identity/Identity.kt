@@ -106,4 +106,3 @@ data class Identity<A>(val value: A): K1<Identity.T, A> {
   fun <B> extend(f: (K1<T, A>) -> B): Identity<B> = comonad.extend(f, this)
   private val comonad = object: IdentityComonad {}
 }
-
