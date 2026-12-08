@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.validated
 
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.law.ApplicativeLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
 import io.kotest.core.spec.style.DescribeSpec
@@ -49,6 +50,41 @@ class ValidatedTest : DescribeSpec({
 
             it("should apply with ap") {
                 valid.ap(type, Validated.valid { x: Int -> x * 10 }) shouldBe Validated.valid(30)
+            }
+        }
+
+        context("error accumulation with a semigroup dictionary") {
+            val errors = SemigroupOf<List<String>> { a, b -> a + b }
+            val add = Validated.liftA2(errors) { a: Int, b: Int -> a + b }
+            val first = Validated.invalid<List<String>, Int>(listOf("first"))
+            val second = Validated.invalid<List<String>, Int>(listOf("second"))
+            val success = Validated.pure(errors, 3)
+
+            it("should accumulate typed errors in argument order") {
+                val result: Validated<List<String>, Int> = add(first, second)
+                result shouldBe Validated.invalid<List<String>, Int>(listOf("first", "second"))
+            }
+
+            it("should invoke the dictionary only when both arguments are invalid") {
+                val unused = SemigroupOf<List<String>> { _, _ -> error("Unexpected error combination") }
+                val sum = Validated.liftA2(unused) { a: Int, b: Int -> a + b }
+                sum(success, success) shouldBe Validated.valid(6)
+                sum(first, success) shouldBe first
+                sum(success, second) shouldBe second
+            }
+
+            it("should lift unary and ternary functions") {
+                val double = Validated.liftA(errors) { n: Int -> n * 2 }
+                val sum = Validated.liftA3(errors) { a: Int, b: Int, c: Int -> a + b + c }
+                double(success) shouldBe Validated.valid(6)
+                sum(first, success, second) shouldBe Validated.invalid(listOf("first", "second"))
+            }
+
+            it("should accumulate the function error before the value error when applying") {
+                val function = Validated.invalid<List<String>, (Int) -> Int>(listOf("function"))
+                val expected = Validated.invalid<List<String>, Int>(listOf("function", "second"))
+                ValidatedApplicativeOf(errors).ap(function, second) shouldBe expected
+                second.ap(errors, function) shouldBe expected
             }
         }
 

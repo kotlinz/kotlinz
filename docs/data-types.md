@@ -101,32 +101,30 @@ check(Try.fx<Int> { Try.pure(1).bind() / 0 } is Try.Failure)
 ### Validated
 
 `Validated.Valid(value)` or `Validated.Invalid(error)`. An `Applicative` (not a `Monad`) that **accumulates**
-errors with a `Semigroup<E>`, passed as a `Class<E>`. It is also `Selective`, `Bifunctor`, `Bifoldable` and
-`Bitraversable`. Convert from / to `Either` with `toValidated()` /
+errors with a `SemigroupOf<E>` dictionary or a `Class<E>` for errors implementing `Semigroup`. It is also
+`Selective`, `Bifunctor`, `Bifoldable` and `Bitraversable`. Convert from / to `Either` with `toValidated()` /
 `toEither()`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
-import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.data.validated.Validated
 import com.github.kotlinz.kotlinz.data.validated.toValidated
 
 data class User(val name: String, val age: Int)
 
-val errors = ListMonoid::class.java
-fun name(s: String): Validated<ListMonoid, String> =
-  if (s.isNotBlank()) Validated.valid(s) else Validated.invalid(ListMonoid(listOf("name is blank")))
-fun age(n: Int): Validated<ListMonoid, Int> =
-  if (n >= 0) Validated.valid(n) else Validated.invalid(ListMonoid(listOf("age is negative")))
+val errors = SemigroupOf<List<String>> { a, b -> a + b }
+fun name(s: String): Validated<List<String>, String> =
+  if (s.isNotBlank()) Validated.valid(s) else Validated.invalid(listOf("name is blank"))
+fun age(n: Int): Validated<List<String>, Int> =
+  if (n >= 0) Validated.valid(n) else Validated.invalid(listOf("age is negative"))
 
 val user = Validated.liftA2(errors, ::User)
 
-check(user(name("ann"), age(30)) == Validated.valid<ListMonoid, User>(User("ann", 30)))
-check(user(name(""), age(-1)) == Validated.invalid<ListMonoid, User>(ListMonoid(listOf("name is blank", "age is negative"))))
+check(user(name("ann"), age(30)) == Validated.valid<List<String>, User>(User("ann", 30)))
+check(user(name(""), age(-1)) == Validated.invalid<List<String>, User>(listOf("name is blank", "age is negative")))
 check(Either.Left<String, Int>("e").toValidated() == Validated.invalid<String, Int>("e"))
 ```
-
-`ListMonoid` stores a `List<*>`, so reading the errors back as `List<String>` needs a cast.
 
 ### Ior
 
