@@ -54,6 +54,25 @@ class LogicTTest : DescribeSpec({
         }
 
         context("transformer observers") {
+            it("should collect all 100,000 Identity results in order") {
+                val values = (0 until 100_000).toList()
+                val search = LogicT.fromList(Logic.monad, values)
+
+                Identity.narrow(search.observeAllT()).value shouldBe values
+            }
+
+            it("should collect 100,000 Identity results without evaluating the deferred tail") {
+                val values = (0 until 100_000).toList()
+                var evaluated = false
+                val search = LogicT.fromList(Logic.monad, values) orElse Logic.defer {
+                    evaluated = true
+                    Logic.pure(-1)
+                }
+
+                Identity.narrow(search.observeManyT(values.size)).value shouldBe values
+                evaluated shouldBe false
+            }
+
             it("should use at most a linear number of base binds for bounded observation") {
                 var binds = 0
                 val base = object : IdentityMonad {

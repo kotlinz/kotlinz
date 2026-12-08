@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.logict
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.type.monad.Monad
 
@@ -34,6 +35,7 @@ internal fun <A> collectPure(v: LogicT<Identity.T, A>, limit: Int? = null): List
 
 internal fun <F, A> collectAll(v: LogicT<F, A>): K1<F, List<A>> {
     val m = v.monad
+    if (m is IdentityMonad) return collectIdentity(v)
     val results = v.run<Chain<A>>({ a, next -> m.fmap({ it.prepend(a) }, next()) }, { m.pure(Chain.empty()) })
     return m.fmap(Chain<A>::toList, results)
 }
@@ -41,9 +43,14 @@ internal fun <F, A> collectAll(v: LogicT<F, A>): K1<F, List<A>> {
 internal fun <F, A> collectMany(n: Int, v: LogicT<F, A>): K1<F, List<A>> {
     val m = v.monad
     if (n <= 0) return m.pure(emptyList())
+    if (m is IdentityMonad) return collectIdentity(v, n)
     val first = v.run<ObservationStep<F, A>?>({ a, next -> m.pure(ObservationStep(a, next)) }, { m.pure(null) })
     return m.fmap(Chain<A>::toList, collectSteps(n, m, first))
 }
+
+@Suppress("UNCHECKED_CAST")
+private fun <F, A> collectIdentity(v: LogicT<F, A>, limit: Int? = null): K1<F, List<A>> =
+    v.monad.pure(collectPure(v as LogicT<Identity.T, A>, limit))
 
 private fun <F, A> collectSteps(n: Int, m: Monad<F>, steps: K1<F, ObservationStep<F, A>?>): K1<F, Chain<A>> =
     m.bind({ step ->
