@@ -24,12 +24,18 @@ interface Foldable<T> {
   fun <A> firstOrNone(v: K1<T, A>): Maybe<A> =
     foldl<A, Maybe<A>>(Maybe.None(), { first, a -> if (first is Maybe.None) Maybe.Just(a) else first }, v)
 
+  /** Returns the first successful result in fold order. The default visits every element. */
+  fun <A, B> firstMap(v: K1<T, A>, f: (A) -> Maybe<B>): Maybe<B> =
+    foldl<A, Maybe<B>>(Maybe.None(), { first, a -> if (first is Maybe.None) f(a) else first }, v)
+
   /**
    * Maps every element to the monoid `M` and combines the results.
    * @param type the monoid class; it must have a no-arg constructor.
    */
-  fun <A, M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M, v: K1<T, A>): M =
-    foldl(Monoid.mzero(type), { acc: M, a: A -> Monoid.op(type, acc, f(a)) }, v)
+  fun <A, M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M, v: K1<T, A>): M {
+    val monoid = type.getConstructor().newInstance()
+    return foldl(monoid.mzero(), { acc, a -> monoid.op(acc, f(a)) }, v)
+  }
 
   /** Collects the elements into a list, preserving order. */
   fun <A> toList(v: K1<T, A>): List<A> = buildList {

@@ -103,6 +103,10 @@ check(Lens.first<Int, String, Boolean>().set("one")(1 to true) == ("one" to true
 `None`, and a present key reads as `Just(value)`, including `Just(null)` for a nullable value.
 Setting `Just(value)` inserts or replaces the entry. Setting `None` removes it.
 
+For a `SortedMap`, reads and updates use the map's key ordering to match entries, and updates
+preserve that ordering. For example, in a map with `String.CASE_INSENSITIVE_ORDER`, focusing on
+`"theme"` reads, replaces, or removes an existing entry under `"THEME"`.
+
 ```kotlin
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.optics.Lens

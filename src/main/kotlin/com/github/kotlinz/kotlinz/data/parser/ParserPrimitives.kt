@@ -4,8 +4,17 @@ internal fun satisfyParser(expected: String, predicate: (Char) -> Boolean): Pars
   input.getOrNull(position)?.takeIf(predicate)?.let { ParseResult.Success(it, position + 1) } ?: failure(position, expected)
 }
 
-internal fun stringParser(s: String): Parser<String> = Parser { input, position ->
-  if (input.startsWith(s, position)) ParseResult.Success(s, position + s.length) else failure(position, "\"$s\"")
+internal fun stringParser(s: String): Parser<String> {
+  val expected by lazy { "\"$s\"" }
+  return Parser.withWork { input, position, work ->
+    if (position < 0 || position > input.length - s.length) return@withWork failure(position, expected)
+    for (index in s.indices) {
+      val offset = position + index
+      work.charge(offset)?.let { return@withWork it }
+      if (input[offset] != s[index]) return@withWork failure(position, expected)
+    }
+    ParseResult.Success(s, position + s.length)
+  }
 }
 
 internal fun eofParser(): Parser<Unit> = Parser { input, position ->
@@ -22,6 +31,20 @@ internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {
 }
 
 internal fun <A> withFreshDeferredDepth(parse: () -> A): A = withDeferredDepth(0, parse)
+
+internal fun <A> withParseDepth(parse: () -> ParseResult<A>): ParseResult<A> {
+  val previous = parseDepth.get() ?: 0
+  if (previous >= maxParseDepth) return failure(0, "maximum active parse calls ($maxParseDepth)")
+  parseDepth.set(previous + 1)
+  return try {
+    parse()
+  } finally {
+    if (previous == 0) parseDepth.remove() else parseDepth.set(previous)
+  }
+}
+
+private const val maxParseDepth = 8
+private val parseDepth = ThreadLocal<Int>()
 
 private const val maxDeferredDepth = 64
 private val deferredDepth = ThreadLocal<Int>()

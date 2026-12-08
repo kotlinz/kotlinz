@@ -57,8 +57,8 @@ class LazyList<A> private constructor(
     fun <A> cons(head: A, tail: () -> LazyList<A>): LazyList<A> = of { Cell.Cons(head, defer(tail)) }
     /** Defers building a list until it is first inspected. */
     fun <A> defer(f: () -> LazyList<A>): LazyList<A> = of { f().step }
-    /** A finite list holding [values]. */
-    fun <A> fromList(values: List<A>): LazyList<A> = values.foldRight(empty()) { a, acc -> of { Cell.Cons(a, acc) } }
+    /** Snapshots [values] and constructs the cells of the finite list on demand. */
+    fun <A> fromList(values: List<A>): LazyList<A> = fromSnapshot(ArrayList(values), 0)
     /** The infinite list `seed, f(seed), f(f(seed)), ...`. */
     fun <A> iterate(seed: A, f: (A) -> A): LazyList<A> = cons(seed) { iterate(f(seed), f) }
     /** The infinite list repeating [value]. */
@@ -86,6 +86,10 @@ class LazyList<A> private constructor(
     // Align
     /** Returns the empty list, the identity of [align]. */
     fun <A> nil(): LazyList<A> = zip.nil()
+
+    private fun <A> fromSnapshot(snapshot: ArrayList<A>, index: Int): LazyList<A> = of {
+      if (index == snapshot.size) Cell.Nil() else Cell.Cons(snapshot[index], fromSnapshot(snapshot, index + 1))
+    }
 
     private val monad = object: LazyListMonad {}
     private val alternative = object: LazyListAlternative {}
