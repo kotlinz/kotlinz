@@ -28,7 +28,10 @@ both sides survive. `Align.nil` is the empty structure (the unit of `align`).
 | `NonEmptyList`, `Tree` | ✓ | – (never empty) | ✓ |
 | `NonEmptyMap<K, _>` | ✓ (union of keys) | – | – |
 
-`align`, `alignWith`, `zip` and `zipWith` are members; `nil()` is on the companions of the `Align` types.
+All types in the table have an `align` member. The `Zip` types also have `zip` and `zipWith` members,
+and the `Align` types have `nil()` on their companions. `Maybe`, `ListK`, `NonEmptyList` and
+`NonEmptyMap` have an `alignWith` member. For `Chain`, `LazyList` and `Tree`, call `alignWith` on
+their respective `Semialign` instances.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.ior.Ior
@@ -55,6 +58,31 @@ check(ListK.nil<Int>() == listKOf<Int>())
 check(nonEmptyListOf(1, 2).zipWith(nonEmptyListOf(10, 20, 30)) { a, b -> a + b } == nonEmptyListOf(11, 22))
 ```
 
+```kotlin
+import com.github.kotlinz.kotlinz.data.chain.Chain
+import com.github.kotlinz.kotlinz.data.chain.ChainSemialign
+import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.lazylist.LazyListSemialign
+import com.github.kotlinz.kotlinz.data.lazylist.lazyListOf
+import com.github.kotlinz.kotlinz.data.tree.Tree
+import com.github.kotlinz.kotlinz.data.tree.TreeSemialign
+
+val sumAligned = { ior: Ior<Int, Int> ->
+  when (ior) {
+    is Ior.Both -> ior.left + ior.right
+    is Ior.Left -> ior.value
+    is Ior.Right -> ior.value
+  }
+}
+val chainAlign = object : ChainSemialign {}
+val lazyListAlign = object : LazyListSemialign {}
+val treeAlign = object : TreeSemialign {}
+
+check(chainAlign.alignWith(sumAligned, Chain.one(1), Chain.one(2)) == Chain.one(3))
+check(lazyListAlign.alignWith(sumAligned, lazyListOf(1, 4), lazyListOf(2)).toList() == listOf(3, 4))
+check(treeAlign.alignWith(sumAligned, Tree.leaf(1), Tree.leaf(2)) == Tree.leaf(3))
+```
+
 `Zip` is related to [`MonadZip`](functor-applicative-monad.md#monadzip) (`mzip`), but does not require a monad, so it
 also covers types such as `NonEmptyList` and `Tree`.
 
@@ -74,12 +102,18 @@ interface Witherable<T>: Traversable<T>, Filterable<T> {
 }
 ```
 
-`Filterable` generalizes `filter` / `mapNotNull` to any functor. `Witherable` is the effectful version: it filters
-while traversing with an `Applicative`, so the decision to keep an element can itself be an effect.
+`Filterable` generalizes `filter` / `mapNotNull` to any functor. `Witherable.wither` combines effectful traversal
+and filtering in a single API call. The default implementation first uses `traverse` to combine the element
+effects into an effect containing a structure of `Maybe` values. It then uses the applicative's `fmap` to apply
+`catMaybes` inside that effect, dropping `None` and unwrapping the retained `Just` values.
 
-Instances: `Maybe`, `ListK`, `LazyList`, `Chain` (members `mapFilter`, `filter`, `collect`, `wither`, `filterA`
-and companion `catMaybes`), and `Either<L, _>` when `L` is a `Monoid`: a dropped `Right` becomes `Left(mzero)`, so the
-`Either` helpers are extension functions that take the monoid class.
+`Maybe`, `ListK`, `LazyList` and `Chain` provide `mapFilter`, `filter`, `collect`, `wither` and
+`filterA` as members. `Maybe` and `ListK` have `catMaybes` on their companions. For `Chain` and
+`LazyList`, call `catMaybes` on a `ChainFilterable` or `LazyListFilterable` instance.
+
+`Either<L, _>` also has a `Witherable` instance when `L` is a `Monoid`. Its `mapFilter`, `filter`,
+`collect`, `wither` and `filterA` extensions take the monoid class so a dropped `Right` becomes
+`Left(mzero)`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
@@ -105,6 +139,22 @@ check(Maybe.narrow(listKOf(1, -1, 3).filterA(maybe, keepSmall)) == Maybe.None<Li
 
 val right: Either<StringMonoid, Int> = Either.Right(1)
 check(right.filter(StringMonoid::class.java) { it > 5 } == Either.Left<StringMonoid, Int>(StringMonoid("")))
+```
+
+Use the `Filterable` instances to unwrap and keep the present values in a `Chain` or `LazyList`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.chain.ChainFilterable
+import com.github.kotlinz.kotlinz.data.chain.chainOf
+import com.github.kotlinz.kotlinz.data.lazylist.LazyListFilterable
+import com.github.kotlinz.kotlinz.data.lazylist.lazyListOf
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
+
+val chainFilter = object : ChainFilterable {}
+val lazyListFilter = object : LazyListFilterable {}
+
+check(chainFilter.catMaybes(chainOf(Maybe.Just(1), Maybe.None(), Maybe.Just(3))) == chainOf(1, 3))
+check(lazyListFilter.catMaybes(lazyListOf(Maybe.Just(1), Maybe.None(), Maybe.Just(3))).toList() == listOf(1, 3))
 ```
 
 `filterA` with `Maybe` fails as a whole when any predicate fails, just like `traverse`. With `ListK` as the

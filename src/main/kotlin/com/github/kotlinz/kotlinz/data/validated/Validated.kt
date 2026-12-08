@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.validated
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.group.Semigroup
@@ -11,12 +12,12 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * Either a [Valid] value or an [Invalid] error, with error-accumulating applicative composition.
  *
  * Unlike [Either], combining several `Validated` values keeps going after the first failure and
- * merges all errors with the [com.github.kotlinz.kotlinz.type.group.Semigroup] `E`. Use it for
+ * merges all errors using a [SemigroupOf] dictionary or a [Semigroup] error class. Use it for
  * form or config validation where every problem should be reported. It intentionally has no Monad
  * instance, because `bind` cannot accumulate errors.
  *
  * Instances: [ValidatedFunctor], [ValidatedBifunctor], [ValidatedBifoldable], [ValidatedBitraversable], [ValidatedApplicative], [ValidatedApplicativeOps] (the latter two
- * require a Semigroup error type).
+ * require a Semigroup error type), and [ValidatedApplicativeOf] for dictionary-based accumulation.
  *
  * ```kotlin
  * val type = StringMonoid::class.java
@@ -68,6 +69,27 @@ sealed class Validated<E, A>: K2<Validated.T, E, A> {
     fun <E: Semigroup<*, E>, A, B, C, D> liftA3(type: Class<E>, f: (A, B, C) -> D) = applicativeOps(type).liftA3(f)
     private fun <E: Semigroup<*, E>> applicativeOps(type: Class<E>) = object: ValidatedApplicativeOps<E> { override val type = type }
 
+    /** Wraps [v] as [Valid] using the dictionary-backed applicative. */
+    fun <E, A> pure(semigroup: SemigroupOf<E>, v: A): Validated<E, A> = ValidatedApplicativeOf(semigroup).pure(v)
+
+    /** Lifts a unary function into [Validated] using the dictionary-backed applicative. */
+    fun <E, A, B> liftA(semigroup: SemigroupOf<E>, f: (A) -> B): (K1<K1<T, E>, A>) -> Validated<E, B> {
+      val lifted = ValidatedApplicativeOf(semigroup).liftA(f)
+      return { a -> narrow(lifted(a)) }
+    }
+
+    /** Lifts a binary function into [Validated], combining errors with [semigroup]. */
+    fun <E, A, B, C> liftA2(semigroup: SemigroupOf<E>, f: (A, B) -> C): (K1<K1<T, E>, A>, K1<K1<T, E>, B>) -> Validated<E, C> {
+      val lifted = ValidatedApplicativeOf(semigroup).liftA2(f)
+      return { a, b -> narrow(lifted(a, b)) }
+    }
+
+    /** Lifts a ternary function into [Validated], combining errors with [semigroup]. */
+    fun <E, A, B, C, D> liftA3(semigroup: SemigroupOf<E>, f: (A, B, C) -> D): (K1<K1<T, E>, A>, K1<K1<T, E>, B>, K1<K1<T, E>, C>) -> Validated<E, D> {
+      val lifted = ValidatedApplicativeOf(semigroup).liftA3(f)
+      return { a, b, c -> narrow(lifted(a, b, c)) }
+    }
+
     // Selective
     /** Runs [fn] only when [fab] is `Valid(Left)`; an [Invalid] [fab] is returned as is. */
     fun <E: Semigroup<*, E>, A, B> select(type: Class<E>, fab: K1<K1<T, E>, Either<A, B>>, fn: K1<K1<T, E>, (A) -> B>): Validated<E, B> =
@@ -112,6 +134,10 @@ sealed class Validated<E, A>: K2<Validated.T, E, A> {
 /** Applies the function in [f], accumulating errors from both sides. */
 fun <E: Semigroup<*, E>, A, B> Validated<E, A>.ap(type: Class<E>, f: Validated<E, (A) -> B>): Validated<E, B> =
   object: ValidatedApplicative<E> { override val type = type }.ap(f, this)
+
+/** Applies the function in [f], combining errors from both sides with [semigroup]. */
+fun <E, A, B> Validated<E, A>.ap(semigroup: SemigroupOf<E>, f: Validated<E, (A) -> B>): Validated<E, B> =
+  ValidatedApplicativeOf(semigroup).ap(f, this)
 
 /** Converts an [Either] to [Validated]. */
 fun <E, A> Either<E, A>.toValidated(): Validated<E, A> = Validated.fromEither(this)

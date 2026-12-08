@@ -2,7 +2,7 @@ package com.github.kotlinz.kotlinz.data.eval
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A lazily evaluated, memoized value.
@@ -39,7 +39,7 @@ class Eval<A>(private val thunk: () -> A): K1<Eval.T, A> {
     private val monad = object: EvalMonad {}
     /** Runs a monad comprehension [block] in the [Eval] monad. */
     fun <A> fx(block: suspend MonadScope<T>.() -> A): Eval<A> =
-      later { narrow(monad.fx(block)).value }
+      later { EvalFxScope.runFx(block) }
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [Eval] values via Applicative. */
@@ -84,4 +84,8 @@ class Eval<A>(private val thunk: () -> A): K1<Eval.T, A> {
   /** Compares by forcing both values. */
   override fun equals(other: Any?): Boolean = other is Eval<*> && value == other.value
   override fun hashCode(): Int = value?.hashCode() ?: 0
+}
+
+private object EvalFxScope : MonadScope<Eval.T> {
+  override suspend fun <A> K1<Eval.T, A>.bind(): A = Eval.narrow(this).value
 }

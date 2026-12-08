@@ -1,5 +1,8 @@
 package com.github.kotlinz.kotlinz.data.chain
 
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKApplicative
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
 import com.github.kotlinz.kotlinz.law.FilterableLaw
@@ -25,6 +28,29 @@ class ChainFilterableTest : DescribeSpec({
                 (xs mapFilter even) shouldBe chainOf(0, 1, 2)
                 (xs collect { if (it > 2) "n$it" else null }) shouldBe chainOf("n3", "n4")
             }
+            it("should apply each callback before reading the next element even when all results are dropped") {
+                val events = mutableListOf<String>()
+                val input = object : AbstractList<Int>() {
+                    override val size: Int = 2
+                    override fun get(index: Int): Int {
+                        events.add("read $index")
+                        return index
+                    }
+                }.toChain() append 2
+                val expected = listOf("read 0", "visit 0", "read 1", "visit 1", "visit 2")
+
+                input.filter {
+                    events.add("visit $it")
+                    false
+                } shouldBe Chain.empty<Int>()
+                events shouldBe expected
+                events.clear()
+                input.collect<String> {
+                    events.add("visit $it")
+                    null
+                } shouldBe Chain.empty<String>()
+                events shouldBe expected
+            }
         }
 
         context("as Witherable") {
@@ -32,6 +58,14 @@ class ChainFilterableTest : DescribeSpec({
             val maybe = object : MaybeApplicative {}
 
             it("should satisfy laws") { law.assertSatisfyingWitherableLaw(xs, even) { x -> x > 1 } }
+            it("should filter each applicative result independently") {
+                val listK = object : ListKApplicative {}
+                val result = chainOf(1, 2).wither(listK) { value ->
+                    listKOf(Maybe.Just(value), Maybe.None<Int>())
+                }
+
+                ListK.narrow(result).value shouldBe listOf(chainOf(1, 2), chainOf(1), chainOf(2), Chain.empty())
+            }
             it("should wither and filterA with an effect") {
                 xs.wither(maybe) { Maybe.Just(even(it)) } shouldBe Maybe.Just(chainOf(0, 1, 2))
                 xs.filterA(maybe) { Maybe.Just(it > 2) } shouldBe Maybe.Just(chainOf(3, 4))

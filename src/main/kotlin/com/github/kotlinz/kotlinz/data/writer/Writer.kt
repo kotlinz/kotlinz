@@ -97,4 +97,3 @@ class Writer<W: Monoid<*, W>, A> (val type: Class<W>, val run: Pair<A, W>) : K2<
     override fun hashCode(): Int = run.hashCode()
     override fun toString(): String = "Writer(run=$run)"
 }
-

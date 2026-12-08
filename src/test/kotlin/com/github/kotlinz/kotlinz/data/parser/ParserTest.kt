@@ -317,6 +317,37 @@ class ParserTest : DescribeSpec({
                 }.message shouldBe "Parser work limit must be nonnegative"
             }
 
+            it("should charge each comparison of a long literal, including the final mismatch") {
+                val prefix = "a".repeat(4096)
+                val literal = prefix + "b"
+                val parser = Parser.char(':') keepRight Parser.string(literal)
+                val match = ":$literal!"
+                val mismatch = ":${prefix}c"
+                val exactLimit = 3 + literal.length
+
+                parser.parse(match, workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(8, 10)
+                parser.parse(mismatch, workLimit = 10) shouldBe ParseResult.WorkLimitExceeded(8, 10)
+                parser.parse(match, workLimit = exactLimit) shouldBe ParseResult.Success(literal, literal.length + 1)
+                parser.parse(mismatch, workLimit = exactLimit - 1) shouldBe
+                    ParseResult.WorkLimitExceeded(literal.length, exactLimit - 1)
+                parser.parse(mismatch, workLimit = exactLimit) shouldBe
+                    ParseResult.Failure(ParseError(1, setOf("\"$literal\"")))
+            }
+
+            it("should propagate literal comparison exhaustion instead of trying a fallback") {
+                val unused = Parser<String> { _, _ -> error("Unexpected fallback") }
+                val parser = Parser.string("a".repeat(4096)) orElse unused
+
+                parser.parse("a".repeat(4095) + "b", workLimit = 10) shouldBe
+                    ParseResult.WorkLimitExceeded(8, 10)
+            }
+
+            it("should only charge the invocation when no literal comparisons are needed") {
+                Parser.string("").parse("", workLimit = 1) shouldBe ParseResult.Success("", 0)
+                Parser.string("abc").parse("ab", workLimit = 1) shouldBe
+                    ParseResult.Failure(ParseError(0, setOf("\"abc\"")))
+            }
+
             it("should restore the enclosing limit after a nested parse throws") {
                 val failure = IllegalStateException("Parser callback failed")
                 val throwing = Parser<Char> { _, _ -> throw failure }
@@ -496,6 +527,44 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("nested parse calls") {
+            val problem = IllegalStateException("parser callback failed")
+            fun embeddedParser(): Parser<Char> = Parser { input, position ->
+                when {
+                    input.startsWith("[", position) && input.endsWith("]") -> {
+                        val content = input.substring(position + 1, input.lastIndex)
+                        when (val result = embeddedParser().parseAll(content)) {
+                            is ParseResult.Success -> ParseResult.Success(result.value, input.length)
+                            else -> result
+                        }
+                    }
+                    input == "!" -> throw problem
+                    else -> Parser.char('x').run(input, position)
+                }
+            }
+            val embedded = embeddedParser()
+            val supported = "[".repeat(7) + "x" + "]".repeat(7)
+            val success = ParseResult.Success('x', supported.length)
+
+            it("should return a structured failure for excessive embedded nesting") {
+                val input = "[".repeat(2_000) + "x" + "]".repeat(2_000)
+
+                embedded.parseAll(input) shouldBe ParseResult.Failure(
+                    ParseError(0, setOf("maximum active parse calls (8)")),
+                )
+                embedded.parseAll(supported) shouldBe success
+            }
+
+            it("should restore the active call count after success and exceptions") {
+                embedded.parseAll(supported) shouldBe success
+                embedded.parseAll(supported) shouldBe success
+                shouldThrow<IllegalStateException> {
+                    embedded.parseAll(supported.replace('x', '!'))
+                } shouldBe problem
+                embedded.parseAll(supported) shouldBe success
+            }
+        }
+
         val digit = Parser.satisfy("digit") { it.isDigit() }
         val number = Parser.some(digit) bind { digits ->
             digits.joinToString("").toIntOrNull()?.let { Parser.pure(it) } ?: Parser.fail("integer in 0..${Int.MAX_VALUE}")
@@ -588,6 +657,32 @@ class ParserTest : DescribeSpec({
                 parser.parse(input, workLimit = exactLimit) shouldBe ParseResult.Success(Unit, size)
             }
 
+            it("should accumulate many tied hints within the same invocation budget") {
+                val expectations = (1..20_000).map { "token $it" }
+                val parser = expectations.fold(Parser.pure(Unit)) { acc, expected ->
+                    acc keepRight (Parser.fail<Unit>(expected) orElse Parser.pure(Unit))
+                }
+                val exactLimit = 4 * expectations.size + 1
+
+                parser.parse("", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+                val success = parser.parse("", workLimit = exactLimit) as ParseResult.Success
+                success.position shouldBe 0
+                success.hint?.position shouldBe 0
+                success.hint?.expected?.toList() shouldBe expectations
+
+                val failure = (parser keepRight Parser.fail<Unit>("terminal")).parse("") as ParseResult.Failure
+                failure.error.expected.toList() shouldBe expectations + "terminal"
+                (parser keepRight a).parse("a", workLimit = exactLimit + 2) shouldBe ParseResult.Success('a', 1)
+            }
+
+            it("should discard eclipsed hints before merging a later failure") {
+                val hinted = Parser.fail<Unit>("eclipsed") orElse Parser.pure(Unit)
+                val backdatedFailure = Parser<Unit> { _, _ -> ParseResult.Failure(ParseError(0, setOf("terminal"))) }
+
+                ((hinted keepRight a) keepRight backdatedFailure).parse("a") shouldBe
+                    ParseResult.Failure(ParseError(0, setOf("terminal")))
+            }
+
             it("should merge hints in bind order and skip continuations after failure") {
                 val first = Parser.fail<Unit>("first") orElse Parser.pure(Unit)
                 val second = Parser.fail<Unit>("second") orElse Parser.pure(Unit)
@@ -603,6 +698,17 @@ class ParserTest : DescribeSpec({
         }
 
         context("right-associated binds") {
+            it("should discard eclipsed hints within a nested continuation scope") {
+                val outer = Parser.fail<Unit>("outer") orElse Parser.pure(Unit)
+                val inner = Parser.fail<Unit>("inner") orElse Parser.pure(Unit)
+                val backdatedFailure = Parser<Unit> { _, _ -> ParseResult.Failure(ParseError(0, setOf("terminal"))) }
+                val parser = outer keepRight ((inner keepRight a) keepRight backdatedFailure)
+
+                val result = parser.parse("a") as ParseResult.Failure
+                result.error.position shouldBe 0
+                result.error.expected.toList() shouldBe listOf("outer", "terminal")
+            }
+
             it("should parse a 100,000-token chain and charge each invocation in order") {
                 val size = 100_000
                 val token = Parser.char('a')
@@ -688,6 +794,39 @@ class ParserTest : DescribeSpec({
                 val pair = Parser.fx { Pair(a.bind(), b.bind()) }
                 pair.parse("ab") shouldBe ParseResult.Success(Pair('a', 'b'), 2)
                 pair.parse("aa") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
+            }
+
+            it("should catch the original parser exception at bind and continue parsing") {
+                val failure = IllegalStateException("predicate failed")
+                val token = Parser.satisfy("letter") { throw failure }
+                val parser = Parser.fx {
+                    a.bind()
+                    try {
+                        token.bind()
+                    } catch (caught: IllegalStateException) {
+                        (caught === failure) shouldBe true
+                        b.bind()
+                    }
+                }
+
+                parser.parse("ab") shouldBe ParseResult.Success('b', 2)
+            }
+
+            it("should run finally once before rethrowing an uncaught parser exception") {
+                val failure = IllegalStateException("predicate failed")
+                val token = Parser.satisfy("letter") { throw failure }
+                var cleaned = 0
+                val parser = Parser.fx {
+                    try {
+                        token.bind()
+                    } finally {
+                        cleaned++
+                    }
+                }
+
+                val caught = shouldThrow<IllegalStateException> { parser.parse("a") }
+                (caught === failure) shouldBe true
+                cleaned shouldBe 1
             }
 
             it("should parse long flat input with sequential binds") {

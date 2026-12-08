@@ -171,20 +171,21 @@ check(Maybe.narrow(listKOf("1", "oops").traverse(maybe, ::parse)) == Maybe.None<
 ### Accumulating errors with `Validated`
 
 ```kotlin
-import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.data.validated.Validated
 
 data class User(val name: String, val age: Int)
 
-fun name(s: String): Validated<ListMonoid, String> =
-  if (s.isNotBlank()) Validated.valid(s) else Validated.invalid(ListMonoid(listOf("name is blank")))
-fun age(n: Int): Validated<ListMonoid, Int> =
-  if (n >= 0) Validated.valid(n) else Validated.invalid(ListMonoid(listOf("age is negative")))
+fun name(s: String): Validated<List<String>, String> =
+  if (s.isNotBlank()) Validated.valid(s) else Validated.invalid(listOf("name is blank"))
+fun age(n: Int): Validated<List<String>, Int> =
+  if (n >= 0) Validated.valid(n) else Validated.invalid(listOf("age is negative"))
 
-val user = Validated.liftA2(ListMonoid::class.java, ::User)
+val errors = SemigroupOf<List<String>> { a, b -> a + b }
+val user = Validated.liftA2(errors, ::User)
 
-check(user(name("ann"), age(30)) == Validated.valid<ListMonoid, User>(User("ann", 30)))
-check(user(name(""), age(-1)) == Validated.invalid<ListMonoid, User>(ListMonoid(listOf("name is blank", "age is negative"))))
+check(user(name("ann"), age(30)) == Validated.valid<List<String>, User>(User("ann", 30)))
+check(user(name(""), age(-1)) == Validated.invalid<List<String>, User>(listOf("name is blank", "age is negative")))
 ```
 
 ### Monad transformers
@@ -297,7 +298,7 @@ check(State.narrow(program.foldMap(toState, object : StateMonadRec<Int> {})).run
 | Profunctors | `Star`, `Costar`, `Forget`, `Tagged`, `Procompose`, `Cayley`, `Tambara` |
 | Category theory | `NaturalTransformation`, `Adjunction`, `Yoneda`, `Coyoneda`, `Codensity`, `Ran`, `Lan`, `Day`, `Free`, `FreeAp`, `Freer`, `FreeSelective`, `FreeCategory`, `FreeArrow`, `Fix` / `Mu` / `Nu` with `cata` / `ana` / `hylo` / `para` / `apo` / `histo` / `futu` and more |
 
-Core data types × type classes (✓ = instance provided; * = takes a `Monoid` / `Semigroup` class):
+Core data types × type classes (✓ = instance provided; * = takes a `Monoid` / `Semigroup` class or, for the `Validated` applicative, a `SemigroupOf` dictionary):
 
 | | Functor | Applicative | Monad | Traversable | Comonad | Other |
 |---|---|---|---|---|---|---|

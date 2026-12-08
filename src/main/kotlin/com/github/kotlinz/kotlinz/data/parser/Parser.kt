@@ -40,7 +40,7 @@ class Parser<A> private constructor(
   class T
 
   companion object {
-    /** Default maximum number of parser invocations in one parse. */
+    /** Default work budget in one parse. See [parse] for the units charged. */
     const val defaultWorkLimit = 1_000_000
 
     /** Downcasts a higher-kinded representation back to [Parser]. */
@@ -54,16 +54,28 @@ class Parser<A> private constructor(
       }, binding)
     }
 
+    internal fun <A> withWork(evaluate: (String, Int, ParseWork) -> ParseResult<A>): Parser<A> =
+      Parser(evaluate, null)
+
     private fun runBind(root: ParserBind, input: String, position: Int, work: ParseWork): ParseResult<Any?> {
       val pending = ArrayDeque<BindFrame>()
       pending.addLast(root)
       var source = narrow(root.source)
       var offset = position
 
+      var diagnostics = ParseDiagnostics()
+      var continuing = false
+
       evaluate@ while (true) {
         val binding = source.binding
         if (binding != null) {
           work.charge(offset)?.let { return it }
+          if (continuing) {
+            // A bind returned by a continuation has its own hint scope.
+            pending.addLast(BindScope(diagnostics))
+            diagnostics = ParseDiagnostics()
+            continuing = false
+          }
           pending.addLast(binding)
           source = narrow(binding.source)
           continue
@@ -74,15 +86,21 @@ class Parser<A> private constructor(
         while (pending.isNotEmpty()) {
           when (val frame = pending.removeLast()) {
             is ParserBind -> if (result is ParseResult.Success) {
+              diagnostics.record(result.hint)
+              if (continuing) diagnostics.discardEclipsed(result.position)
               source = frame.next(result.value)
               offset = result.position
-              pending.addLast(BindHint(result.hint))
+              continuing = true
               continue@evaluate
             }
-            is BindHint -> result = frame.error.prependTo(result)
+            is BindScope -> {
+              result = diagnostics.finishBind(result)
+              diagnostics = frame.diagnostics
+              continuing = true
+            }
           }
         }
-        return result
+        return diagnostics.finishBind(result)
       }
     }
 
@@ -100,7 +118,7 @@ class Parser<A> private constructor(
     // Alternative / MonadPlus
     /**
      * Fails without expectations when invoked. It is the identity of [orElse] when both sides
-     * have enough invocation budget to finish.
+     * have enough work budget to finish.
      */
     fun <A> empty(): Parser<A> = monad.empty()
     /** Same as [empty]. */
@@ -181,7 +199,7 @@ class Parser<A> private constructor(
   /**
    * Tries this parser, falling back to [other] from the same offset on failure.
    * Propagates [ParseResult.WorkLimitExceeded] immediately. The wrapper itself uses one unit
-   * of the invocation budget, so adding [empty] as a branch or regrouping alternatives can
+   * of the work budget, so adding [empty] as a branch or regrouping alternatives can
    * change when the budget is exhausted. See [ParserAlternative] for the conditions on the laws.
    */
   infix fun orElse(other: Parser<A>): Parser<A> = monad.orElse(this, other)
@@ -197,19 +215,33 @@ class Parser<A> private constructor(
   /** Reports [name] instead of this parser's expectations when it fails without consuming input; an empty name hides them. */
   infix fun label(name: String): Parser<A> = Parser { input, position -> relabel(run(input, position), position, name) }
 
-  /** Runs the parser from the start of [input]; trailing input is allowed. */
-  fun parse(input: String): ParseResult<A> = withFreshDeferredDepth { run(input, 0) }
+  /**
+   * Runs the parser from the start of [input]; trailing input is allowed.
+   * At most eight [parse] or [parseAll] calls may be active on the same thread.
+   * Further calls return a [ParseResult.Failure] at offset zero of their input.
+   */
+  fun parse(input: String): ParseResult<A> = withParseDepth {
+    withFreshDeferredDepth { run(input, 0) }
+  }
 
-  /** Runs with the given nonnegative invocation budget, also charging any enclosing budgets. */
+  /**
+   * Runs with the given nonnegative [workLimit], also charging any enclosing budgets.
+   * Each parser invocation and each character comparison performed by [string] costs one unit.
+   */
   fun parse(input: String, workLimit: Int): ParseResult<A> = ParseWork.withLimit(workLimit) { parse(input) }
 
   /** Runs the parser from the start of [input] and requires it to consume everything. */
   fun parseAll(input: String): ParseResult<A> = (this keepLeft eof()).parse(input)
 
-  /** Requires full consumption within [workLimit] invocations, including the end-of-input check. */
+  /** Requires full consumption within [workLimit] work units, including the end-of-input check. */
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }
 
 private sealed interface BindFrame
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
-private class BindHint(val error: ParseError?): BindFrame
+private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
+
+private fun ParseDiagnostics.finishBind(result: ParseResult<Any?>): ParseResult<Any?> {
+  if (result is ParseResult.Success) record(result.hint)
+  return finish(result)
+}

@@ -3,7 +3,7 @@ package com.github.kotlinz.kotlinz.data.state
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A stateful computation: a function `S -> Pair<A, S>` that produces a value and a new state.
@@ -35,7 +35,10 @@ class State<S, A>(val run: (S) -> Pair<A, S>): K2<State.T, S, A> {
     fun <S, A> join(v: K1<K1<T, S>, K1<K1<T, S>, A>>): State<S, A> = monad<S>().join(v)
     private fun <S> monad() = object: StateMonad<S> {}
     /** Builds a State using monad comprehension syntax. */
-    fun <S, A> fx(block: suspend MonadScope<K1<T, S>>.() -> A): State<S, A> = narrow(monad<S>().fx(block))
+    fun <S, A> fx(block: suspend MonadScope<K1<T, S>>.() -> A): State<S, A> = State { initial ->
+      val scope = StateFxScope(initial)
+      Pair(scope.runFx(block), scope.state)
+    }
 
     // ApplicativeOps
     /** Lifts a unary function to operate on State values (applicative style). */
@@ -88,3 +91,14 @@ class State<S, A>(val run: (S) -> Pair<A, S>): K2<State.T, S, A> {
 fun <S> get(): State<S, S> = State { Pair(it, it) }
 /** Top-level alias of [State.put]: replaces the state with `s`. */
 fun <S> put(s: S): State<S, Unit> = State { Pair(Unit, s) }
+
+private class StateFxScope<S>(initial: S) : MonadScope<K1<State.T, S>> {
+  var state: S = initial
+    private set
+
+  override suspend fun <A> K1<K1<State.T, S>, A>.bind(): A {
+    val (value, nextState) = State.narrow(this).run(state)
+    state = nextState
+    return value
+  }
+}

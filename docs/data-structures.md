@@ -234,4 +234,6 @@ check(nonEmptyListOf(5, 6).toListZipper().reduceLeft { a, b -> a * b } == 30)
 check(ListZipper.fromList(listOf<Int>()) == null)
 ```
 
-Traversals run left to right over the whole list and restore the original focus position.
+Both `traverse` and `traverse1` invoke the callback from right to left while building the combined effect.
+When the combined `IO` runs, the effects returned by the callback run from left to right.
+The resulting zipper preserves the original focus index.

@@ -26,6 +26,26 @@ class IOMonadErrorTest : DescribeSpec({
                 val io = IO<Int> { throw error } handleErrorWith { IO.pure(0) }
                 io.unsafeRun() shouldBe 0
             }
+
+            it("should return a successful value without invoking recovery") {
+                val io = IO.pure(42) handleErrorWith { throw AssertionError("Unexpected recovery") }
+
+                io.unsafeRun() shouldBe 42
+            }
+
+            it("should defer recovery and propagate an exception thrown by the recovery effect") {
+                val original = IllegalStateException("original failure")
+                val recovery = IllegalArgumentException("recovery failure")
+                val failures = mutableListOf<Throwable>()
+                val io = IO.raiseError<Int>(original) handleErrorWith { failure ->
+                    failures += failure
+                    IO { throw recovery }
+                }
+
+                failures shouldBe emptyList()
+                runCatching { io.unsafeRun() }.exceptionOrNull() shouldBe recovery
+                failures shouldBe listOf(original)
+            }
         }
 
         context("attempt") {

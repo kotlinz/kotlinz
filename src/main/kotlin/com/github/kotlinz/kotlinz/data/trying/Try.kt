@@ -3,7 +3,6 @@ package com.github.kotlinz.kotlinz.data.trying
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
@@ -49,7 +48,7 @@ sealed class Try<A>: K1<Try.T, A> {
     fun <A> join(v: K1<T, K1<T, A>>): Try<A> = monad.join(v)
     private val monad = object: TryMonad {}
     /** Builds a Try using monad comprehension syntax. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Try<A> = narrow(monad.fx(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Try<A> = tryFx(block)
 
     // ApplicativeOps
     /** Lifts a unary function to operate on Try values (applicative style). */
