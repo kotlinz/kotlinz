@@ -246,10 +246,12 @@ class ResourceTest : DescribeSpec({
 
                 it("should catch an acquisition failure and run finally during $operation") {
                     val program = Resource.fx {
+                        log += "start fx"
                         tracked("a").bind()
                         try {
                             Resource.liftIO(IO<Int> { log += "acquire b"; error("acquire") }).bind()
                         } catch (_: IllegalStateException) {
+                            log += "recover"
                             Resource.liftIO(IO { 42 }).bind()
                         } finally {
                             log += "finally"
@@ -258,7 +260,7 @@ class ResourceTest : DescribeSpec({
 
                     log shouldBe emptyList<String>()
                     run(program) shouldBe 42
-                    log shouldBe listOf("acquire a", "acquire b", "finally", "release a")
+                    log shouldBe listOf("start fx", "acquire a", "acquire b", "recover", "finally", "release a")
                 }
 
                 it("should run finally and release in reverse order after an uncaught failure during $operation") {

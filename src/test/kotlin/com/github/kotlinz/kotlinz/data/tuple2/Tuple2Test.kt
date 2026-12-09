@@ -16,6 +16,13 @@ class Tuple2Test : DescribeSpec({
         val monad = object : Tuple2Monad<StringMonoid> { override val type = type }
         val tuple = Tuple2(StringMonoid("a"), 3)
 
+        context("as Foldable1") {
+            it("should fold only the second component with the first type fixed") {
+                val tupleFoldable = object : Tuple2Foldable1<String> {}
+                tupleFoldable.foldl(0, Int::plus, Tuple2("tag", 2)) shouldBe 2
+            }
+        }
+
         context("as Functor") {
             val law = FunctorLaw(object : Tuple2Functor<String> {})
 

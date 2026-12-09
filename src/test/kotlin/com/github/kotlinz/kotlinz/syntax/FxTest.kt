@@ -133,6 +133,41 @@ class FxTest : DescribeSpec({
             result.value shouldBe 2
         }
 
+        it("should recover from a failed Eval bind and memoize the result") {
+            var attempts = 0
+            val result = Eval.fx {
+                try {
+                    Eval.later<Int> {
+                        attempts += 1
+                        error("boom")
+                    }.bind()
+                } catch (_: IllegalStateException) {
+                    Eval.now(42).bind()
+                }
+            }
+
+            attempts shouldBe 0
+            result.value shouldBe 42
+            result.value shouldBe 42
+            attempts shouldBe 1
+        }
+
+        it("should run finally before propagating an uncaught Eval bind failure") {
+            var cleanups = 0
+            val failure = IllegalStateException("boom")
+            val result = Eval.fx {
+                try {
+                    Eval.later<Int> { throw failure }.bind()
+                } finally {
+                    cleanups += 1
+                }
+            }
+
+            val thrown = shouldThrow<IllegalStateException> { result.value }
+            (thrown === failure) shouldBe true
+            cleanups shouldBe 1
+        }
+
         it("should defer IO effects and allow running repeatedly") {
             var count = 0
             val io = IO.fx { IO { count += 1; count }.bind() * 10 }
@@ -206,6 +241,38 @@ class FxTest : DescribeSpec({
             }
             counter.run(1) shouldBe Pair(10, 2)
             counter.run(5) shouldBe Pair(50, 6)
+        }
+
+        it("should recover from a failed State bind with the last successful state") {
+            val program = State.fx<Int, Int> {
+                put(get<Int>().bind() + 1).bind()
+                try {
+                    State<Int, Int> { error("boom") }.bind()
+                } catch (_: IllegalStateException) {
+                    val state = get<Int>().bind()
+                    put(state * 2).bind()
+                    state
+                }
+            }
+
+            program.run(1) shouldBe Pair(2, 4)
+            program.run(5) shouldBe Pair(6, 12)
+        }
+
+        it("should run finally before propagating an uncaught State bind failure") {
+            var cleanups = 0
+            val failure = IllegalStateException("boom")
+            val program = State.fx<Unit, Int> {
+                try {
+                    State<Unit, Int> { throw failure }.bind()
+                } finally {
+                    cleanups += 1
+                }
+            }
+
+            val thrown = shouldThrow<IllegalStateException> { program.run(Unit) }
+            (thrown === failure) shouldBe true
+            cleanups shouldBe 1
         }
 
         it("should combine reader, writer and state in RWS") {

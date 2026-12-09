@@ -21,9 +21,24 @@ Instances: `Identity`, `Maybe`, `Either<L, _>` (folds the `Right`), `Try` (folds
 `NonEmptyList`, `Tuple2<S, _>`, the [data structures](../data-structures.md) `LazyList`, `Chain`, `Tree`,
 `NonEmptySet`, `NonEmptyMap<K, _>` and `ListZipper`, and the combinators `Compose`, `Product`, `Coproduct`.
 
-`foldl`, `foldr` and `foldMap` are members on these data types. Generic code can call `toList`, `length` and
-`isEmpty` through a `Foldable` instance, passing the value as an argument. When the concrete type is known,
-you can call these members directly without a `Foldable` instance:
+`foldl`, `foldr` and `foldMap` are direct members on `Identity`, `Maybe`, `Either`, `Try`, `ListK`,
+`NonEmptyList`, `LazyList`, `Chain`, `Tree`, `NonEmptySet`, `NonEmptyMap` and `ListZipper`.
+For `Compose`, `Product` and `Coproduct`, call them through `ComposeFoldable`, `ProductFoldable` and
+`CoproductFoldable`, respectively.
+
+`Tuple2` exposes `bifoldLeft`, `bifoldRight` and `bifoldMap` to fold both components.
+Use `Tuple2Foldable1<S>` to fix the first component's type and fold only the second component:
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.tuple2.Tuple2
+import com.github.kotlinz.kotlinz.data.tuple2.Tuple2Foldable1
+
+val tupleFoldable = object : Tuple2Foldable1<String> {}
+check(tupleFoldable.foldl(0, Int::plus, Tuple2("tag", 2)) == 2)
+```
+
+Generic code can call `toList`, `length` and `isEmpty` through a `Foldable` instance, passing the
+value as an argument. The following types also provide direct members for these operations:
 
 | Concrete type | Direct members |
 | --- | --- |
@@ -93,7 +108,9 @@ interface Traversable<T>: Functor<T>, Foldable<T> {
 `ListK`, `NonEmptyList`, `Tuple2<S, _>`, `LazyList`, `Chain`, `Tree`, `NonEmptyMap<K, _>`, `ListZipper`.
 Most of these types expose `traverse` as a member and `sequence` on the companion. Types that are never empty are also
 [`Traversable1`](#foldable1-and-traversable1), and `Maybe`, `ListK`, `LazyList`, `Chain` and `Either` are also
-[`Witherable`](align-filterable.md#filterable-and-witherable) (traverse and filter in one pass).
+[`Witherable`](align-filterable.md#filterable-and-witherable). Its `wither` method combines effectful traversal
+and filtering in a single API call. The default calls `traverse` and then maps `catMaybes` over the resulting
+effect.
 
 The applicative determines how the results combine. `Maybe` returns `None` if any element returns `None`.
 `Either` returns the first `Left` in the traversal's sequencing order. `Validated` collects every error,

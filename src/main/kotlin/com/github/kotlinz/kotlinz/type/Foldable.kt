@@ -24,6 +24,10 @@ interface Foldable<T> {
   fun <A> firstOrNone(v: K1<T, A>): Maybe<A> =
     foldl<A, Maybe<A>>(Maybe.None(), { first, a -> if (first is Maybe.None) Maybe.Just(a) else first }, v)
 
+  /** Returns the first successful result in fold order. The default visits every element. */
+  fun <A, B> firstMap(v: K1<T, A>, f: (A) -> Maybe<B>): Maybe<B> =
+    foldl<A, Maybe<B>>(Maybe.None(), { first, a -> if (first is Maybe.None) f(a) else first }, v)
+
   /**
    * Maps every element to the monoid `M` and combines the results.
    * @param type the monoid class; it must have a no-arg constructor.

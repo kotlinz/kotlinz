@@ -33,6 +33,47 @@ class TryTest : DescribeSpec({
             }
         }
 
+        context("fx") {
+            it("should run the finalizer once and skip the rest of the try block after a failed bind") {
+                val boom = IllegalStateException("boom")
+                var cleanups = 0
+                var continued = false
+
+                val result = Try.fx {
+                    try {
+                        Try.Failure<Int>(boom).bind().also { continued = true }
+                    } finally {
+                        cleanups++
+                    }
+                }
+
+                result shouldBe Try.Failure<Int>(boom)
+                cleanups shouldBe 1
+                continued shouldBe false
+            }
+
+            it("should preserve a failed bind through nested finalizers that bind successes") {
+                val boom = AssertionError("boom")
+                val events = mutableListOf<String>()
+
+                val result = Try.fx {
+                    try {
+                        Try.Success(Unit).bind()
+                        try {
+                            Try.Failure<Int>(boom).bind()
+                        } finally {
+                            events.add(Try.Success("inner").bind())
+                        }
+                    } finally {
+                        events.add("outer")
+                    }
+                }
+
+                result shouldBe Try.Failure<Int>(boom)
+                events shouldBe listOf("inner", "outer")
+            }
+        }
+
         context("bind") {
             it("should catch an exception thrown by the function") {
                 val result = Try.pure(1) bind { x: Int -> Try.pure(x / 0) }

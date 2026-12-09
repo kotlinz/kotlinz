@@ -99,6 +99,22 @@ class FreeSelectiveTest : DescribeSpec({
                 program.analyze(StringMonoid::class.java, keys).value shouldBe "verbose;log;"
             }
 
+            listOf(left<Unit, Unit>(Unit), right<Unit, Unit>(Unit)).forEach { initial ->
+                it("should collect a deep chain in order with a pure ${initial::class.simpleName} condition") {
+                    val instructions = List(50_000) { index -> Read(index.toString()) { Unit } }
+                    val start: FreeSelective<Read.T, *> = FreeSelective.pure<Read.T, Either<Unit, Unit>>(initial)
+                    val deepProgram = instructions.fold(start) { condition, instruction ->
+                        // Static collectors never read the result type of a Select condition.
+                        @Suppress("UNCHECKED_CAST")
+                        val erasedCondition = condition as FreeSelective<Read.T, Either<Unit, Unit>>
+                        FreeSelective.Select(erasedCondition, instruction) { _, _ -> error("Collection must not evaluate the program") }
+                    }
+
+                    deepProgram.effects() shouldBe instructions
+                    deepProgram.necessaryEffects() shouldBe instructions.take(if (initial is Either.Left<*, *>) 1 else 0)
+                }
+            }
+
             it("should hoist into another functor") {
                 val hoisted = program.hoist(config(mapOf("verbose" to "yes", "log" to "on")))
                 Maybe.narrow(hoisted.retract(object : MaybeSelective {})) shouldBe Maybe.Just("on")
