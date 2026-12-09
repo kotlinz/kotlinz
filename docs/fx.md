@@ -38,7 +38,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | `fx` | |
 | `Gen.fx` | `fx` | |
-| `Resource.fx` | Dedicated `ResourceFxScope` runner | |
+| `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
 | `Parser.fx` | Dedicated `ParserFx` runner | |
 | `Writer.fx`, `Tuple2.fx`, `RWS.fx` | `fx` | monoid class |
 | `Ior.fx` | `fx` | semigroup class |
@@ -139,9 +139,10 @@ check(recovered.unsafeRun() == 42)
 ```
 
 `Resource.fx` defers the block until the resulting resource is acquired, for example when the `IO`
-from `use` or `allocate` runs. The dedicated `ResourceFxScope` acquires each bound resource
-synchronously at its `.bind()` call, using the current release stack. If acquisition throws,
-the exception surfaces at that call. A local `catch` around the bind can return a recovery value,
+from `use` or `allocate` runs. The shared synchronous runner executes the block, and
+`ResourceFxScope` acquires each bound resource synchronously at its `.bind()` call, using the
+current release stack. If acquisition throws, the exception surfaces at that call.
+A local `catch` around the bind can return a recovery value,
 and the enclosing `finally` runs as usual, even if the exception escapes the block.
 
 `Eval.fx` defers the block until the first read of `value`. If the block throws, the exception propagates
