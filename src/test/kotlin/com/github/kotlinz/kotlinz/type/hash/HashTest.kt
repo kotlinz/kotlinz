@@ -54,6 +54,20 @@ class HashTest : DescribeSpec({
 
     describe("List instance") {
         val hash = Hash.list(ignoreCase)
+        it("should combine custom hashes once per element in order") {
+            val elements = listOf("A", "b", "A")
+            val calls = mutableListOf<String>()
+            val elementHash = Hash.by(ignoreCase) { element ->
+                calls.add(element)
+                ignoreCase.hash(element)
+            }
+            val recordingHash = Hash.list(elementHash)
+            recordingHash.hash(emptyList()) shouldBe Hash.combine()
+            calls shouldBe emptyList<String>()
+            calls.clear()
+            recordingHash.hash(elements) shouldBe Hash.combine(97, 98, 97)
+            calls shouldBe elements
+        }
         it("should satisfy laws") { HashLaw(hash).assertSatisfyingHashLaw(listOf("a"), listOf("A"), listOf("a", "b")) }
         it("should agree with List.hashCode for the default instance") {
             Hash.list(Int.hash).hash(listOf(1, 2)) shouldBe listOf(1, 2).hashCode()
@@ -104,11 +118,39 @@ class HashTest : DescribeSpec({
 
     describe("ListK instance") {
         val hash = ListK.hash(ignoreCase)
+        it("should combine custom hashes once per element in order") {
+            val elements = listOf("A", "b", "A")
+            val calls = mutableListOf<String>()
+            val elementHash = Hash.by(ignoreCase) { element ->
+                calls.add(element)
+                ignoreCase.hash(element)
+            }
+            val recordingHash = ListK.hash(elementHash)
+            recordingHash.hash(ListK(emptyList())) shouldBe Hash.combine()
+            calls shouldBe emptyList<String>()
+            calls.clear()
+            recordingHash.hash(ListK(elements)) shouldBe Hash.combine(97, 98, 97)
+            calls shouldBe elements
+        }
         it("should satisfy laws") { HashLaw(hash).assertSatisfyingHashLaw(ListK(listOf("a")), ListK(listOf("A")), ListK(listOf())) }
     }
 
     describe("NonEmptyList instance") {
         val hash = NonEmptyList.hash(ignoreCase)
+        it("should combine custom hashes once per element in order") {
+            val elements = listOf("A", "b", "A")
+            val calls = mutableListOf<String>()
+            val elementHash = Hash.by(ignoreCase) { element ->
+                calls.add(element)
+                ignoreCase.hash(element)
+            }
+            val recordingHash = NonEmptyList.hash(elementHash)
+            recordingHash.hash(NonEmptyList("A", emptyList())) shouldBe Hash.combine(97)
+            calls shouldBe listOf("A")
+            calls.clear()
+            recordingHash.hash(NonEmptyList(elements.first(), elements.drop(1))) shouldBe Hash.combine(97, 98, 97)
+            calls shouldBe elements
+        }
         it("should satisfy laws") {
             HashLaw(hash).assertSatisfyingHashLaw(NonEmptyList("a", listOf("b")), NonEmptyList("A", listOf("B")), NonEmptyList("a", listOf()))
         }
