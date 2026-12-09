@@ -29,12 +29,15 @@ data class ParseError(val position: Int, val expected: Set<String>) {
     else -> ParseError(position, expected + other.expected)
   }
 
-  /** Renders the error with a 1-based line and column computed from [input]. */
+  /** Renders the error with a 1-based line and column from [input], or reports an invalid negative offset. */
   fun describe(input: String): String {
+    val expectations = expected.joinToString(" or ").ifEmpty { "nothing" }
+    if (position < 0) return "invalid offset $position: expected $expectations"
+
     val before = input.take(position)
     val line = before.count { it == '\n' } + 1
     val column = position - (before.lastIndexOf('\n') + 1) + 1
-    return "line $line, column $column: expected ${expected.joinToString(" or ").ifEmpty { "nothing" }}"
+    return "line $line, column $column: expected $expectations"
   }
 }
 

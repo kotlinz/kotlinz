@@ -489,6 +489,13 @@ class ParserTest : DescribeSpec({
                 result.error.describe(input) shouldBe "line 2, column 1: expected nothing"
             }
 
+            it("should describe a character parser failure at a negative starting offset") {
+                val input = "a"
+                val result = a.run(input, -1) as ParseResult.Failure
+
+                result.error.describe(input) shouldBe "invalid offset -1: expected 'a'"
+            }
+
             it("should describe errors with line and column") {
                 ParseError(4, setOf("'a'", "'b'")).describe("xy\nzw") shouldBe "line 2, column 2: expected 'a' or 'b'"
             }
