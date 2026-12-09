@@ -61,6 +61,32 @@ class EitherTest : DescribeSpec({
             }
         }
 
+        context("applicative lifting") {
+            val first = Either.Right<String, Int>(1)
+            val second = Either.Right<String, Int>(2)
+            val third = Either.Right<String, Int>(3)
+
+            it("should apply lifted functions to Right values in argument order") {
+                Either.liftA<String, Int, String> { "value=$it" }(first) shouldBe Either.Right<String, String>("value=1")
+                Either.liftA2<String, Int, Int, Int> { a, b -> a - b }(first, second) shouldBe Either.Right<String, Int>(-1)
+                Either.liftA3<String, Int, Int, Int, String> { a, b, c -> "$a$b$c" }(first, second, third) shouldBe
+                    Either.Right<String, String>("123")
+            }
+
+            it("should return the first Left without applying the lifted function") {
+                val invalid = Either.Left<String, Int>("invalid value")
+                val missing = Either.Left<String, Int>("missing value")
+                val liftOne = Either.liftA<String, Int, Int> { error("unexpected application") }
+                val liftTwo = Either.liftA2<String, Int, Int, Int> { _, _ -> error("unexpected application") }
+                val liftThree = Either.liftA3<String, Int, Int, Int, Int> { _, _, _ -> error("unexpected application") }
+
+                liftOne(invalid) shouldBe invalid
+                liftTwo(invalid, missing) shouldBe invalid
+                liftThree(first, invalid, missing) shouldBe invalid
+                liftThree(first, second, missing) shouldBe missing
+            }
+        }
+
         context("as Bifunctor") {
             val law = BifunctorLaw(object : EitherBifunctor {})
             val f = { s: String -> s + "!" }
