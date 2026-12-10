@@ -10,6 +10,6 @@ interface ListKMonad: Monad<ListK.T>, ListKApplicative, ListKFunctor {
   }
 
   override fun <A, B> bind(f: (A) -> K1<ListK.T, B>, v: K1<ListK.T, A>): ListK<B> {
-    return ListK.narrow(super.bind(f, v))
+    return ListK(ListK.narrow(v).value.flatMap { ListK.narrow(f(it)).value })
   }
 }

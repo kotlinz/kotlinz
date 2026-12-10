@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K2
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
 /**
@@ -25,5 +26,9 @@ interface Bifoldable<T> {
    * @param type the monoid class; it must have a no-arg constructor.
    */
   fun <A, B, M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (A) -> M, g: (B) -> M, v: K2<T, A, B>): M =
-    bifoldLeft(Monoid.mzero(type), { acc: M, a: A -> Monoid.op(type, acc, f(a)) }, { acc: M, b: B -> Monoid.op(type, acc, g(b)) }, v)
+    bifoldMap(MonoidOf.from(type), f, g, v)
+
+  /** Maps each side with [f] or [g] and combines the results in left-fold order using [monoid]. */
+  fun <A, B, M> bifoldMap(monoid: MonoidOf<M>, f: (A) -> M, g: (B) -> M, v: K2<T, A, B>): M =
+    bifoldLeft(monoid.empty, { acc, a -> monoid.combine(acc, f(a)) }, { acc, b -> monoid.combine(acc, g(b)) }, v)
 }

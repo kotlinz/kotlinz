@@ -126,6 +126,13 @@ check(ListK.narrow(describe(object : ListKFunctor {}, listKOf(1, 2))) == listKOf
 
 See [Higher-kinded types and conventions](docs/hkt.md) for how the encoding works.
 
+## Configuration
+
+Kotlinz uses no runtime configuration files or environment variables. Pass settings and behavior
+through its Kotlin APIs. For example, supply shared application settings as the argument to
+[`Reader.run`](docs/data-types.md#reader), or pass a `SemigroupOf` to
+[`Validated.liftA2`](docs/data-types.md#validated) to choose how validation errors are combined.
+
 ## Highlights
 
 ### Monad comprehension with `fx`
