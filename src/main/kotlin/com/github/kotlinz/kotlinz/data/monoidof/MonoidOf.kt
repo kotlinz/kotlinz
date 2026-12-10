@@ -16,7 +16,13 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * strings.combine("foo", "bar") // "foobar"
  * ```
  */
-class MonoidOf<A>(val empty: A, val combine: (A, A) -> A): K1<MonoidOf.T, A> {
+class MonoidOf<A> private constructor(
+  val combine: (A, A) -> A,
+  private val identity: () -> A
+): K1<MonoidOf.T, A> {
+  constructor(empty: A, combine: (A, A) -> A) : this(combine, { empty })
+
+  val empty: A get() = identity()
   /** Higher-kinded witness tag for [MonoidOf]. */
   class T
 
@@ -25,6 +31,8 @@ class MonoidOf<A>(val empty: A, val combine: (A, A) -> A): K1<MonoidOf.T, A> {
     fun <A> narrow(v: K1<T, A>): MonoidOf<A> = v as MonoidOf<A>
     /** Builds a dictionary from a [Monoid] implementation class. */
     fun <A: Monoid<*, A>> from(type: Class<A>): MonoidOf<A> = MonoidOf(Monoid.mzero(type)) { a, b -> Monoid.op(type, a, b) }
+    internal fun <A: Monoid<*, A>> fromClass(type: Class<A>): MonoidOf<A> =
+      MonoidOf({ a, b -> Monoid.op(type, a, b) }, { Monoid.mzero(type) })
   }
 
   // Invariant
