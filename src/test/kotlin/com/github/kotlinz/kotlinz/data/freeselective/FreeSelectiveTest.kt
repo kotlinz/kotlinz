@@ -13,6 +13,7 @@ import com.github.kotlinz.kotlinz.law.FunctorLaw
 import com.github.kotlinz.kotlinz.law.SelectiveLaw
 import com.github.kotlinz.kotlinz.type.monad.MonadSelective
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -80,13 +81,23 @@ class FreeSelectiveTest : DescribeSpec({
             val s = FreeSelective.selective<Read.T>()
             val program = FreeSelective.narrow(s.ifS(read("verbose") { it == "yes" }, read("log") { it }, FreeSelective.pure("quiet")))
 
-            it("should skip the branch not taken when interpreted") {
+            it("should use only the selected Maybe result") {
                 Maybe.narrow(program.foldMap(config(mapOf("verbose" to "no")), object : MaybeSelective {})) shouldBe Maybe.Just("quiet")
                 Maybe.narrow(program.foldMap(config(mapOf("verbose" to "yes", "log" to "on")), object : MaybeSelective {})) shouldBe Maybe.Just("on")
                 Maybe.narrow(program.foldMap(config(mapOf("verbose" to "yes")), object : MaybeSelective {})) shouldBe Maybe.None<String>()
             }
 
-            it("should run only the selected instructions in a monad") {
+            it("should translate a discarded Maybe branch eagerly") {
+                val log = read<String>("log") { error("log was parsed") }
+                val failingProgram = FreeSelective.narrow(s.ifS(read("verbose") { it == "yes" }, log, FreeSelective.pure("quiet")))
+                val values = mapOf("verbose" to "no", "log" to "on")
+
+                shouldThrow<IllegalStateException> {
+                    failingProgram.foldMap(config(values), object : MaybeSelective {})
+                }.message shouldBe "log was parsed"
+            }
+
+            it("should run only the selected deferred State effects") {
                 val monad = object : MonadSelective<Trace>, StateMonad<List<String>> {}
                 State.narrow(program.foldMap(trace(mapOf("verbose" to "no")), monad)).run(listOf()) shouldBe Pair("quiet", listOf("verbose"))
                 State.narrow(program.foldMap(trace(mapOf("verbose" to "yes", "log" to "on")), monad)).run(listOf()) shouldBe
