@@ -150,8 +150,11 @@ check(Ior.left<ListMonoid, Int>(ListMonoid(listOf("fatal"))).bind(warnings) { st
 
 ### Eval
 
-A memoized lazy value. `Eval.now(v)` is already evaluated, `Eval.later { ... }` runs the thunk once on first access
-of `value`. `Monad`, `Comonad`, `MonadRec`, `MonadFix`. Note that `bind` itself is not trampolined, so very deep `bind` chains
+A memoized lazy value. `Eval.now(v)` is already evaluated, and `Eval.later { ... }` defers the thunk until the first read
+of `value`. If the thunk throws, the read propagates the exception and the next read evaluates the thunk again.
+The first successful result is cached and returned on every subsequent read.
+
+`Monad`, `Comonad`, `MonadRec`, `MonadFix`. Note that `bind` itself is not trampolined, so very deep `bind` chains
 can still overflow the stack; use `MonadRec.tailRecM` (or `Free` interpreted into `Eval`) for unbounded loops.
 
 ```kotlin
