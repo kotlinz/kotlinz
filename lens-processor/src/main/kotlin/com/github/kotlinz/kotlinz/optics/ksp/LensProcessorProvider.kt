@@ -11,6 +11,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.symbol.Origin
 import com.google.devtools.ksp.symbol.Visibility
 
 class LensProcessorProvider : SymbolProcessorProvider {
@@ -55,7 +56,15 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
 
     val constructorNames = constructor.parameters.mapNotNull { it.name?.asString() }.toSet()
     val properties = model.declarations.filterIsInstance<KSPropertyDeclaration>()
-      .filter { it.simpleName.asString() in constructorNames && it.isAccessible() }
+      .filter { it.simpleName.asString() in constructorNames && it.isAccessible() }.toList()
+    val suppliedNames = properties.map { it.simpleName.asString() }.toSet()
+    if (suppliedNames.isNotEmpty() && suppliedNames != constructorNames && model.hasCopyOverload(suppliedNames)) {
+      environment.logger.error(
+        "@GenerateLenses cannot disambiguate a copy overload with inaccessible constructor properties.",
+        model,
+      )
+      return
+    }
     val visibility = if ((scopes + constructor).any { it.getVisibility() == Visibility.INTERNAL }) "internal" else "public"
     val sourceType = (packageName.split('.').filter { it.isNotEmpty() } + names).joinToString(".") { it.escaped() }
     environment.codeGenerator.createNewFile(Dependencies(false, file), packageName, objectName)
@@ -65,24 +74,40 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
   private val generatedNames = mutableSetOf<String>()
 }
 
+private fun KSClassDeclaration.hasCopyOverload(suppliedNames: Set<String>): Boolean =
+  getAllFunctions().any { function ->
+    function.simpleName.asString() == "copy" && function.origin != Origin.SYNTHETIC &&
+      function.extensionReceiver == null && function.isAccessible() &&
+      function.parameters.mapNotNull { it.name?.asString() }.containsAll(suppliedNames) &&
+      function.parameters.all { it.name?.asString() in suppliedNames || it.hasDefault || it.isVararg }
+  }
+
 private fun renderLenses(
   packageName: String,
   objectName: String,
   sourceType: String,
   visibility: String,
-  properties: Sequence<KSPropertyDeclaration>,
+  properties: List<KSPropertyDeclaration>,
 ): String = buildString {
   if (packageName.isNotEmpty()) {
     appendLine("package " + packageName.split('.').joinToString(".") { it.escaped() })
     appendLine()
   }
   appendLine("$visibility object ${objectName.escaped()} {")
+  val members = properties.map { it.simpleName.asString().escaped() }
   properties.forEach { property ->
     val member = property.simpleName.asString().escaped()
     val memberVisibility = if (property.getVisibility() == Visibility.INTERNAL) "internal" else "public"
     appendLine("  $memberVisibility val $member = fieldLens(")
     appendLine("    get = { source: $sourceType -> source.$member },")
-    appendLine("    set = { source, value -> source.copy($member = value) },")
+    appendLine("    set = { source, value ->")
+    appendLine("      source.copy(")
+    members.forEach { argument ->
+      val value = if (argument == member) "value" else "source.$argument"
+      appendLine("        $argument = $value,")
+    }
+    appendLine("      )")
+    appendLine("    },")
     appendLine("  )")
   }
   appendLine("}")

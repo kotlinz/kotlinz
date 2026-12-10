@@ -26,7 +26,19 @@ internal object Settings {
   data class Override(internal val `when`: String?, val enabled: Boolean)
 }
 
+@GenerateLenses
+data class User(val name: String, val active: Boolean) {
+  fun copy(name: String): User = User(name, false)
+}
+
 class GeneratedLensTest : FunSpec({
+  test("generated setters preserve other fields when copy is overloaded") {
+    val original = User("Ann", true)
+
+    check(original.copy(name = "Bob") == User("Bob", false))
+    check(UserLenses.name.set("Bob")(original) == User("Bob", true))
+  }
+
   test("generated lenses compose with a list traversal and preserve other fields") {
     val original = Order(listOf(LineItem("A", 12), LineItem("B", null)), "reference")
     val prices = OrderLenses.items andThen Traversal.list<LineItem, LineItem>() andThen LineItemLenses.price

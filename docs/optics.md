@@ -134,6 +134,10 @@ properties, preserving nullable types and internal visibility. Annotated classes
 their enclosing declarations, and their primary constructors must be public or
 internal. This release supports non-generic data classes.
 
+Setters pass all accessible constructor properties to `copy`. If a class has
+inaccessible constructor properties and a custom `copy` overload that accepts
+the same named arguments, the processor reports an error.
+
 <!-- nocheck -->
 ```kotlin
 import com.github.kotlinz.kotlinz.optics.GenerateLenses
