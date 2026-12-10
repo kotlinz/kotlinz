@@ -41,6 +41,50 @@ class Function1Test : DescribeSpec({
             it("should satisfy laws") { ApplicativeLaw(monad, ::function1Eq).assertSatisfyingApplicativeLaw(m, 1, u, v) { it.toString() } }
         }
 
+        context("applicative lifting") {
+            it("should transform the wrapped function's output with liftA") {
+                val lifted = Function1.liftA<Int, Int, String> { "result=$it" }(m)
+
+                lifted(2) shouldBe "result=5"
+                lifted(-4) shouldBe "result=-1"
+            }
+
+            it("should combine two functions of the same input with liftA2") {
+                val doubled = Function1 { input: Int -> input * 2 }
+                val lifted = Function1.liftA2<Int, Int, Int, Int>(Int::minus)(m, doubled)
+
+                lifted(2) shouldBe 1
+                lifted(5) shouldBe -2
+            }
+
+            it("should defer all three functions and combine their results in argument order with liftA3") {
+                val calls = mutableListOf<Pair<String, Int>>()
+                fun part(name: String) = Function1 { input: Int ->
+                    calls += name to input
+                    "$name$input"
+                }
+
+                val lifted = Function1.liftA3<Int, String, String, String, String> { a, b, c -> "$a/$b/$c" }(
+                    part("a"), part("b"), part("c")
+                )
+
+                calls shouldBe emptyList()
+                lifted(7) shouldBe "a7/b7/c7"
+                calls shouldBe listOf("a" to 7, "b" to 7, "c" to 7)
+            }
+
+            it("should propagate an input function's exception without running later functions") {
+                val failure = IllegalArgumentException("invalid input")
+                val invalid = Function1<Int, Int> { throw failure }
+                val unused = Function1<Int, Int> { error("Unexpected third function call") }
+                val lifted = Function1.liftA3<Int, Int, Int, Int, Int> { _, _, _ -> error("Unexpected combination") }(
+                    m, invalid, unused
+                )
+
+                runCatching { lifted(7) }.exceptionOrNull() shouldBe failure
+            }
+        }
+
         context("as Monad") {
             it("should satisfy left identity") { function1Eq(monad.bind(f, monad.pure(1)), f(1)) shouldBe true }
             it("should satisfy right identity") { function1Eq(monad.bind({ monad.pure(it) }, m), m) shouldBe true }
