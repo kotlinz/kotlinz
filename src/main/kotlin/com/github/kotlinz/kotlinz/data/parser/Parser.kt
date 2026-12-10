@@ -95,29 +95,50 @@ class Parser<A> private constructor(
     }
 
     private fun runBind(root: ParserBind, input: String, position: Int, work: ParseWork): ParseResult<Any?> {
-      val pending = ArrayDeque<ParserBind>()
+      val pending = ArrayDeque<BindFrame>()
       pending.addLast(root)
       var source = narrow(root.source)
-      // Descend through the left operands, charging each bind before its source.
-      while (true) {
-        val binding = source.binding ?: break
-        work.charge(position)?.let { return it }
-        pending.addLast(binding)
-        source = narrow(binding.source)
-      }
+      var offset = position
 
-      val diagnostics = ParseDiagnostics()
-      var result = source.run(input, position)
-      diagnostics.record((result as? ParseResult.Success)?.hint)
-      while (result is ParseResult.Success && pending.isNotEmpty()) {
-        val next = pending.removeLast().next(result.value)
-        result = next.run(input, result.position)
-        if (result is ParseResult.Success) {
-          diagnostics.record(result.hint)
-          if (pending.isNotEmpty()) diagnostics.discardEclipsed(result.position)
+      var diagnostics = ParseDiagnostics()
+      var continuing = false
+
+      evaluate@ while (true) {
+        val binding = source.binding
+        if (binding != null) {
+          work.charge(offset)?.let { return it }
+          if (continuing) {
+            // A bind returned by a continuation has its own hint scope.
+            pending.addLast(BindScope(diagnostics))
+            diagnostics = ParseDiagnostics()
+            continuing = false
+          }
+          pending.addLast(binding)
+          source = narrow(binding.source)
+          continue
         }
+
+        var result = source.run(input, offset)
+        if (result is ParseResult.WorkLimitExceeded) return result
+        while (pending.isNotEmpty()) {
+          when (val frame = pending.removeLast()) {
+            is ParserBind -> if (result is ParseResult.Success) {
+              diagnostics.record(result.hint)
+              if (continuing) diagnostics.discardEclipsed(result.position)
+              source = frame.next(result.value)
+              offset = result.position
+              continuing = true
+              continue@evaluate
+            }
+            is BindScope -> {
+              result = diagnostics.finishBind(result)
+              diagnostics = frame.diagnostics
+              continuing = true
+            }
+          }
+        }
+        return diagnostics.finishBind(result)
       }
-      return diagnostics.finish(result)
     }
 
     // Monad
@@ -253,5 +274,13 @@ class Parser<A> private constructor(
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }
 
-private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>)
 private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
+
+private sealed interface BindFrame
+private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
+private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
+
+private fun ParseDiagnostics.finishBind(result: ParseResult<Any?>): ParseResult<Any?> {
+  if (result is ParseResult.Success) record(result.hint)
+  return finish(result)
+}
