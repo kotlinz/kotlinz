@@ -4,18 +4,20 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.io.IO
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
+import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
 
 /**
  * Writer monad transformer: a computation in the monad [F] that also accumulates a log [W].
  *
- * [run] is `F<(value, log)>`; [monad] is the underlying monad instance and [type] the Monoid class of
- * the log. Use it to add logging to effectful computations (e.g. over `IO` or `Maybe`).
+ * [run] is `F<(value, log)>`. [monad] is the underlying monad and [logMonoid] supplies
+ * the log identity and combination. Use it to add logging to effectful computations.
  *
  * Instances: [WriterTFunctor], [WriterTApplicative], [WriterTMonad], [WriterTMonadWriter], [WriterTMonadTrans]
  * (all require a Monad for `F` and a Monoid log) and [WriterTMFunctor].
@@ -29,13 +31,53 @@ import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
  * w.run   // Identity of Pair(2, StringMonoid("ab"))
  * ```
  */
-class WriterT<F, W: Monoid<*, W>, A>(val monad: Monad<F>, val type: Class<W>, val run: K1<F, Pair<A, W>>) : K3<WriterT.T, F, W, A> {
+class WriterT<F, W, A> internal constructor(
+    val monad: Monad<F>,
+    val logMonoid: MonoidOf<W>,
+    private val logClass: Class<W>?,
+    val run: K1<F, Pair<A, W>>
+) : K3<WriterT.T, F, W, A> {
+    constructor(monad: Monad<F>, logMonoid: MonoidOf<W>, run: K1<F, Pair<A, W>>) : this(monad, logMonoid, null, run)
+
+    /** Creates a class-backed transformer using the supplied Monoid class. */
+    constructor(monad: Monad<F>, type: Class<W>, run: K1<F, Pair<A, W>>) :
+        this(monad, MonoidOf.fromLegacyClass(type), type, run)
+
+    /** The Monoid class for a class-backed transformer. Throws for dictionary-backed transformers. */
+    val type: Class<W> get() = checkNotNull(logClass) { "This transformer uses a monoid dictionary" }
     /** Higher-kinded witness for [WriterT]. */
     class T
 
     companion object {
+        operator fun <F, W: Monoid<*, W>, A> invoke(monad: Monad<F>, type: Class<W>, run: K1<F, Pair<A, W>>): WriterT<F, W, A> =
+            WriterT(monad, MonoidOf.fromClass(type), type, run)
+
+        fun <F, W> instance(monad: Monad<F>, logMonoid: MonoidOf<W>): MonadWriter<K2<T, F, W>, W> =
+            WriterTInstance(monad, logMonoid)
+
+        fun <F, W, A> pure(monad: Monad<F>, logMonoid: MonoidOf<W>, v: A): WriterT<F, W, A> =
+            WriterTInstance(monad, logMonoid).pure(v)
+
+        fun <F, W, A> join(monad: Monad<F>, logMonoid: MonoidOf<W>, v: K1<K2<T, F, W>, K1<K2<T, F, W>, A>>): WriterT<F, W, A> =
+            WriterTInstance(monad, logMonoid).join(v)
+
+        fun <F, W, A> fx(monad: Monad<F>, logMonoid: MonoidOf<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): WriterT<F, W, A> =
+            narrow(instance(monad, logMonoid).fx(block))
+
+        fun <F, W, A> writer(monad: Monad<F>, logMonoid: MonoidOf<W>, v: Pair<A, W>): WriterT<F, W, A> =
+            WriterT(monad, logMonoid, monad.pure(v))
+
+        fun <F, W> tell(monad: Monad<F>, logMonoid: MonoidOf<W>, w: W): WriterT<F, W, Unit> =
+            writer(monad, logMonoid, Pair(Unit, w))
+
+        fun <F, W, A> lift(monad: Monad<F>, logMonoid: MonoidOf<W>, v: K1<F, A>): WriterT<F, W, A> =
+            WriterTInstance(monad, logMonoid).lift(v)
+
+        fun <F, W, A> liftIO(monad: MonadIO<F>, logMonoid: MonoidOf<W>, v: IO<A>): WriterT<F, W, A> =
+            lift(monad, logMonoid, monad.liftIO(v))
+
         /** Downcasts a higher-kinded value to [WriterT]. */
-        fun <F, W: Monoid<*, W>, A> narrow(v: K1<K2<T, F, W>, A>): WriterT<F, W, A> = v as WriterT<F, W, A>
+        fun <F, W, A> narrow(v: K1<K2<T, F, W>, A>): WriterT<F, W, A> = v as WriterT<F, W, A>
 
         // Monad
         /** Wraps [v] with an empty log. */
@@ -84,15 +126,10 @@ class WriterT<F, W: Monoid<*, W>, A>(val monad: Monad<F>, val type: Class<W>, va
 
     // MFunctor
     /** Swaps the base monad using [nt]; [target] is the monad of the new base. */
-    fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): WriterT<G, W, A> {
-        val type = this.type
-        return object: WriterTMFunctor<F, G, W> {
-            override val target = target
-            override val type = type
-        }.hoist(nt, this)
-    }
+    fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): WriterT<G, W, A> =
+        WriterT(target, logMonoid, logClass, nt(run))
 
-    private fun instance() = instance(monad, type)
+    private fun instance() = WriterTInstance(monad, logMonoid, logClass)
 
     /** Two transformers are equal when their underlying `F<(value, log)>` values are equal. */
     override fun equals(other: Any?): Boolean = other is WriterT<*, *, *> && run == other.run

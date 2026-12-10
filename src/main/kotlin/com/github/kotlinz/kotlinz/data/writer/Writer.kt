@@ -2,16 +2,16 @@ package com.github.kotlinz.kotlinz.data.writer
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.group.Monoid
+import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 
 /**
  * A computation producing a value [A] together with an accumulated log [W].
  *
- * The log is a [Monoid]; sequencing writers combines their logs. Use it for logging, collecting
- * metrics or building up output alongside a pure computation. [run] holds `(value, log)` and [type]
- * is the Monoid class used for `mzero`/`op`.
+ * [run] holds `(value, log)`. [logMonoid] supplies the identity and combines logs during sequencing.
  *
  * Instances: [WriterFunctor], [WriterApplicative], [WriterMonad], [WriterApplicativeOps],
  * [WriterMonadOps], [WriterMonadWriter].
@@ -22,13 +22,42 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * w.run   // Pair(42, StringMonoid("start;done;"))
  * ```
  */
-class Writer<W: Monoid<*, W>, A> (val type: Class<W>, val run: Pair<A, W>) : K2<Writer.T, W, A> {
+class Writer<W, A> internal constructor(
+    val logMonoid: MonoidOf<W>,
+    private val logClass: Class<W>?,
+    val run: Pair<A, W>
+) : K2<Writer.T, W, A> {
+    constructor(logMonoid: MonoidOf<W>, run: Pair<A, W>) : this(logMonoid, null, run)
+
+    /** Creates a class-backed writer using the supplied Monoid class. */
+    constructor(type: Class<W>, run: Pair<A, W>) :
+        this(MonoidOf.fromLegacyClass(type), type, run)
+
+    /** The Monoid class for a class-backed writer. Throws for dictionary-backed writers. */
+    val type: Class<W> get() = checkNotNull(logClass) { "This writer uses a monoid dictionary" }
     /** Higher-kinded witness for [Writer]. */
     class T
 
     companion object {
+        operator fun <W: Monoid<*, W>, A> invoke(type: Class<W>, run: Pair<A, W>): Writer<W, A> =
+            Writer(MonoidOf.fromClass(type), type, run)
+
+        fun <W> instance(logMonoid: MonoidOf<W>): MonadWriter<K1<T, W>, W> = WriterInstance(logMonoid)
+
+        fun <W, A> pure(logMonoid: MonoidOf<W>, v: A): Writer<W, A> = WriterInstance(logMonoid).pure(v)
+
+        fun <W, A> join(logMonoid: MonoidOf<W>, v: K1<K1<T, W>, K1<K1<T, W>, A>>): Writer<W, A> =
+            WriterInstance(logMonoid).join(v)
+
+        fun <W, A> fx(logMonoid: MonoidOf<W>, block: suspend MonadScope<K1<T, W>>.() -> A): Writer<W, A> =
+            narrow(instance(logMonoid).fx(block))
+
+        fun <W, A> writer(logMonoid: MonoidOf<W>, v: Pair<A, W>): Writer<W, A> = Writer(logMonoid, v)
+
+        fun <W> tell(logMonoid: MonoidOf<W>, w: W): Writer<W, Unit> = writer(logMonoid, Pair(Unit, w))
+
         /** Downcasts a higher-kinded value to [Writer]. */
-        fun <W: Monoid<*, W>, A> narrow(v: K1<K1<T, W>, A>) = v as Writer<W, A>
+        fun <W, A> narrow(v: K1<K1<T, W>, A>) = v as Writer<W, A>
 
         // Monad
         /** Wraps [v] with an empty log. */
@@ -72,14 +101,13 @@ class Writer<W: Monoid<*, W>, A> (val type: Class<W>, val run: Pair<A, W>) : K2<
     infix fun <B> ap(f: Writer<W, (A) -> B>): Writer<W, B> = monad.ap(f, this)
     /** Sequences [f], combining logs. */
     infix fun <B> bind(f: (A) -> Writer<W, B>): Writer<W, B> = monad.bind(f, this)
-    private val monad = object: WriterMonad<W> { override val type = this@Writer.type }
+    private val monad = WriterInstance(logMonoid, logClass)
 
     // MonadWriter
     /** Exposes the log alongside the value. */
-    fun listen(): Writer<W, Pair<A, W>> = monadWriter.listen(this)
+    fun listen(): Writer<W, Pair<A, W>> = monad.listen(this)
     /** Transforms the log with [f]. */
-    infix fun censor(f: (W) -> W): Writer<W, A> = narrow(monadWriter.censor(f, this))
-    private val monadWriter = object: WriterMonadWriter<W> { override val type = this@Writer.type }
+    infix fun censor(f: (W) -> W): Writer<W, A> = narrow(monad.censor(f, this))
 
     /** Maps both the log and the value. */
     fun <V: Monoid<*, V>, B> bimap(f: (W) -> V, g: (A) -> B): Writer<V, B> {
@@ -87,6 +115,13 @@ class Writer<W: Monoid<*, W>, A> (val type: Class<W>, val run: Pair<A, W>) : K2<
         val mappedLog = f(log)
         return Writer(mappedLog.javaClass, Pair(g(value), mappedLog))
     }
+    /** Maps both components using the supplied dictionary for the new log. */
+    fun <V, B> bimap(logMonoid: MonoidOf<V>, f: (W) -> V, g: (A) -> B): Writer<V, B> =
+        Writer(logMonoid, Pair(g(run.first), f(run.second)))
+
+    /** Maps the log using the supplied dictionary. */
+    fun <V> first(logMonoid: MonoidOf<V>, f: (W) -> V): Writer<V, A> = bimap(logMonoid, f) { it }
+
     /** Maps the log. */
     infix fun <V: Monoid<*, V>> first(f: (W) -> V): Writer<V, A> = bimap(f) { it }
     /** Maps the value, keeping the log. */
