@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.zipper
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.nonemptylist.NonEmptyList
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
@@ -113,6 +114,8 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
   fun <B> foldr(initial: B, f: (A, B) -> B): B = traversable.foldr(initial, f, this)
   /** Maps every element into the Monoid [M] and combines the results. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = traversable.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = traversable.foldMap(monoid, f, this)
   /** Reduces all elements left to right without an initial value. */
   fun reduceLeft(f: (A, A) -> A): A = traversable.reduceLeft(f, this)
   /** Maps every element into the Semigroup [type] and combines the results. */

@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.tree
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -100,6 +101,8 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
   fun <B> foldr(initial: B, f: (A, B) -> B): B = traversable.foldr(initial, f, this)
   /** Maps each node into the Monoid [M] and combines the results in pre-order. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = traversable.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = traversable.foldMap(monoid, f, this)
 
   // Traversable
   /** Applies an effectful [f] to each node in pre-order and collects the results inside [applicative]. */

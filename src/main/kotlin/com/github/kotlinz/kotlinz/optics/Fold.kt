@@ -45,7 +45,7 @@ fun <F, A> Fold.Companion.fromFoldable(foldable: Foldable<F>): Fold<K1<F, A>, A>
   override fun <B> firstMappedFocus(s: K1<F, A>, f: (A) -> Maybe<B>): Maybe<B> = foldable.firstMap(s, f)
 
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, K1<F, A>, K1<F, A>> =
-    Forget { fa -> foldable.foldl(monoid.empty, { acc, a -> monoid.combine(acc, pab.run(a)) }, fa) }
+    Forget { fa -> foldable.foldMap(monoid, pab.run, fa) }
 }
 
 /** Maps every focus with [f] and combines the results with [monoid]. */
