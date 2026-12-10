@@ -31,6 +31,7 @@ class Parser<A> private constructor(
   evaluate: (String, Int, ParseWork) -> ParseResult<A>,
   private val binding: ParserBind?,
   private val labeling: ParserLabel<A>? = null,
+  private val alternative: ParserOrElse<A>? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
 
@@ -57,6 +58,42 @@ class Parser<A> private constructor(
 
     internal fun <A> withWork(evaluate: (String, Int, ParseWork) -> ParseResult<A>): Parser<A> =
       Parser(evaluate, null)
+
+    internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> {
+      val alternative = ParserOrElse(left, right)
+      return Parser({ input, position, work -> runOrElse(alternative, input, position, work) }, null, alternative = alternative)
+    }
+
+    private fun <A> runOrElse(
+      root: ParserOrElse<A>,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<A> {
+      // The root is already charged by run. Charge nested wrappers before descending into them.
+      val pending = ArrayDeque<Parser<A>>()
+      pending.addLast(root.right)
+      var branch = root.left
+      var diagnostics: ParseDiagnostics? = null
+      while (true) {
+        val alternative = branch.alternative
+        if (alternative != null) {
+          work.charge(position)?.let { return it }
+          pending.addLast(alternative.right)
+          branch = alternative.left
+          continue
+        }
+
+        val result = branch.run(input, position)
+        if (result !is ParseResult.Failure || pending.isEmpty()) {
+          if (result is ParseResult.Success) diagnostics?.record(result.hint)
+          return diagnostics?.finish(result) ?: result
+        }
+        val failures = diagnostics ?: ParseDiagnostics().also { diagnostics = it }
+        failures.record(result.error)
+        branch = pending.removeLast()
+      }
+    }
 
     private fun runBind(root: ParserBind, input: String, position: Int, work: ParseWork): ParseResult<Any?> {
       val pending = ArrayDeque<ParserBind>()
@@ -212,7 +249,7 @@ class Parser<A> private constructor(
     val labeling = ParserLabel(this, name)
     return Parser({ input, position, work ->
       runLabel(labeling, input, position, work)
-    }, null, labeling)
+    }, null, labeling = labeling)
   }
 
   /**
@@ -240,3 +277,5 @@ class Parser<A> private constructor(
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>)
 
 private class ParserLabel<A>(val source: Parser<A>, val name: String)
+
+private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)

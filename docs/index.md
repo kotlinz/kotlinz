@@ -70,7 +70,11 @@ features:
 
 ## Install
 
-Kotlinz is published on [JitPack](https://jitpack.io/#kotlinz/kotlinz):
+To run the example below, [build from source](./getting-started.md#build-from-source).
+It uses `Maybe.fx`, which is absent from the `0.3.0` tag.
+
+To install a tagged version from [JitPack](https://jitpack.io/#kotlinz/kotlinz), replace `$version`
+with the tag you want to use:
 
 ```kotlin
 repositories {

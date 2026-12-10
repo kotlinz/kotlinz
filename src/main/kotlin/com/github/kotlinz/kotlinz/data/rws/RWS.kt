@@ -4,7 +4,7 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.K4
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
 /**
@@ -39,7 +39,10 @@ class RWS<R, W: Monoid<*, W>, S, A>(val type: Class<W>, val run: (R, S) -> Tripl
     fun <R, W: Monoid<*, W>, S, A> join(type: Class<W>, v: K1<K3<T, R, W, S>, K1<K3<T, R, W, S>, A>>): RWS<R, W, S, A> = monad<R, W, S>(type).join(v)
     private fun <R, W: Monoid<*, W>, S> monad(type: Class<W>) = object: RWSMonad<R, W, S> { override val type = type }
     /** Runs a monad comprehension in [RWS]. */
-    fun <R, W: Monoid<*, W>, S, A> fx(type: Class<W>, block: suspend MonadScope<K3<T, R, W, S>>.() -> A): RWS<R, W, S, A> = narrow(monad<R, W, S>(type).fx(block))
+    fun <R, W: Monoid<*, W>, S, A> fx(type: Class<W>, block: suspend MonadScope<K3<T, R, W, S>>.() -> A): RWS<R, W, S, A> = RWS(type) { environment, initial ->
+      val scope = RWSFxScope(type, environment, initial)
+      Triple(scope.runFx(block), scope.state, scope.log)
+    }
 
     // ApplicativeOps
     /** Lifts a unary function into [RWS] using the Applicative instance. */
@@ -102,4 +105,22 @@ class RWS<R, W: Monoid<*, W>, S, A>(val type: Class<W>, val run: (R, S) -> Tripl
   fun eval(r: R, s: S): Pair<A, W> = run(r, s).let { Pair(it.first, it.third) }
   /** Runs the computation and returns the final state and the log. */
   fun exec(r: R, s: S): Pair<S, W> = run(r, s).let { Pair(it.second, it.third) }
+}
+
+private class RWSFxScope<R, W: Monoid<*, W>, S>(
+  private val type: Class<W>,
+  private val environment: R,
+  initial: S,
+) : MonadScope<K3<RWS.T, R, W, S>> {
+  var state: S = initial
+    private set
+  var log: W = Monoid.mzero(type)
+    private set
+
+  override suspend fun <A> K1<K3<RWS.T, R, W, S>, A>.bind(): A {
+    val (value, nextState, nextLog) = RWS.narrow(this).run(environment, state)
+    log = Monoid.op(type, log, nextLog)
+    state = nextState
+    return value
+  }
 }

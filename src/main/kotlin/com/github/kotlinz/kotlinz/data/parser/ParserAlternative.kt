@@ -18,10 +18,6 @@ import com.github.kotlinz.kotlinz.type.applicative.Alternative
 interface ParserAlternative: Alternative<Parser.T>, ParserApplicative {
   override fun <A> empty(): Parser<A> = Parser { _, position -> ParseResult.Failure(ParseError(position, emptySet())) }
 
-  override fun <A> orElse(v1: K1<Parser.T, A>, v2: K1<Parser.T, A>): Parser<A> = Parser { input, position ->
-    when (val r1 = Parser.narrow(v1).run(input, position)) {
-      is ParseResult.Success, is ParseResult.WorkLimitExceeded -> r1
-      is ParseResult.Failure -> r1.error.prependTo(Parser.narrow(v2).run(input, position))
-    }
-  }
+  override fun <A> orElse(v1: K1<Parser.T, A>, v2: K1<Parser.T, A>): Parser<A> =
+    Parser.alternative(Parser.narrow(v1), Parser.narrow(v2))
 }

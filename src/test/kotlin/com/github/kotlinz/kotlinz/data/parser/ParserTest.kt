@@ -70,6 +70,31 @@ class ParserTest : DescribeSpec({
                 observe(alt.orElse(alt.orElse(x, y), z)) shouldBe observe(alt.orElse(x, alt.orElse(y, z)))
             }
 
+            it("should reach the first branch of a long left-associated chain within its exact budget") {
+                val size = 100_000
+                val unused = Parser<Char> { _, _ -> error("Unexpected fallback invocation") }
+                val parser = (1..size).fold(a) { acc, _ -> acc orElse unused }
+
+                parser.parse("a", workLimit = size) shouldBe ParseResult.WorkLimitExceeded(0, size)
+                parser.parse("a", workLimit = size + 1) shouldBe ParseResult.Success('a', 1)
+            }
+
+            it("should backtrack through a long left-associated chain and retain furthest failures as a hint") {
+                val first = a keepRight Parser.fail<Char>("first")
+                val last = a keepRight Parser.fail<Char>("last")
+                val parser = (1..100_000).fold(first) { acc, _ -> acc orElse b } orElse last orElse Parser.pure('x')
+
+                parser.parse("a") shouldBe ParseResult.Success('x', 0, ParseError(1, setOf("first", "last")))
+            }
+
+            it("should merge tied expectations in branch order when a long right-associated chain fails") {
+                val parser = (1..100_000).fold(b) { acc, _ -> a orElse acc }
+
+                val result = parser.parse("z")
+                result shouldBe ParseResult.Failure(ParseError(0, setOf("'a'", "'b'")))
+                (result as ParseResult.Failure).error.expected.toList() shouldBe listOf("'a'", "'b'")
+            }
+
             it("should preserve the furthest failure without expectations across groupings") {
                 val first = a keepRight Parser.fail<Char>("first")
                 val empty = Parser.string("ab") keepRight Parser.empty<Char>()
@@ -518,6 +543,13 @@ class ParserTest : DescribeSpec({
 
             it("should describe errors with line and column") {
                 ParseError(4, setOf("'a'", "'b'")).describe("xy\nzw") shouldBe "line 2, column 2: expected 'a' or 'b'"
+            }
+
+            it("should describe a failure at a negative starting offset") {
+                val input = "a"
+                val result = Parser.char('a').run(input, -2) as ParseResult.Failure
+
+                result.error.describe(input) shouldBe "invalid offset -2: expected 'a'"
             }
         }
 
