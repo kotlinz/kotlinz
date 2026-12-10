@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.5.0"
+    kotlin("jvm") version "2.4.21"
     jacoco
     `maven-publish`
     id("pl.allegro.tech.build.axion-release") version "1.21.5"
