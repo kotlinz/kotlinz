@@ -45,7 +45,7 @@ class ListKAlignTest : DescribeSpec({
                 semialign.align(xs, ys) shouldBe listKOf(Ior.left(3), Ior.left(2), Ior.both(1, 10))
             }
 
-            it("should read both inputs before invoking alignWith callbacks") {
+            it("should preserve the original values when callbacks clear the source lists") {
                 val left = LinkedList(listOf(1, 2))
                 val right = LinkedList(listOf(10, 20, 30))
 
@@ -57,25 +57,33 @@ class ListKAlignTest : DescribeSpec({
             }
 
             it("should align linked lists in order without indexed reads") {
-                val short = linkedListKOf(null, 2)
-                val long = linkedListKOf(10, null, 30, null)
-
-                (long align short) shouldBe listKOf<Ior<Int?, Int?>>(
+                val short = linkedListOf(null, 2)
+                val long = linkedListOf(10, null, 30, null)
+                val leftAligned = listOf<Ior<Int?, Int?>>(
                     Ior.both(10, null), Ior.both(null, 2), Ior.left(30), Ior.left(null)
                 )
+                val rightAligned = listOf<Ior<Int?, Int?>>(
+                    Ior.both(null, 10), Ior.both(2, null), Ior.right(30), Ior.right(null)
+                )
+
+                alignLists(long, short) shouldBe leftAligned
+                alignLists(short, long) shouldBe rightAligned
+
+                (long.toListK() align short.toListK()) shouldBe leftAligned.toListK()
 
                 val aligned = mutableListOf<Ior<Int?, Int?>>()
-                short.alignWith(long) {
+                short.toListK().alignWith(long.toListK()) {
                     aligned.add(it)
                     aligned.size
                 } shouldBe listKOf(1, 2, 3, 4)
-                aligned shouldBe listOf<Ior<Int?, Int?>>(
-                    Ior.both(null, 10), Ior.both(2, null), Ior.right(30), Ior.right(null)
-                )
+                aligned shouldBe rightAligned
             }
 
             it("should align a singleton linked list without indexed reads") {
-                val singleton = linkedListKOf(1)
+                val values = linkedListOf(1)
+                alignLists(values, emptyList<Int>()) shouldBe listOf(Ior.left(1))
+
+                val singleton = values.toListK()
                 (singleton align empty) shouldBe listKOf(Ior.left(1))
                 singleton.alignWith(empty) { it } shouldBe listKOf(Ior.left(1))
             }
@@ -108,7 +116,7 @@ class ListKAlignTest : DescribeSpec({
     }
 })
 
-private fun <A> linkedListKOf(vararg values: A): ListK<A> =
+private fun <A> linkedListOf(vararg values: A): List<A> =
     object : LinkedList<A>(values.asList()) {
         override fun get(index: Int): A = error("Unexpected indexed read at $index")
-    }.toListK()
+    }
