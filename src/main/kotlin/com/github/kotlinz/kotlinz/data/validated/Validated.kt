@@ -94,6 +94,10 @@ sealed class Validated<E, A>: K2<Validated.T, E, A> {
     /** Runs [fn] only when [fab] is `Valid(Left)`; an [Invalid] [fab] is returned as is. */
     fun <E: Semigroup<*, E>, A, B> select(type: Class<E>, fab: K1<K1<T, E>, Either<A, B>>, fn: K1<K1<T, E>, (A) -> B>): Validated<E, B> =
       object: ValidatedSelective<E> { override val type = type }.select(fab, fn)
+
+    /** Runs [fn] only when [fab] is `Valid(Left)`, using the dictionary-backed selective instance. */
+    fun <E, A, B> select(semigroup: SemigroupOf<E>, fab: K1<K1<T, E>, Either<A, B>>, fn: K1<K1<T, E>, (A) -> B>): Validated<E, B> =
+      ValidatedSelectiveOf(semigroup).select(fab, fn)
   }
 
   // Functor
