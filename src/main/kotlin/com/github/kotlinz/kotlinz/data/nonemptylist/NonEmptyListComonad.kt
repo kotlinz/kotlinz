@@ -7,19 +7,15 @@ import java.util.RandomAccess
 
 /** Comonad instance for [NonEmptyList]; [duplicate] yields the non-empty suffixes. */
 interface NonEmptyListComonad: Comonad<NonEmptyList.T>, NonEmptyListCopointed, NonEmptyListFunctor {
-  override fun <A> duplicate(v: K1<NonEmptyList.T, A>): NonEmptyList<K1<NonEmptyList.T, A>> {
-    val list = NonEmptyList.narrow(v)
-    val snapshot = ArrayList(list.tail)
-    val suffixes = snapshot.indices.map { NonEmptyList(snapshot[it], suffixTail(snapshot, it + 1)) }
-    return NonEmptyList(list, suffixes)
-  }
+  override fun <A> duplicate(v: K1<NonEmptyList.T, A>): NonEmptyList<K1<NonEmptyList.T, A>> =
+    NonEmptyList.narrow(v).duplicateSuffixes()
 
   override fun <A, B> extend(f: (K1<NonEmptyList.T, A>) -> B, v: K1<NonEmptyList.T, A>): NonEmptyList<B> {
     return NonEmptyList.narrow(fmap(f, duplicate(v)))
   }
 }
 
-private fun <A> suffixTail(snapshot: List<A>, start: Int): List<A> = when (snapshot.size - start) {
+internal fun <A> suffixTail(snapshot: List<A>, start: Int): List<A> = when (snapshot.size - start) {
   0 -> emptyList()
   1 -> listOf(snapshot[start])
   else -> SuffixTail(snapshot.subList(start, snapshot.size))

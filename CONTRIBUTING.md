@@ -13,7 +13,8 @@ so you run the same Gradle version as CI.
 This compiles the library, runs the Kotest suite, and checks lint and
 formatting. CI runs `./gradlew build publishToMavenLocal` on pull requests,
 `master`, and version tags to exercise the same Maven publication step as
-JitPack.
+JitPack. For version tags, CI also checks that the generated Maven POM version
+matches the tag.
 Kotlin compiler warnings in library sources fail the build.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
 
@@ -27,6 +28,8 @@ check through Gradle's `check` task.
 
 Run `ruby .github/tests/ci_action_pins_test.rb` to check that external GitHub
 Actions use full commit SHAs. CI runs the same check.
+Run `ruby .github/tests/ci_release_version_test.rb` with Python 3 installed to
+test the release version check locally.
 
 ## Documentation checks
 

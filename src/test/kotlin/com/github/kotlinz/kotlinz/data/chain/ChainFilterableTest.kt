@@ -28,6 +28,20 @@ class ChainFilterableTest : DescribeSpec({
                 (xs mapFilter even) shouldBe chainOf(0, 1, 2)
                 (xs collect { if (it > 2) "n$it" else null }) shouldBe chainOf("n3", "n4")
             }
+            it("should map each element once and retain Just values, including null, in order") {
+                val visited = mutableListOf<Int>()
+                val result = xs.mapFilter<String?> { value ->
+                    visited.add(value)
+                    when (value) {
+                        0, 4 -> Maybe.Just("n$value")
+                        2 -> Maybe.Just(null)
+                        else -> Maybe.None()
+                    }
+                }
+
+                visited shouldBe listOf(0, 1, 2, 3, 4)
+                result.toList() shouldBe listOf("n0", null, "n4")
+            }
             it("should apply each callback before reading the next element even when all results are dropped") {
                 val events = mutableListOf<String>()
                 val input = object : AbstractList<Int>() {

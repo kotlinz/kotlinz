@@ -81,7 +81,10 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
 
   /** Maps the result of this program without adding effects. */
   abstract infix fun <B> fmap(f: (A) -> B): FreeSelective<F, B>
-  /** Interprets every instruction into [selective] using [nt]; skipped branches are skipped by the target. */
+  /**
+   * Translates every instruction using [nt] during the fold. Each translation happens before the
+   * corresponding `select` call, and [selective] determines how to combine or skip the translated effects.
+   */
   abstract fun <G> foldMap(nt: NaturalTransformation<F, G>, selective: Selective<G>): K1<G, A>
   /** Translates the instruction set from `F` to `G` without interpreting. */
   abstract fun <G> hoist(nt: NaturalTransformation<F, G>): FreeSelective<G, A>

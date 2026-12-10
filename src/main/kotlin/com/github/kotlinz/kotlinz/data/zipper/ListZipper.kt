@@ -13,7 +13,8 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  *
  * [lefts] and [rights] are both exposed in list order, so [toList] is `lefts + focus + rights`.
  * The side lists are read-only snapshots. Adjacent positions share storage.
- * The first move from a directly constructed or edited zipper may copy the elements once.
+ * Moving after a focus edit updates only a logarithmic path in the backing tree.
+ * The first move from a zipper constructed with separate sides may combine them once.
  * Moving the cursor with [left] / [right] returns [Maybe.None] at the ends. As a comonad,
  * [duplicate] yields the zipper focused at every position, which makes [extend] a natural fit for
  * context-dependent transformations such as moving averages or cellular automata.
@@ -55,7 +56,7 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
     /** A zipper focused on [head], with [tail] to its right. */
     fun <A> of(head: A, vararg tail: A): ListZipper<A> = ListZipper(listOf(), head, tail.asList())
     /** A zipper focused on the first element of [list], or `null` when it is empty. */
-    fun <A> fromList(list: List<A>): ListZipper<A>? = if (list.isEmpty()) null else focusedAt(0, ArrayList(list))
+    fun <A> fromList(list: List<A>): ListZipper<A>? = if (list.isEmpty()) null else focusedAt(0, ZipperElements.from(list))
     /** A zipper focused on the head of [list]. */
     fun <A> fromNonEmptyList(list: NonEmptyList<A>): ListZipper<A> = ListZipper(listOf(), list.head, list.tail)
 
@@ -78,7 +79,11 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
   /** Moves the focus to the last element. */
   fun end(): ListZipper<A> = moveTo(size - 1)
   /** Moves the focus to [position], clamped to the valid range. */
-  fun moveTo(position: Int): ListZipper<A> = focusedAt(position.coerceIn(0, size - 1), sharedElements() ?: toList())
+  fun moveTo(position: Int): ListZipper<A> {
+    val target = position.coerceIn(0, size - 1)
+    val elements = updatedElements() ?: ZipperElements.from(toList())
+    return focusedAt(target, elements)
+  }
   /** Replaces the focus with `f(focus)`. */
   fun modify(f: (A) -> A): ListZipper<A> = copy(focus = f(focus))
   /** Replaces the focus with [value]. */
@@ -128,15 +133,14 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
    */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse1(apply, f, this)
 
-  private fun sharedElements(): List<A>? {
+  private fun updatedElements(): ZipperElements<A>? {
     val left = lefts as? ZipperSlice ?: return null
     val right = rights as? ZipperSlice ?: return null
     val elements = left.elements
-    // A copy can replace the focus or combine slices from different positions.
-    return elements.takeIf {
-      right.elements === it && left.offset == 0 && right.offset == index + 1 &&
-        right.size == it.size - right.offset && it[index] === focus
-    }
+    if (right.elements !== elements || left.offset != 0 ||
+      right.offset != index + 1 || right.size != elements.size - right.offset
+    ) return null
+    return elements.updated(index, focus)
   }
 }
 
@@ -144,9 +148,9 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
 fun <A> NonEmptyList<A>.toListZipper(): ListZipper<A> = ListZipper.fromNonEmptyList(this)
 
 private fun <A> snapshotSide(side: List<A>): List<A> =
-  if (side is ZipperSlice) side else ArrayList(side).let { ZipperSlice(it, 0, it.size) }
+  if (side is ZipperSlice) side else ZipperElements.from(side).let { ZipperSlice(it, 0, it.size) }
 
-private fun <A> focusedAt(index: Int, elements: List<A>): ListZipper<A> =
+private fun <A> focusedAt(index: Int, elements: ZipperElements<A>): ListZipper<A> =
   ListZipper(
     ZipperSlice(elements, 0, index),
     elements[index],
@@ -154,7 +158,7 @@ private fun <A> focusedAt(index: Int, elements: List<A>): ListZipper<A> =
   )
 
 private class ZipperSlice<A>(
-  val elements: List<A>,
+  val elements: ZipperElements<A>,
   val offset: Int,
   override val size: Int
 ) : AbstractList<A>(), RandomAccess {

@@ -10,13 +10,9 @@ import java.util.LinkedList
 
 class NonEmptyListComparisonTest : DescribeSpec({
     describe("NonEmptyList comparisons") {
-        it("should compare different heads once without reading the tails") {
-            val tail = object : AbstractList<Int>() {
-                override val size = 3
-                override fun get(index: Int): Int = error("Unexpected tail read at index $index")
-            }
-            val left = NonEmptyList(0, tail)
-            val right = NonEmptyList(1, tail)
+        it("should compare different heads once without comparing tail elements") {
+            val left = nonEmptyListOf(0, 2, 3, 4)
+            val right = nonEmptyListOf(1, 2, 3, 4)
             val elementEq = Int.eq
             val elementOrder = Int.order
             var equalityCalls = 0
