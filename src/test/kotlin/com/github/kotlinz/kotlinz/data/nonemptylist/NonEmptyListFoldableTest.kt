@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.nonemptylist
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
 import com.github.kotlinz.kotlinz.law.FoldableLaw
+import com.github.kotlinz.kotlinz.type.group.Semigroup
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import java.util.LinkedList
@@ -60,5 +61,50 @@ class NonEmptyListFoldableTest : DescribeSpec({
                 foldable.length(nonEmptyListOf(1, 2)) shouldBe 2
             }
         }
+
+        context("as Foldable1") {
+            it("should map in order and construct one semigroup for all combines") {
+                RecordingSemigroup.events.clear()
+                val list = nonEmptyListOf(1, 2, 3, 4)
+
+                val result = list.reduceMap(RecordingSemigroup::class.java, RecordingSemigroup.Companion::mapped)
+
+                result.value shouldBe "1234"
+                RecordingSemigroup.events shouldBe listOf(
+                    "map 1", "map 2", "map 3", "map 4",
+                    "construct", "combine 1 and 2", "combine 12 and 3", "combine 123 and 4",
+                )
+            }
+
+            it("should map a singleton without constructing a semigroup receiver") {
+                RecordingSemigroup.events.clear()
+                val list = nonEmptyListOf(1)
+
+                val result = list.reduceMap(RecordingSemigroup::class.java, RecordingSemigroup.Companion::mapped)
+
+                result.value shouldBe "1"
+                RecordingSemigroup.events shouldBe listOf("map 1")
+            }
+        }
     }
-})
+}) {
+    class RecordingSemigroup(val value: String) : Semigroup<String, RecordingSemigroup> {
+        constructor() : this("") {
+            events.add("construct")
+        }
+
+        override fun op(a: RecordingSemigroup, b: RecordingSemigroup): RecordingSemigroup {
+            events.add("combine ${a.value} and ${b.value}")
+            return RecordingSemigroup(a.value + b.value)
+        }
+
+        companion object {
+            val events = mutableListOf<String>()
+
+            fun mapped(value: Int): RecordingSemigroup {
+                events.add("map $value")
+                return RecordingSemigroup(value.toString())
+            }
+        }
+    }
+}

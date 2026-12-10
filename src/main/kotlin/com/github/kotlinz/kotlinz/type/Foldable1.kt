@@ -25,10 +25,13 @@ interface Foldable1<T>: Foldable<T> {
 
   /**
    * Maps every element to the semigroup `S` and combines the results left to right.
+   * Creates one semigroup instance at the first combine and reuses it for the reduction.
    * @param type the semigroup class; it must have a no-arg constructor.
    */
-  fun <A, S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S, v: K1<T, A>): S =
-    toList(v).map(f).reduce { acc, s -> Semigroup.op(type, acc, s) }
+  fun <A, S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S, v: K1<T, A>): S {
+    val semigroup by lazy(LazyThreadSafetyMode.NONE) { type.getConstructor().newInstance() }
+    return toList(v).map(f).reduce { acc, s -> semigroup.op(acc, s) }
+  }
 
   /** Returns the first element. */
   fun <A> head(v: K1<T, A>): A = reduceLeft({ a, _ -> a }, v)
