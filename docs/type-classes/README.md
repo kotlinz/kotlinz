@@ -70,8 +70,8 @@ Show
 ## Coverage
 
 Instances provided for each data type (✓). `F`/`A`/`M` = Functor / Applicative / Monad, `Fo`/`Tr` = Foldable /
-Traversable, `Co` = Comonad, `EOSH` = `Eq`, `Order`, `Show`, `Hash` factories. Types marked with * need a
-`Class<M>` for a `Monoid` or `Semigroup` (see
+Traversable, `Co` = Comonad, `EOSH` = `Eq`, `Order`, `Show`, `Hash` factories. A * marks types with instances
+that require a class token such as `Class<M>` for a `Monoid` or `Semigroup` (see
 [Higher-kinded types](../hkt.md#passing-monoids-and-semigroups-classm)).
 
 ### Core data types
@@ -84,7 +84,7 @@ See [Data types](../data-types.md).
 | `Maybe` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `Alternative`, `MonadPlus`, `MonadFix`, `Selective`, `Align`, `Zip`, `Witherable` |
 | `Either<L, _>` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `MonadError<L>`, `Selective`, `Bifunctor`, `Bitraversable`, `Witherable` (monoidal `L`) |
 | `Try` | ✓ | ✓ | ✓ | ✓ | ✓ | | `Eq`, `Show`, `Hash` | `MonadError<Throwable>` |
-| `Validated<E, _>` * | ✓ | ✓ | | | | | ✓ | `Selective`, `Bifunctor`, `Bitraversable`; error accumulation through `Semigroup<E>` |
+| `Validated<E, _>` * | ✓ | ✓ | | | | | ✓ | `ValidatedApplicative` and `ValidatedSelective` require a `Class<E>` token for an error type implementing `Semigroup`. `ValidatedApplicativeOf` accumulates errors with a `SemigroupOf<E>` dictionary, such as `SemigroupOf<List<String>>` for `List<String>` errors (see the [example](../data-types.md#validated)). Also provides `Bifunctor` and `Bitraversable`. |
 | `Ior<A, _>` * | ✓ | ✓ | ✓ | | | | ✓ | `Bifunctor`, `Bitraversable` |
 | `Eval` | ✓ | ✓ | ✓ | | | ✓ | | `MonadRec`, `MonadFix` |
 | `Reader<R, _>` | ✓ | ✓ | ✓ | | | | | `MonadReader<R>`, `MonadFix`, `Distributive`, `Representable<R>` |
