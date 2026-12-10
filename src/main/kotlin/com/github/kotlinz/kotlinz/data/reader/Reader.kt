@@ -3,7 +3,7 @@ package com.github.kotlinz.kotlinz.data.reader
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A computation that reads from a shared, read-only environment `R` and produces an `A`.
@@ -32,7 +32,9 @@ class Reader<R, A>(val run: (R) -> A) : K2<Reader.T, R, A> {
         fun <S, A> join(v: K1<K1<T, S>, K1<K1<T, S>, A>>): Reader<S, A> = monad<S>().join(v)
         private fun <S> monad() = object: ReaderMonad<S> {}
         /** Runs a monad comprehension in [Reader]. */
-        fun <S, A> fx(block: suspend MonadScope<K1<T, S>>.() -> A): Reader<S, A> = narrow(monad<S>().fx(block))
+        fun <S, A> fx(block: suspend MonadScope<K1<T, S>>.() -> A): Reader<S, A> = Reader { environment ->
+            ReaderFxScope(environment).runFx(block)
+        }
 
         // ApplicativeOps
         /** Lifts a unary function into [Reader] using the Applicative instance. */
@@ -75,3 +77,7 @@ class Reader<R, A>(val run: (R) -> A) : K2<Reader.T, R, A> {
 
 /** Returns the environment itself; same as [Reader.Companion.ask]. */
 fun <R> ask(): Reader<R, R> = Reader { it }
+
+private class ReaderFxScope<R>(private val environment: R) : MonadScope<K1<Reader.T, R>> {
+    override suspend fun <A> K1<K1<Reader.T, R>, A>.bind(): A = Reader.narrow(this).run(environment)
+}
