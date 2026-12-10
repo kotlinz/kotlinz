@@ -1,0 +1,55 @@
+package consumer
+
+import com.github.kotlinz.kotlinz.optics.GenerateLenses
+import com.github.kotlinz.kotlinz.optics.Lens
+import com.github.kotlinz.kotlinz.optics.Traversal
+import com.github.kotlinz.kotlinz.optics.andThen
+import com.github.kotlinz.kotlinz.optics.get
+import com.github.kotlinz.kotlinz.optics.getAll
+import com.github.kotlinz.kotlinz.optics.list
+import com.github.kotlinz.kotlinz.optics.modify
+import com.github.kotlinz.kotlinz.optics.set
+import io.kotest.core.spec.style.FunSpec
+
+@GenerateLenses
+data class Order(val items: List<LineItem>, private val reference: String)
+
+private typealias Price = Int?
+
+@GenerateLenses
+data class LineItem(val sku: String, val price: Price) {
+  val discountedPrice = LineItemLenses.price.get(this)?.div(2)
+}
+
+internal object Settings {
+  @GenerateLenses
+  data class Override(internal val `when`: String?, val enabled: Boolean)
+}
+
+class GeneratedLensTest : FunSpec({
+  test("generated lenses compose with a list traversal and preserve other fields") {
+    val original = Order(listOf(LineItem("A", 12), LineItem("B", null)), "reference")
+    val prices = OrderLenses.items andThen Traversal.list<LineItem, LineItem>() andThen LineItemLenses.price
+
+    check(prices.getAll(original) == listOf(12, null))
+    check(prices.modify { it?.plus(5) }(original) == original.copy(items = listOf(LineItem("A", 17), LineItem("B", null))))
+    check(prices.modify { it?.plus(5) }(original.copy(items = emptyList())) == original.copy(items = emptyList()))
+  }
+
+  test("the generated nullable field lens accepts null as a replacement") {
+    val lens: Lens<LineItem, LineItem, Int?, Int?> = LineItemLenses.price
+    val item = LineItem("A", 12)
+    check(lens.get(item) == 12)
+    check(lens.set(null)(item) == LineItem("A", null))
+  }
+
+  test("private constructor properties and properties declared in the body are skipped") {
+    check(OrderLenses::class.java.declaredMethods.none { it.name == "getReference" })
+    check(LineItemLenses::class.java.declaredMethods.none { it.name == "getDiscountedPrice" })
+  }
+
+  test("nested internal classes and escaped property names work") {
+    val original = Settings.Override(null, true)
+    check(Settings_OverrideLenses.`when`.set("today")(original) == Settings.Override("today", true))
+  }
+})

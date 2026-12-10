@@ -3,3 +3,4 @@ plugins {
 }
 
 rootProject.name = "kotlinz"
+include("lens-processor", "lens-processor-test")

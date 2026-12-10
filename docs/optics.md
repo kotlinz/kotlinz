@@ -97,6 +97,64 @@ check(personCity.modify { it.uppercase() }(ann).address.city == "TOKYO")
 check(Lens.first<Int, String, Boolean>().set("one")(1 to true) == ("one" to true))
 ```
 
+### Generate field lenses with KSP
+
+For Kotlin/JVM projects, annotate a data class with `@GenerateLenses` and put the
+`lens-processor` artifact on the KSP classpath. The generated object lives in the
+model's package and is named `<ClassName>Lenses`. For a nested class such as
+`Settings.Override`, use `Settings_OverrideLenses`.
+
+Use a JitPack tag that includes the processor for `<version>`. Select the
+individual `kotlinz` module as the runtime dependency.
+For a source checkout, run `./gradlew publishToMavenLocal`, replace the JitPack
+repository with `mavenLocal()`, and use the version shown in
+`build/publications/maven/pom-default.xml`.
+
+<!-- nocheck -->
+```kotlin
+plugins {
+    kotlin("jvm") version "2.5.0"
+    id("com.google.devtools.ksp") version "2.3.15"
+}
+
+repositories {
+    mavenCentral()
+    maven("https://jitpack.io")
+}
+
+dependencies {
+    implementation("com.github.kotlinz.kotlinz:kotlinz:<version>")
+    ksp("com.github.kotlinz.kotlinz:lens-processor:<version>")
+}
+```
+
+The processor generates same-type lenses for public and internal primary-constructor
+properties, preserving nullable types and internal visibility. Annotated classes,
+their enclosing declarations, and their primary constructors must be public or
+internal. This release supports non-generic data classes.
+
+<!-- nocheck -->
+```kotlin
+import com.github.kotlinz.kotlinz.optics.GenerateLenses
+import com.github.kotlinz.kotlinz.optics.Traversal
+import com.github.kotlinz.kotlinz.optics.andThen
+import com.github.kotlinz.kotlinz.optics.getAll
+import com.github.kotlinz.kotlinz.optics.list
+import com.github.kotlinz.kotlinz.optics.modify
+
+@GenerateLenses
+data class Order(val items: List<LineItem>)
+
+@GenerateLenses
+data class LineItem(val sku: String, val price: Int?)
+
+val prices = OrderLenses.items andThen Traversal.list<LineItem, LineItem>() andThen LineItemLenses.price
+val order = Order(listOf(LineItem("A", 100), LineItem("B", null)))
+val updated = prices.modify { it?.plus(20) }(order)
+
+check(prices.getAll(updated) == listOf(120, null))
+```
+
 ### Map entries
 
 `Lens.at(key)` focuses on one entry in a `Map<K, V>` as a `Maybe<V>`. A missing key reads as
