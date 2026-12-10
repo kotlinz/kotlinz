@@ -32,7 +32,7 @@ which are absent from the `0.3.0` tag. Follow the [From source](#from-source) in
 
 For JitPack dependencies, replace `$version` with the release tag shown in the badge above.
 For releases that include the lens processor, see [Generate field lenses with KSP](docs/optics.md#generate-field-lenses-with-ksp)
-for the individual runtime and processor coordinates.
+for the optional KSP dependency.
 
 ### Gradle (Kotlin DSL)
 

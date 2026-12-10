@@ -1,0 +1,45 @@
+import groovy.xml.XmlSlurper
+import java.util.jar.JarFile
+
+plugins {
+    id 'java'
+}
+
+def pom = new XmlSlurper().parse(file('../../../build/publications/maven/pom-default.xml'))
+def publishedVersion = pom.version.text()
+def kotlinz = "com.github.kotlinz:kotlinz:${publishedVersion}"
+def publicationPoms = fileTree(System.getProperty('maven.repo.local')) {
+    include "**/*-${publishedVersion}.pom"
+}
+
+repositories {
+    mavenLocal {
+        content { includeModule('com.github.kotlinz', 'kotlinz') }
+    }
+    mavenCentral()
+}
+
+configurations {
+    lensProcessor
+}
+
+dependencies {
+    implementation(kotlinz)
+    lensProcessor("${kotlinz}:lens-processor")
+}
+
+def containsEntry = { File file, String path ->
+    new JarFile(file).withCloseable { jar -> jar.getJarEntry(path) != null }
+}
+
+tasks.named('check') {
+    doLast {
+        assert publicationPoms.singleFile.name == "kotlinz-${publishedVersion}.pom"
+        def runtimeJars = configurations.runtimeClasspath.files
+        def provider = 'META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider'
+        assert runtimeJars.any { containsEntry(it, 'com/github/kotlinz/kotlinz/optics/GenerateLenses.class') }
+        assert runtimeJars.every { !it.name.contains('lens-processor') && !it.name.startsWith('symbol-processing') }
+        assert runtimeJars.every { !containsEntry(it, provider) }
+        assert configurations.lensProcessor.files.any { containsEntry(it, provider) }
+    }
+}

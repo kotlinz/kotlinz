@@ -104,8 +104,9 @@ For Kotlin/JVM projects, annotate a data class with `@GenerateLenses` and put th
 model's package and is named `<ClassName>Lenses`. For a nested class such as
 `Settings.Override`, use `Settings_OverrideLenses`.
 
-Use a JitPack tag that includes the processor for `<version>`. Select the
-individual `kotlinz` module as the runtime dependency.
+Use a JitPack tag that includes the processor for `<version>`. The standard
+Kotlinz dependency provides the runtime. The `lens-processor` classifier
+selects the processor JAR for KSP.
 For a source checkout, run `./gradlew publishToMavenLocal`, replace the JitPack
 repository with `mavenLocal()`, and use the version shown in
 `build/publications/maven/pom-default.xml`.
@@ -123,8 +124,8 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.kotlinz.kotlinz:kotlinz:<version>")
-    ksp("com.github.kotlinz.kotlinz:lens-processor:<version>")
+    implementation("com.github.kotlinz:kotlinz:<version>")
+    ksp("com.github.kotlinz:kotlinz:<version>:lens-processor")
 }
 ```
 

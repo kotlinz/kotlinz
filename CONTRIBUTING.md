@@ -13,7 +13,9 @@ so you run the same Gradle version as CI.
 This compiles the library, runs the Kotest suite, and checks lint and
 formatting. CI runs `./gradlew build publishToMavenLocal` on pull requests,
 `master`, and version tags to exercise the same Maven publication step as
-JitPack. For version tags, CI also checks that the generated Maven POM version
+JitPack. A separate Gradle consumer resolves the published runtime and KSP
+classifier from the local Maven repository and checks their contents.
+For version tags, CI also checks that the generated Maven POM version
 matches the tag.
 The tag build also lists changes since the previous version tag in its job summary.
 Kotlin compiler warnings in library sources fail the build.

@@ -14,7 +14,7 @@ scmVersion {
     }
 }
 
-group = "com.github.kotlinz.kotlinz"
+group = "com.github.kotlinz"
 version = scmVersion.version
 
 repositories {
@@ -91,10 +91,15 @@ tasks.check {
     dependsOn(lintKotlin, tasks.jacocoTestCoverageVerification, ":lens-processor-test:test")
 }
 
+val lensProcessorJar = evaluationDependsOn(":lens-processor").tasks.named<Jar>("jar")
+
 publishing {
     publications {
         create<MavenPublication>("maven") {
             from(components["java"])
+            artifact(lensProcessorJar) {
+                classifier = "lens-processor"
+            }
         }
     }
 }
