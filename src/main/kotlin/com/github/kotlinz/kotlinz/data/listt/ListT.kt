@@ -63,8 +63,17 @@ class ListT<F, A> private constructor(
         fun <F, A> empty(monad: Monad<F>): ListT<F, A> = ListT(monad) { monad.pure(Maybe.None()) }
         /** Prepends [head] to [tail]. */
         fun <F, A> cons(monad: Monad<F>, head: A, tail: ListT<F, A>): ListT<F, A> = ListT(monad) { monad.pure(Maybe.Just(Pair(head, tail))) }
-        /** A stream of the elements of [values]. */
-        fun <F, A> fromList(monad: Monad<F>, values: List<A>): ListT<F, A> = values.foldRight(empty(monad)) { a, acc -> cons(monad, a, acc) }
+        /** Snapshots [values] and builds stream steps on demand. */
+        fun <F, A> fromList(monad: Monad<F>, values: List<A>): ListT<F, A> {
+            val snapshot = ArrayList(values)
+            fun stepAt(index: Int): ListT<F, A> = ListT(monad) {
+                monad.pure(
+                    if (index == snapshot.size) Maybe.None()
+                    else Maybe.Just(snapshot[index] to stepAt(index + 1))
+                )
+            }
+            return stepAt(0)
+        }
         /** Builds the stream lazily on first step; needed for recursive or infinite streams. */
         fun <F, A> defer(monad: Monad<F>, f: () -> ListT<F, A>): ListT<F, A> = ListT(monad) { f().run }
 

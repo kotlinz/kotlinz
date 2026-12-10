@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.lazylist
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -139,6 +140,8 @@ class LazyList<A> private constructor(
   fun <B> foldr(initial: B, f: (A, B) -> B): B = traversable.foldr(initial, f, this)
   /** Maps each element into the Monoid [M] and combines the results. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = traversable.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = traversable.foldMap(monoid, f, this)
 
   // Traversable
   /** Applies an effectful [f] to each element of a finite list and collects the results inside [applicative]. */

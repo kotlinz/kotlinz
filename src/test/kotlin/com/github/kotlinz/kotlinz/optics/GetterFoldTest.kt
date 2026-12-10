@@ -39,6 +39,7 @@ class GetterFoldTest : DescribeSpec({
 
   describe("Fold") {
     val lazyFold = Fold.fromFoldable<LazyList.T, Int>(object : LazyListFoldable {})
+    val listFold = Fold.fromFoldable<ListK.T, Int>(object : ListKFoldable {})
 
     it("should fold, list and preview the foci") {
       digits.toListOf("a1b2") shouldBe listOf('1', '2')
@@ -47,8 +48,29 @@ class GetterFoldTest : DescribeSpec({
       digits.foldMapOf(sum, { it.digitToInt() }, "a1b2c3") shouldBe 6
     }
 
-    it("should build from any Foldable") {
-      Fold.fromFoldable<ListK.T, Int>(object : ListKFoldable {}).foldMapOf(sum, { it }, listKOf(1, 2, 3)) shouldBe 6
+    it("should reduce plain values directly and through a fold with the same dictionary") {
+      val input = listKOf(1, 2, 3)
+      val double = { value: Int -> value * 2 }
+
+      input.foldMap(sum, double) shouldBe 12
+      listFold.foldMapOf(sum, double, input) shouldBe 12
+    }
+
+    it("should return the dictionary identity for empty input") {
+      val input = ListK.empty<Int>()
+      val failOnElement: (Int) -> Int = { error("Unexpected element in an empty list") }
+
+      input.foldMap(sum, failOnElement) shouldBe sum.empty
+      listFold.foldMapOf(sum, failOnElement, input) shouldBe sum.empty
+    }
+
+    it("should combine mapped values from left to right with a noncommutative dictionary") {
+      val input = listKOf(3, 1, 2)
+      val concatenate = MonoidOf("") { a, b -> a + b }
+      val bracket = { value: Int -> "[$value]" }
+
+      input.foldMap(concatenate, bracket) shouldBe "[3][1][2]"
+      listFold.foldMapOf(concatenate, bracket, input) shouldBe "[3][1][2]"
     }
 
     it("should preview an infinite LazyList without forcing its tail") {

@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.validated
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -94,6 +95,10 @@ sealed class Validated<E, A>: K2<Validated.T, E, A> {
     /** Runs [fn] only when [fab] is `Valid(Left)`; an [Invalid] [fab] is returned as is. */
     fun <E: Semigroup<*, E>, A, B> select(type: Class<E>, fab: K1<K1<T, E>, Either<A, B>>, fn: K1<K1<T, E>, (A) -> B>): Validated<E, B> =
       object: ValidatedSelective<E> { override val type = type }.select(fab, fn)
+
+    /** Runs [fn] only when [fab] is `Valid(Left)`, using the dictionary-backed selective instance. */
+    fun <E, A, B> select(semigroup: SemigroupOf<E>, fab: K1<K1<T, E>, Either<A, B>>, fn: K1<K1<T, E>, (A) -> B>): Validated<E, B> =
+      ValidatedSelectiveOf(semigroup).select(fab, fn)
   }
 
   // Functor
@@ -108,6 +113,8 @@ sealed class Validated<E, A>: K2<Validated.T, E, A> {
   fun <C> bifoldRight(initial: C, f: (E, C) -> C, g: (A, C) -> C): C = bifoldable.bifoldRight(initial, f, g, this)
   /** Maps the error with [f] or the valid value with [g] into the monoid [M]. */
   fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (E) -> M, g: (A) -> M): M = bifoldable.bifoldMap(type, f, g, this)
+  /** Maps each side with [f] or [g] and combines the results using [monoid]. */
+  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (E) -> M, g: (A) -> M): M = bifoldable.bifoldMap(monoid, f, g, this)
   private val bifoldable = object: ValidatedBifoldable {}
 
   // Bifunctor

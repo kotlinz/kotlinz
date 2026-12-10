@@ -116,6 +116,8 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
   /** Maps each element into the Monoid [M] and combines the results. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = traversable.foldMap(type, f, this)
 
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = traversable.foldMap(monoid, f, this)
+
   // Traversable
   /** Applies an effectful [f] to each element and collects the results inside [applicative]. */
   fun <G, B> traverse(applicative: Applicative<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse(applicative, f, this)

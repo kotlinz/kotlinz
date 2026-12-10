@@ -9,7 +9,8 @@ These classes describe *capabilities* of a monad independently of the concrete t
 | `MonadReader<T, R>` | read an environment `R` | `Reader<R, _>`, `ReaderT<F, R, _>`, `RWS`, `RWST` |
 | `MonadState<T, S>` | read and write a state `S` | `State<S, _>`, `StateT<F, S, _>`, `RWS`, `RWST` |
 | `MonadWriter<T, W>` | append to an output `W` | `Writer<W, _>`, `WriterT<F, W, _>`, `RWS`, `RWST` |
-| `MonadTrans<F, T>` / `MFunctor` | lift a base computation / swap the base monad | every transformer (see [below](#monadtrans-and-mfunctor)) |
+| `MonadTrans<F, T>` | lift a base computation | every transformer |
+| `MFunctor` | swap the base monad | ten transformers (see [instance list](#monadtrans-and-mfunctor)) |
 | `MonadIO<T>` | run an `IO` action | `IO` and most transformers over a `MonadIO` base |
 | `MonadCont<T>` | capture the current continuation (`callCC`) | `Cont<R, _>`, `ContT<R, F, _>` |
 | `MonadLogic<T>` | split, interleave and prune backtracking searches | `LogicT<F, _>` (and `Logic`) |
@@ -206,8 +207,16 @@ a transformer with a [natural transformation](../category-theory.md). The `K1` e
 `target`.
 
 Every transformer has a `MonadTrans` instance and a companion `lift(monad, v)`. `MFunctor` is provided for `MaybeT`,
-`EitherT`, `ReaderT`, `StateT`, `WriterT`, `IdentityT`, `RWST`, `IorT`, `AccumT` and `FreeT`, with a member
-`hoist(target, nt)`.
+`EitherT`, `ReaderT`, `StateT`, `WriterT`, `IdentityT`, `RWST`, `IorT`, `AccumT` and `FreeT`.
+The first nine expose the member `hoist(target, nt)`. For a `FreeT<F, M, A>` program, call
+`program.hoistFreeT(monadN, nt)` with the target monad `monadN` and a natural transformation from `M` to `N`.
+
+<!-- nocheck -->
+```kotlin
+fun <N> hoistFreeT(monadN: Monad<N>, nt: NaturalTransformation<M, N>): FreeT<F, N, A>
+```
+
+The `FreeTMFunctor` instance exposes `hoist(nt, program)` and supplies the target monad through its `target` property.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.K1

@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.listk
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -127,6 +128,8 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
   fun <B> foldr(initial: B, f: (A, B) -> B): B = foldable.foldr(initial, f, this)
   /** Maps each element into the Monoid [M] and combines the results. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = foldable.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = foldable.foldMap(monoid, f, this)
   private val foldable = object: ListKFoldable {}
 
   // Traversable

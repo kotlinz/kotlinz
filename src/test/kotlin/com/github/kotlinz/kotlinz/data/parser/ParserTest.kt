@@ -756,6 +756,46 @@ class ParserTest : DescribeSpec({
             }
         }
 
+        context("right-associated binds") {
+            it("should discard eclipsed hints within a nested continuation scope") {
+                val outer = Parser.fail<Unit>("outer") orElse Parser.pure(Unit)
+                val inner = Parser.fail<Unit>("inner") orElse Parser.pure(Unit)
+                val backdatedFailure = Parser<Unit> { _, _ -> ParseResult.Failure(ParseError(0, setOf("terminal"))) }
+                val parser = outer keepRight ((inner keepRight a) keepRight backdatedFailure)
+
+                val result = parser.parse("a") as ParseResult.Failure
+                result.error.position shouldBe 0
+                result.error.expected.toList() shouldBe listOf("outer", "terminal")
+            }
+
+            it("should parse a 100,000-token chain and charge each invocation in order") {
+                val size = 100_000
+                val token = Parser.char('a')
+                val parser = (1..size).fold(Parser.pure(Unit)) { rest, _ -> token keepRight rest }
+                val input = "a".repeat(size)
+                val exactLimit = 2 * size + 1
+
+                parser.parse(input) shouldBe ParseResult.Success(Unit, size)
+                parser.parse(input, workLimit = size) shouldBe ParseResult.WorkLimitExceeded(size / 2, size)
+                parser.parse(input, workLimit = exactLimit - 1) shouldBe
+                    ParseResult.WorkLimitExceeded(size, exactLimit - 1)
+                parser.parse(input, workLimit = exactLimit) shouldBe ParseResult.Success(Unit, size)
+            }
+
+            it("should merge nested continuation hints before resuming the enclosing bind") {
+                val first = Parser.fail<Unit>("first") orElse Parser.pure(Unit)
+                val second = Parser.fail<Unit>("second") orElse Parser.pure(Unit)
+                val prefix = a keepRight (first keepRight second)
+                val parser = prefix keepRight b
+
+                prefix.run("xab", 1) shouldBe ParseResult.Success(Unit, 2, ParseError(2, setOf("first", "second")))
+                parser.run("xab", 1) shouldBe ParseResult.Success('b', 3)
+                val failure = parser.run("xac", 1) as ParseResult.Failure
+                failure.error.position shouldBe 2
+                failure.error.expected.toList() shouldBe listOf("first", "second", "'b'")
+            }
+        }
+
         context("fx") {
             it("should unwind a failed bind past an exception handler") {
                 var cleaned = 0

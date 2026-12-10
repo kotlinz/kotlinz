@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.either.Either
 
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -121,6 +122,8 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
   fun <B> foldr(initial: B, f: (A, B) -> B): B = foldable.foldr(initial, f, this)
   /** Maps the value (if any) into the Monoid [M], or returns its identity. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = foldable.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = foldable.foldMap(monoid, f, this)
   private val foldable = object: MaybeFoldable {}
 
   // Traversable

@@ -56,8 +56,28 @@ class ListKTest : DescribeSpec({
                 it("should satisfy laws") { law.assertSatisfyingMonadLaw("Monad Law") }
             }
 
-            it("should bind every element") {
-                listKOf(1, 2) bind { listKOf(it, it * 10) } shouldBe listKOf(1, 10, 2, 20)
+            it("should bind each input once in order and preserve the order of branch elements") {
+                val visited = mutableListOf<Int>()
+                val result = listKOf(3, 2, 1, 4) bind {
+                    visited.add(it)
+                    if (it % 2 == 0) ListK.empty() else listKOf(it, it * 10)
+                }
+
+                visited shouldBe listOf(3, 2, 1, 4)
+                result shouldBe listKOf(3, 30, 1, 10)
+                shouldThrow<UnsupportedOperationException> { (result.value as MutableList<Int>).clear() }
+            }
+
+            it("should bind to an empty list when every branch is empty") {
+                val inputs = (0 until 1_000).toList()
+                val visited = mutableListOf<Int>()
+                val result = ListK(inputs) bind {
+                    visited.add(it)
+                    ListK.empty<Int>()
+                }
+
+                visited shouldBe inputs
+                result shouldBe ListK.empty<Int>()
             }
 
             it("should apply every function to every value") {

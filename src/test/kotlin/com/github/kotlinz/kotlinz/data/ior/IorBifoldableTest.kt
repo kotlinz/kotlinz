@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.ior
 
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.law.BifoldableLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -26,6 +27,11 @@ class IorBifoldableTest : DescribeSpec({
             it("should fold a single side") {
                 left.bifoldLeft("", { acc, s -> acc + s }, { acc, i -> acc + i }) shouldBe "w"
                 right.bifoldRight("", { s, acc -> s + acc }, { i, acc -> "$i$acc" }) shouldBe "1"
+            }
+
+            it("should bifoldMap into a plain string using a monoid dictionary") {
+                val strings = MonoidOf("") { a, b -> a + b }
+                both.bifoldMap(strings, { it }, { "#$it" }) shouldBe "w#1"
             }
 
             it("should bifoldMap into a monoid") {

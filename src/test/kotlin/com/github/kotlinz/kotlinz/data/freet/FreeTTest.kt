@@ -129,8 +129,12 @@ class FreeTTest : DescribeSpec({
                     override fun <A> invoke(fa: K1<Identity.T, A>): Maybe<A> = Maybe.Just(Identity.narrow(fa).value)
                 }
                 val program = FreeT.liftF(SayFunctor, identity, Say("x", 1)) bind { FreeT.lift(SayFunctor, identity, Identity(it + 1)) }
-                val hoisted = program.hoistFreeT(maybe, toMaybe)
-                hoisted.iterT { layer -> Say.narrow(layer).next } shouldBe Maybe.Just(2)
+                val hoisted: FreeT<Say.T, Maybe.T, Int> = program.hoistFreeT(monadN = maybe, nt = toMaybe)
+                hoisted.iterT { layer ->
+                    val instruction = Say.narrow(layer)
+                    instruction.msg shouldBe "x"
+                    instruction.next
+                } shouldBe Maybe.Just(2)
             }
         }
 

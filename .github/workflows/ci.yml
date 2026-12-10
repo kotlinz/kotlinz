@@ -20,6 +20,8 @@ jobs:
         run: ruby .github/tests/ci_action_pins_test.rb
       - name: Test the release version check
         run: ruby .github/tests/ci_release_version_test.rb
+      - name: Test release notes generation
+        run: ruby .github/tests/ci_release_notes_test.rb
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -42,6 +44,26 @@ jobs:
           if version != tag:
               raise SystemExit(f"Maven version {version!r} does not match release tag {tag!r}.")
           PY
+      - name: Generate release notes
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          release_ref="refs/tags/$RELEASE_TAG"
+          previous_tag=$(git describe --tags --first-parent --abbrev=0 \
+            --match '[0-9]*.[0-9]*.[0-9]*' "$release_ref^" 2>/dev/null) || previous_tag=
+          revision="$release_ref"
+          if [[ -n "$previous_tag" ]]; then
+            revision="refs/tags/$previous_tag..$release_ref"
+          fi
+
+          {
+            printf '## Release notes for %s\n\n' "$RELEASE_TAG"
+            if [[ -n "$previous_tag" ]]; then
+              printf 'Changes since %s:\n\n' "$previous_tag"
+            fi
+            git log --first-parent --format='    %h %s' "$revision" --
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Report test coverage
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"

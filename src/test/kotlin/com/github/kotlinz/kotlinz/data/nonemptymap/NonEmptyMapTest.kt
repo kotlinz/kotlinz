@@ -76,6 +76,12 @@ class NonEmptyMapTest : DescribeSpec({
                 m.reduceLeft { x, y -> x - y } shouldBe -4
                 m.reduceMap(StringMonoid::class.java) { StringMonoid("$it") } shouldBe StringMonoid("123")
             }
+            it("should fold values in insertion order") {
+                val map = nonEmptyMapOf("c" to "z", "a" to "x", "b" to "y", "d" to "x")
+
+                map.foldl("start:") { acc, value -> acc + value } shouldBe "start:zxyx"
+                map.foldMap(StringMonoid::class.java) { StringMonoid(it) } shouldBe StringMonoid("zxyx")
+            }
         }
 
         context("as Traversable and Traversable1") {
