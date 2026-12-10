@@ -27,6 +27,28 @@ class ListTTest : DescribeSpec({
         fun <A> ids(vararg xs: A) = ListT.fromList(identity, xs.toList())
         val observe = { v: K1<K1<ListT.T, Identity.T>, *> -> Identity.narrow(ListT.narrow(v).toList()).value }
 
+        context("fromList") {
+            it("should take the first element from a large input") {
+                val values = (0 until 100_000).toList()
+
+                observe(ListT.fromList(identity, values).take(1)) shouldBe listOf(0)
+            }
+
+            it("should replay the original values after the input is mutated") {
+                val values = mutableListOf(1, 2, 3)
+                val stream = ListT.fromList(identity, values)
+                values[0] = 9
+
+                val first = Identity.narrow(stream.run).value as Maybe.Just
+                first.value.first shouldBe 1
+                values.clear()
+
+                observe(stream) shouldBe listOf(1, 2, 3)
+                observe(first.value.second) shouldBe listOf(2, 3)
+                observe(stream) shouldBe listOf(1, 2, 3)
+            }
+        }
+
         context("lift") {
             it("should collect a singleton list in each ListK branch") {
                 val base = object : ListKMonad {}
