@@ -120,8 +120,8 @@ offset and expected items. On input `"a"`, binding `Parser.char('a')` to `mzero(
 and standalone `mzero()` fails at offset 0, both with empty expectations.
 
 Primitives live on the companion: `satisfy`, `char`, `string`, `anyChar`, `eof`, `fail`, `defer` (for recursive
-grammars), `many`, `some`, `sepBy`, `sepBy1`, `choice`. Members add `keepLeft` / `keepRight`, `optional` and
-`label`. `parse` allows trailing input; `parseAll` requires the whole input to be consumed.
+grammars), `many`, `some`, `sepBy`, `sepBy1`, `choice`. Members add `keepLeft` / `keepRight`, `optional`,
+`lookAhead`, `notFollowedBy` and `label`. `parse` allows trailing input; `parseAll` requires the whole input to be consumed.
 `ParseError.describe(input)` renders a 1-based line and column. A `Success` may also carry a `hint`: the furthest
 failure seen on the way (for example the attempt that ended a `many`), which is merged into the error if parsing
 fails right afterwards.
@@ -157,6 +157,24 @@ check(list.parseAll("[1,22,3]") == ParseResult.Success(listOf(1, 22, 3), 8))
 val error = (list.parseAll("[1,x]") as ParseResult.Failure).error
 check(error == ParseError(3, setOf("digit")))
 check(error.describe("[1,x]") == "line 1, column 4: expected digit")
+```
+
+`lookAhead()` returns the wrapped parser's value at the original offset and preserves its syntax error on failure.
+`notFollowedBy(expected)` returns `Unit` at the original offset on a syntax failure, or reports `expected` at
+that offset if the wrapped parser succeeds. Both return successes without hints, charge one invocation
+in addition to the wrapped parser's work, and propagate `WorkLimitExceeded` immediately.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.parser.ParseResult
+import com.github.kotlinz.kotlinz.data.parser.Parser
+
+val continuation = Parser.satisfy("identifier continuation") { it.isLetterOrDigit() || it == '_' }
+val keyword = Parser.string("let") keepLeft continuation.notFollowedBy("keyword boundary")
+val identifier = Parser.some(continuation) fmap { it.joinToString("") }
+val token = keyword orElse identifier
+
+check((token keepLeft Parser.char(' ')).parseAll("let ") == ParseResult.Success("let", 4))
+check((token.parseAll("letter") as ParseResult.Success).value == "letter")
 ```
 
 Recursive grammars are tied with `Parser.defer`. A parse can have up to 64 active deferred calls at once.
