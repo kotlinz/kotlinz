@@ -1,6 +1,5 @@
 package com.github.kotlinz.kotlinz.data.writer
 
-import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
@@ -8,7 +7,6 @@ import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.data.writert.WriterT
 import com.github.kotlinz.kotlinz.data.writert.WriterTMonad
 import com.github.kotlinz.kotlinz.type.group.Monoid
-import com.github.kotlinz.kotlinz.type.monad.Monad
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -23,10 +21,8 @@ class WriterClassMonoidTest : DescribeSpec({
             override val type = logClass
         }
 
-        it("retains the class-based JVM constructor") {
-            val constructor = Writer::class.java.getConstructor(Class::class.java, Pair::class.java)
-            @Suppress("UNCHECKED_CAST")
-            val writer = constructor.newInstance(logClass, Pair(1, first)) as Writer<CombineOnlyLog, Int>
+        it("supports the class-based constructor from Java") {
+            val writer = JavaWriterConstructors.writer(logClass, Pair(1, first))
 
             writer.type shouldBe logClass
             (writer bind { Writer(logClass, Pair(it + 1, second)) }).run shouldBe Pair(2, combined)
@@ -53,11 +49,8 @@ class WriterClassMonoidTest : DescribeSpec({
             override val type = logClass
         }
 
-        it("retains the class-based JVM constructor") {
-            val constructor = WriterT::class.java.getConstructor(Monad::class.java, Class::class.java, K1::class.java)
-            @Suppress("UNCHECKED_CAST")
-            val writer = constructor.newInstance(identity, logClass, Identity(Pair(1, first)))
-                as WriterT<Identity.T, CombineOnlyLog, Int>
+        it("supports the class-based constructor from Java") {
+            val writer = JavaWriterConstructors.writerT(identity, logClass, Identity(Pair(1, first)))
 
             writer.type shouldBe logClass
             val result = writer bind { WriterT.writer(identity, logClass, Pair(it + 1, second)) }

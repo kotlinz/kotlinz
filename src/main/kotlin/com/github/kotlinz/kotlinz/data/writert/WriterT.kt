@@ -39,7 +39,7 @@ class WriterT<F, W, A> internal constructor(
 ) : K3<WriterT.T, F, W, A> {
     constructor(monad: Monad<F>, logMonoid: MonoidOf<W>, run: K1<F, Pair<A, W>>) : this(monad, logMonoid, null, run)
 
-    @Deprecated("Use the class-backed companion factory", level = DeprecationLevel.HIDDEN)
+    /** Creates a class-backed transformer using the supplied Monoid class. */
     constructor(monad: Monad<F>, type: Class<W>, run: K1<F, Pair<A, W>>) :
         this(monad, MonoidOf.fromLegacyClass(type), type, run)
 

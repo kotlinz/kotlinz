@@ -29,7 +29,7 @@ class Writer<W, A> internal constructor(
 ) : K2<Writer.T, W, A> {
     constructor(logMonoid: MonoidOf<W>, run: Pair<A, W>) : this(logMonoid, null, run)
 
-    @Deprecated("Use the class-backed companion factory", level = DeprecationLevel.HIDDEN)
+    /** Creates a class-backed writer using the supplied Monoid class. */
     constructor(type: Class<W>, run: Pair<A, W>) :
         this(MonoidOf.fromLegacyClass(type), type, run)
 
