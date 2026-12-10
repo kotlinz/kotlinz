@@ -49,9 +49,10 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |
 
-`Maybe.fx` and `Either.fx` unwind active `finally` blocks when a bind encounters `None` or `Left`,
-respectively. This uses an internal exception, so broad catch clauses around a bind can intercept the
-unwind. If the block returns normally after catching it, the result is still `None` or the first `Left`.
+`Maybe.fx`, `Either.fx`, and `Try.fx` unwind active `finally` blocks when a bind encounters `None`,
+`Left`, or `Failure`, respectively. This uses an internal signal, so broad catch clauses around a bind
+can intercept the unwind. If the block returns normally after catching it, the result is still `None`,
+the first `Left`, or a `Failure` with the original throwable from the first failed bind.
 
 `Parser.fx` uses the dedicated `ParserFx` runner. Each `.bind()` suspends the block and schedules the
 next parser. The runner executes pending binds in a loop, resuming the block on success. This keeps
