@@ -19,6 +19,44 @@ class NonEmptyListTest : DescribeSpec({
             NonEmptyList.fromList(emptyList<String?>()) shouldBe null
         }
 
+        it("should snapshot the constructor tail and preserve hash-map lookup") {
+            val tail = mutableListOf(2, 3)
+            val list = NonEmptyList(head = 1, tail = tail)
+            val hash = list.hashCode()
+            val entries = hashMapOf(list to "value")
+
+            tail[0] = 20
+            list.toList() shouldBe listOf(1, 2, 3)
+            list.hashCode() shouldBe hash
+
+            tail.clear()
+            list.toList() shouldBe listOf(1, 2, 3)
+            list.hashCode() shouldBe hash
+            entries[list] shouldBe "value"
+            entries[nonEmptyListOf(1, 2, 3)] shouldBe "value"
+        }
+
+        it("should snapshot a replacement tail supplied to copy") {
+            val tail = mutableListOf<String?>(null, "last")
+            val original = nonEmptyListOf<String?>("head", "original")
+            val copy = original.copy(tail = tail)
+            val hash = copy.hashCode()
+            val entries = hashMapOf(copy to "value")
+
+            tail[0] = "changed"
+            copy.toList() shouldBe listOf("head", null, "last")
+            copy.hashCode() shouldBe hash
+
+            tail.clear()
+            val (head, copiedTail) = copy
+            head shouldBe "head"
+            copiedTail shouldBe listOf(null, "last")
+            copy.hashCode() shouldBe hash
+            entries[copy] shouldBe "value"
+            original.toList() shouldBe listOf("head", "original")
+            copy.copy() shouldBe copy
+        }
+
         context("as Applicative") {
             it("should apply each function to every value in function order") {
                 val functions = nonEmptyListOf<(Int) -> Int>({ it + 10 }, { it * 2 }, { -it })
@@ -75,7 +113,7 @@ class NonEmptyListTest : DescribeSpec({
                 tail.add(5)
 
                 (suffixes.head === list) shouldBe true
-                NonEmptyList.narrow(suffixes.head).toList() shouldBe listOf(1, 2, 30, 4, 5)
+                NonEmptyList.narrow(suffixes.head).toList() shouldBe listOf(1, 2, 3, 4)
                 suffixes.tail.map { NonEmptyList.narrow(it).toList() } shouldBe
                     listOf(listOf(2, 3, 4), listOf(3, 4), listOf(4))
             }

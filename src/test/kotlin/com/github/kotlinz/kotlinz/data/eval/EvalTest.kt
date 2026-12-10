@@ -60,6 +60,21 @@ class EvalTest : DescribeSpec({
                 count shouldBe 1
             }
 
+            it("should retry a failed Eval.later thunk and cache its successful result") {
+                var attempts = 0
+                val result = Eval.later {
+                    if (++attempts == 1) error("transient")
+                    attempts
+                }
+
+                attempts shouldBe 0
+                shouldThrow<IllegalStateException> { result.value }.message shouldBe "transient"
+                attempts shouldBe 1
+                result.value shouldBe 2
+                result.value shouldBe 2
+                attempts shouldBe 2
+            }
+
             it("should extract the value as Comonad") {
                 Eval.now(42).extend { Eval.narrow(it).value + 1 }.extract() shouldBe 43
             }

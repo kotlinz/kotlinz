@@ -316,11 +316,17 @@ check(runPure(freerProgram, emptyMap()) == 42)
 ## Free selective functor
 
 `FreeSelective<F, A>` sits between `FreeAp` (no branching) and `Free` (arbitrary, opaque branching): a program is a
-chain of instructions where each may be skipped depending on earlier results, built with the `Selective`
-combinators (`select`, `branch`, `ifS`, `whenS`; see [Selective](type-classes/selective.md)). Every *possible*
-instruction is still known up front, so `effects()` lists all instructions that may run and `necessaryEffects()`
-those that always run. `foldMap` interprets it into any `Selective` (for a monad, mix in `MonadSelective`) and runs
-only the instructions on the branch taken.
+chain of instructions with conditional branches built using the `Selective` combinators (`select`, `branch`,
+`ifS`, `whenS`; see [Selective](type-classes/selective.md)). Every possible instruction is known up front.
+`effects()` lists them all, and `necessaryEffects()` identifies instructions that are unconditionally required.
+
+`foldMap(nt, selective)` invokes `nt` for each instruction, including instructions on branches whose results
+will be discarded. For each conditional step, it translates the instruction before calling the target's
+`select`. The target decides how to use the translated values. A target such as `State` with
+`MonadSelective` can skip running a deferred branch, but work performed inside `nt` happens during
+`foldMap`. In the `Maybe` interpreter below, a present key triggers parsing immediately. The `level`
+parser runs even when `verbose` is `"no"` and the result is `Just("quiet")`. If that parser throws,
+`foldMap` propagates the exception.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.K1
@@ -342,18 +348,24 @@ fun config(values: Map<String, String>) = object : NaturalTransformation<Read.T,
 }
 
 val s = FreeSelective.selective<Read.T>()
-val logLevel = FreeSelective.narrow(s.ifS(read("verbose") { it == "yes" }, read("level") { it }, FreeSelective.pure("quiet")))
+val parsedLevels = mutableListOf<String>()
+val level = read("level") { raw -> raw.also { parsedLevels.add(it) } }
+val logLevel = FreeSelective.narrow(s.ifS(read("verbose") { it == "yes" }, level, FreeSelective.pure("quiet")))
 
 check(logLevel.effects().map { (it as Read<*>).key } == listOf("verbose", "level"))
 check(logLevel.necessaryEffects().map { (it as Read<*>).key } == listOf("verbose"))
 
 val maybe = object : MaybeSelective {}
-check(Maybe.narrow(logLevel.foldMap(config(mapOf("verbose" to "no")), maybe)) == Maybe.Just("quiet"))
+val quietConfig = config(mapOf("verbose" to "no", "level" to "debug"))
+check(Maybe.narrow(logLevel.foldMap(quietConfig, maybe)) == Maybe.Just("quiet"))
+check(parsedLevels == listOf("debug"))
 check(Maybe.narrow(logLevel.foldMap(config(mapOf("verbose" to "yes", "level" to "debug")), maybe)) == Maybe.Just("debug"))
 check(Maybe.narrow(logLevel.foldMap(config(mapOf("verbose" to "yes")), maybe)) == Maybe.None<String>())
 ```
 
-`analyze(monoidClass, nt)` folds every possible instruction into a monoid through `Const`, as with `FreeAp`.
+`ConstSelective.select` combines the monoid values from both arguments. This lets
+`analyze(monoidClass, nt)` collect every possible instruction through `Const`, as with `FreeAp`.
+An analysis that collects keys for `logLevel` includes both `"verbose"` and `"level"`.
 
 ## Free category and free arrow
 

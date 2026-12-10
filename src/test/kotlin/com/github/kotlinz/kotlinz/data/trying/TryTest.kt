@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.law.MonadLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 
 class TryTest : DescribeSpec({
     describe("Try") {
@@ -34,6 +35,39 @@ class TryTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should preserve a caught failed bind after the block returns normally") {
+                val boom = IllegalStateException("boom")
+                var cleanups = 0
+
+                val result = Try.fx {
+                    try {
+                        Try.Failure<Int>(boom).bind()
+                    } catch (_: Throwable) {
+                        42
+                    } finally {
+                        cleanups++
+                    }
+                }
+
+                (result.shouldBeInstanceOf<Try.Failure<Int>>().error === boom).shouldBeTrue()
+                cleanups shouldBe 1
+            }
+
+            it("should preserve the first failed bind when a finalizer also fails to bind") {
+                val first = IllegalStateException("first")
+                val second = IllegalStateException("second")
+
+                val result = Try.fx {
+                    try {
+                        Try.Failure<Int>(first).bind()
+                    } finally {
+                        Try.Failure<Unit>(second).bind()
+                    }
+                }
+
+                (result.shouldBeInstanceOf<Try.Failure<Int>>().error === first).shouldBeTrue()
+            }
+
             it("should run the finalizer once and skip the rest of the try block after a failed bind") {
                 val boom = IllegalStateException("boom")
                 var cleanups = 0

@@ -5,7 +5,7 @@ import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.state.State
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * An indexed state computation `I -> Pair<A, O>` whose state type may change from `I` to `O`.
@@ -39,7 +39,10 @@ class IndexedState<I, O, A>(val run: (I) -> Pair<A, O>): K3<IndexedState.T, I, O
     /** Transforms the state with `f`, possibly changing its type. */
     fun <I, O> modify(f: (I) -> O): IndexedState<I, O, Unit> = IndexedState { i -> Pair(Unit, f(i)) }
     /** Builds a state-preserving computation with monad comprehension syntax. */
-    fun <S, A> fx(block: suspend MonadScope<K2<T, S, S>>.() -> A): IndexedState<S, S, A> = narrow(IndexedStateMonad.of<S>().fx(block))
+    fun <S, A> fx(block: suspend MonadScope<K2<T, S, S>>.() -> A): IndexedState<S, S, A> = IndexedState { initial ->
+      val scope = IndexedStateFxScope(initial)
+      Pair(scope.runFx(block), scope.state)
+    }
   }
 
   /** Maps the produced value. */
@@ -58,3 +61,14 @@ class IndexedState<I, O, A>(val run: (I) -> Pair<A, O>): K3<IndexedState.T, I, O
 
 /** Converts a state-preserving [IndexedState] into a [State]. */
 fun <S, A> IndexedState<S, S, A>.toState(): State<S, A> = State(run)
+
+private class IndexedStateFxScope<S>(initial: S) : MonadScope<K2<IndexedState.T, S, S>> {
+  var state: S = initial
+    private set
+
+  override suspend fun <A> K1<K2<IndexedState.T, S, S>, A>.bind(): A {
+    val (value, nextState) = IndexedState.narrow(this).run(state)
+    state = nextState
+    return value
+  }
+}

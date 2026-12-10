@@ -4,7 +4,7 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A wrapped single-argument function `(A) -> B`.
@@ -39,7 +39,9 @@ class Function1<A, B>(val run: (A) -> B): K3<Function1.T, Unit, A, B> {
     fun <R, A> join(v: K1<K2<T, Unit, R>, K1<K2<T, Unit, R>, A>>): Function1<R, A> = monad<R>().join(v)
     private fun <R> monad() = object: Function1Monad<R> {}
     /** Builds a function with monad comprehension syntax; every bound function receives the same input. */
-    fun <R, A> fx(block: suspend MonadScope<K2<T, Unit, R>>.() -> A): Function1<R, A> = narrow(monad<R>().fx(block))
+    fun <R, A> fx(block: suspend MonadScope<K2<T, Unit, R>>.() -> A): Function1<R, A> = Function1 { input ->
+      Function1FxScope(input).runFx(block)
+    }
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [Function1] values. */
@@ -102,4 +104,8 @@ class Function1<A, B>(val run: (A) -> B): K3<Function1.T, Unit, A, B> {
   /** Post-composes [g] onto the output. */
   infix fun <C> rmap(g: (B) -> C): Function1<A, C> = profunctor.rmap(g, this)
   private val profunctor = object: Function1Profunctor {}
+}
+
+private class Function1FxScope<R>(private val input: R) : MonadScope<K2<Function1.T, Unit, R>> {
+  override suspend fun <A> K1<K2<Function1.T, Unit, R>, A>.bind(): A = Function1.narrow(this).run(input)
 }

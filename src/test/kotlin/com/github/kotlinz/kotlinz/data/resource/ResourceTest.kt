@@ -284,17 +284,19 @@ class ResourceTest : DescribeSpec({
                     error.suppressed.toList() shouldBe listOf(releaseFailure)
                     log shouldBe listOf("acquire a", "acquire b", "finally", "release b", "release a")
                 }
-            }
 
-            it("should compose resources and release them in reverse order") {
-                val program = Resource.fx {
-                    val a = tracked("a").bind()
-                    val b = tracked("b").bind()
-                    a + b
+                it("should compose resources and release them in reverse order during $operation") {
+                    val program = Resource.fx {
+                        val a = tracked("a").bind()
+                        val b = tracked("b").bind()
+                        a + b
+                    }
+                    val events = listOf("acquire a", "acquire b", "release b", "release a")
+                    run(program) shouldBe "ab"
+                    log shouldBe events
+                    run(program) shouldBe "ab"
+                    log shouldBe events + events
                 }
-                program.use { IO.pure(it) }.unsafeRun() shouldBe "ab"
-                program.use { IO.pure(it) }.unsafeRun() shouldBe "ab"
-                log shouldBe listOf("acquire a", "acquire b", "release b", "release a").let { it + it }
             }
         }
     }

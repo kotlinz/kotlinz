@@ -2,7 +2,7 @@ package com.github.kotlinz.kotlinz.data.function
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A lazy, deferred computation `() -> A`.
@@ -34,7 +34,7 @@ class Function0<A>(val run: () -> A): K1<Function0.T, A> {
     fun <A> join(v: K1<T, K1<T, A>>): Function0<A> = monad.join(v)
     private val monad = object: Function0Monad {}
     /** Builds a thunk with monad comprehension syntax. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Function0<A> = narrow(monad.fx(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Function0<A> = Function0 { Function0FxScope.runFx(block) }
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [Function0] values. */
@@ -75,4 +75,8 @@ class Function0<A>(val run: () -> A): K1<Function0.T, A> {
   /** Lazily applies [f] to this whole computation. */
   fun <B> extend(f: (K1<T, A>) -> B): Function0<B> = comonad.extend(f, this)
   private val comonad = object: Function0Comonad {}
+}
+
+private object Function0FxScope : MonadScope<Function0.T> {
+  override suspend fun <A> K1<Function0.T, A>.bind(): A = Function0.narrow(this).run()
 }

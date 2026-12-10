@@ -121,6 +121,38 @@ class ListZipperTest : DescribeSpec({
                 z.modify { it * 10 } shouldBe ListZipper(listOf(1, 2), 30, listOf(4, 5))
                 z.set(0).toList() shouldBe listOf(1, 2, 0, 4, 5)
             }
+            it("should edit every focus while preserving saved positions") {
+                val size = 20_000
+                val original = ListZipper.fromList(List(size) { 0 })!!
+                var current = original
+                var halfway = original
+
+                repeat(size - 1) { index ->
+                    current = (current.set(index + 1).right() as Maybe.Just).value
+                    if (current.index == size / 2) halfway = current
+                }
+                current = current.set(size)
+
+                current.toList() shouldBe (1..size).toList()
+                current.lefts shouldBe (1 until size).toList()
+                current.rights shouldBe emptyList<Int>()
+                original.toList() shouldBe List(size) { 0 }
+                halfway.lefts shouldBe (1..size / 2).toList()
+                halfway.focus shouldBe 0
+                halfway.rights shouldBe List(size - size / 2 - 1) { 0 }
+                halfway.end().toList() shouldBe (1..size / 2).toList() + List(size / 2) { 0 }
+                current.start().toList() shouldBe (1..size).toList()
+            }
+            it("should keep independent edits when moving left from a saved position") {
+                val original = ListZipper.of<String?>("a", "b", "c").end()
+                val edited = (original.set(null).left() as Maybe.Just).value
+                val changedAgain = edited.end().set("d").start()
+
+                original.toList() shouldBe listOf("a", "b", "c")
+                edited.toList() shouldBe listOf("a", "b", null)
+                edited.end().focus shouldBe null
+                changedAgain.toList() shouldBe listOf("a", "b", "d")
+            }
             it("should convert from and to lists") {
                 ListZipper.fromList(listOf(1, 2)) shouldBe ListZipper.of(1, 2)
                 ListZipper.fromList(listOf<Int>()) shouldBe null
