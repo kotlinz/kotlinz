@@ -12,13 +12,16 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  */
 interface ValidatedSelective<E: Semigroup<*, E>>: Selective<K1<Validated.T, E>>, ValidatedApplicative<E> {
   override fun <A, B> select(fab: K1<K1<Validated.T, E>, Either<A, B>>, fn: K1<K1<Validated.T, E>, (A) -> B>): Validated<E, B> =
-    when (val v = Validated.narrow(fab)) {
-      is Validated.Invalid -> Validated.Invalid(v.error)
-      is Validated.Valid -> selectValid(v.value, fn)
-    }
+    selectValidated(fab, fn)
+}
 
-  private fun <A, B> selectValid(e: Either<A, B>, fn: K1<K1<Validated.T, E>, (A) -> B>): Validated<E, B> = when (e) {
-    is Either.Left -> fmap({ f -> f(e.value) }, fn)
-    is Either.Right -> Validated.Valid(e.value)
+internal fun <E, A, B> ValidatedFunctor<E>.selectValidated(
+  fab: K1<K1<Validated.T, E>, Either<A, B>>,
+  fn: K1<K1<Validated.T, E>, (A) -> B>
+): Validated<E, B> = when (val v = Validated.narrow(fab)) {
+  is Validated.Invalid -> Validated.Invalid(v.error)
+  is Validated.Valid -> when (val either = v.value) {
+    is Either.Left -> fmap({ f -> f(either.value) }, fn)
+    is Either.Right -> Validated.Valid(either.value)
   }
 }
