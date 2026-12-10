@@ -93,6 +93,26 @@ class ListTTest : DescribeSpec({
             }
         }
 
+        context("fromList") {
+            it("should take the first element of a large list repeatedly") {
+                val stream = ListT.fromList(identity, (0 until 100_000).toList())
+
+                observe(stream.take(1)) shouldBe listOf(0)
+                observe(stream.take(1)) shouldBe listOf(0)
+            }
+
+            it("should replay the original values in order after the input changes") {
+                val values = mutableListOf(3, null, 1)
+                val stream = ListT.fromList(identity, values)
+                values[0] = 4
+                observe(stream.take(1)) shouldBe listOf(3)
+
+                values.clear()
+                observe(stream) shouldBe listOf(3, null, 1)
+                observe(stream) shouldBe listOf(3, null, 1)
+            }
+        }
+
         context("streaming") {
             fun nats(n: Int): ListT<Identity.T, Int> = ListT.cons(identity, n, ListT.defer(identity) { nats(n + 1) })
 
