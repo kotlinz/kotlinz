@@ -31,7 +31,19 @@ data class User(val name: String, val active: Boolean) {
   fun copy(name: String): User = User(name, false)
 }
 
+@GenerateLenses
+data class Coordinates(val x: Int, @get:JvmName("getUppercaseX") val X: Int)
+
 class GeneratedLensTest : FunSpec({
+  test("generated lenses work for properties with colliding JVM getter names") {
+    val original = Coordinates(1, 2)
+
+    check(CoordinatesLenses.x.get(original) == 1)
+    check(CoordinatesLenses.X.get(original) == 2)
+    check(CoordinatesLenses.x.set(3)(original) == Coordinates(3, 2))
+    check(CoordinatesLenses.X.set(4)(original) == Coordinates(1, 4))
+  }
+
   test("generated setters preserve other fields when copy is overloaded") {
     val original = User("Ann", true)
 

@@ -94,10 +94,17 @@ private fun renderLenses(
     appendLine()
   }
   appendLine("$visibility object ${objectName.escaped()} {")
-  val members = properties.map { it.simpleName.asString().escaped() }
-  properties.forEach { property ->
-    val member = property.simpleName.asString().escaped()
+  val names = properties.map { it.simpleName.asString() }
+  val members = names.map { it.escaped() }
+  // Internal getters can have a module suffix after '$'.
+  val getterNames = names.map { it.jvmGetterName().substringBefore('$') }
+  val getterCounts = getterNames.groupingBy { it }.eachCount()
+  properties.forEachIndexed { index, property ->
+    val member = members[index]
     val memberVisibility = if (property.getVisibility() == Visibility.INTERNAL) "internal" else "public"
+    if (getterCounts.getValue(getterNames[index]) > 1) {
+      appendLine("  @get:kotlin.jvm.JvmName(\"lensGetter$index\")")
+    }
     appendLine("  $memberVisibility val $member = fieldLens(")
     appendLine("    get = { source: $sourceType -> source.$member },")
     appendLine("    set = { source, value ->")
@@ -115,6 +122,10 @@ private fun renderLenses(
   appendLine("private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $opticsPackage.Lens<S, S, A, A> =")
   appendLine("  $opticsPackage.Lens(get, set)")
 }
+
+private fun String.jvmGetterName(): String =
+  if (startsWith("is") && length > 2 && this[2] !in 'a'..'z') this
+  else "get" + replaceFirstChar { if (it in 'a'..'z') it.uppercaseChar() else it }
 
 private fun KSDeclaration.isAccessible(): Boolean =
   getVisibility() in setOf(Visibility.PUBLIC, Visibility.INTERNAL)
