@@ -8,6 +8,7 @@ import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.group.Semigroup
+import java.util.Collections
 
 /**
  * A list that is guaranteed to contain at least one element.
@@ -23,7 +24,21 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * NonEmptyList.fromList(emptyList<Int>()) // null
  * ```
  */
-data class NonEmptyList<A>(val head: A, val tail: List<A>): K1<NonEmptyList.T, A> {
+class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<NonEmptyList.T, A> {
+  /** Creates a non-empty list with a snapshot of [tail]. */
+  constructor(head: A, tail: List<A>): this(Collections.unmodifiableList(ArrayList(tail)), head)
+
+  val tail: List<A> = ownedTail
+
+  operator fun component1(): A = head
+  operator fun component2(): List<A> = tail
+
+  fun copy(head: A = this.head, tail: List<A> = this.tail): NonEmptyList<A> = NonEmptyList(head, tail)
+
+  override fun equals(other: Any?): Boolean = other is NonEmptyList<*> && head == other.head && tail == other.tail
+  override fun hashCode(): Int = 31 * (head?.hashCode() ?: 0) + tail.hashCode()
+  override fun toString(): String = "NonEmptyList(head=$head, tail=$tail)"
+
   /** Higher-kinded witness tag for [NonEmptyList]. */
   class T
 
@@ -122,6 +137,13 @@ data class NonEmptyList<A>(val head: A, val tail: List<A>): K1<NonEmptyList.T, A
   /** Combines this list with [m] by index using [f], truncating to the shorter one. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): NonEmptyList<C> = zip.zipWith(f, this, m)
   private val zip = object: NonEmptyListZip {}
+
+  internal fun duplicateSuffixes(): NonEmptyList<K1<T, A>> {
+    val snapshot = ArrayList(tail)
+    // Each suffix owns its view and shares the backing snapshot until written.
+    val suffixes = snapshot.indices.map { NonEmptyList(suffixTail(snapshot, it + 1), snapshot[it]) }
+    return NonEmptyList(this, suffixes)
+  }
 
   /** Converts to a plain [List]. */
   fun toList(): List<A> = listOf(head) + tail
