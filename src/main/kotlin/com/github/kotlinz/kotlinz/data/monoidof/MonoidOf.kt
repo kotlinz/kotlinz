@@ -33,6 +33,11 @@ class MonoidOf<A> private constructor(
     fun <A: Monoid<*, A>> from(type: Class<A>): MonoidOf<A> = MonoidOf(Monoid.mzero(type)) { a, b -> Monoid.op(type, a, b) }
     internal fun <A: Monoid<*, A>> fromClass(type: Class<A>): MonoidOf<A> =
       MonoidOf({ a, b -> Monoid.op(type, a, b) }, { Monoid.mzero(type) })
+
+    // The legacy JVM constructors erased the self-bound on the log type.
+    @Suppress("UNCHECKED_CAST")
+    internal fun <A> fromLegacyClass(type: Class<A>): MonoidOf<A> =
+      fromClass(type as Class<LegacyMonoid>) as MonoidOf<A>
   }
 
   // Invariant
@@ -40,3 +45,5 @@ class MonoidOf<A> private constructor(
   fun <B> imap(f: (A) -> B, g: (B) -> A): MonoidOf<B> = invariant.imap(f, g, this)
   private val invariant = object: MonoidOfInvariant {}
 }
+
+private interface LegacyMonoid : Monoid<Any?, LegacyMonoid>

@@ -29,6 +29,10 @@ class Writer<W, A> internal constructor(
 ) : K2<Writer.T, W, A> {
     constructor(logMonoid: MonoidOf<W>, run: Pair<A, W>) : this(logMonoid, null, run)
 
+    @Deprecated("Use the class-backed companion factory", level = DeprecationLevel.HIDDEN)
+    constructor(type: Class<W>, run: Pair<A, W>) :
+        this(MonoidOf.fromLegacyClass(type), type, run)
+
     /** The Monoid class for a class-backed writer. Throws for dictionary-backed writers. */
     val type: Class<W> get() = checkNotNull(logClass) { "This writer uses a monoid dictionary" }
     /** Higher-kinded witness for [Writer]. */
