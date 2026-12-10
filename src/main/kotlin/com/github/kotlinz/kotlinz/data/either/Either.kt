@@ -133,6 +133,8 @@ sealed class Either<L, R>: K2<Either.T, L, R> {
   fun <C> bifoldRight(initial: C, f: (L, C) -> C, g: (R, C) -> C): C = bifoldable.bifoldRight(initial, f, g, this)
   /** Maps the [Left] value with [f] or the [Right] value with [g] into the monoid [M]. */
   fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (L) -> M, g: (R) -> M): M = bifoldable.bifoldMap(type, f, g, this)
+  /** Maps each side with [f] or [g] and combines the results using [monoid]. */
+  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (L) -> M, g: (R) -> M): M = bifoldable.bifoldMap(monoid, f, g, this)
   private val bifoldable = object: EitherBifoldable {}
 
   // Bitraversable

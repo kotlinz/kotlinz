@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.tuple2
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -91,6 +92,8 @@ data class Tuple2<A, B>(val first: A, val second: B): K2<Tuple2.T, A, B> {
   fun <C> bifoldRight(initial: C, f: (A, C) -> C, g: (B, C) -> C): C = bifoldable.bifoldRight(initial, f, g, this)
   /** Maps both components into the monoid [M] and combines them. */
   fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (A) -> M, g: (B) -> M): M = bifoldable.bifoldMap(type, f, g, this)
+  /** Maps each side with [f] or [g] and combines the results using [monoid]. */
+  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (A) -> M, g: (B) -> M): M = bifoldable.bifoldMap(monoid, f, g, this)
   private val bifoldable = object: Tuple2Bifoldable {}
 
   // Bitraversable

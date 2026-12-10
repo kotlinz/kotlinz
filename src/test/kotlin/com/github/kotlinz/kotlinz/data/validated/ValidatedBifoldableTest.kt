@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.validated
 
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.law.BifoldableLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -22,6 +23,12 @@ class ValidatedBifoldableTest : DescribeSpec({
 
             it("should fold the valid value with the second function") {
                 valid.bifoldRight(10, { e, acc -> acc + e.length }, { i, acc -> acc + i }) shouldBe 11
+            }
+
+            it("should bifoldMap into a plain string using a monoid dictionary") {
+                val strings = MonoidOf("") { a, b -> a + b }
+                invalid.bifoldMap(strings, { it }, { "#$it" }) shouldBe "error"
+                valid.bifoldMap(strings, { it }, { "#$it" }) shouldBe "#1"
             }
 
             it("should bifoldMap into a monoid") {
