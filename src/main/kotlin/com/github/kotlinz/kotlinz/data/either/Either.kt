@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.either
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -107,6 +108,8 @@ sealed class Either<L, R>: K2<Either.T, L, R> {
   fun <B> foldr(initial: B, f: (R, B) -> B): B = foldable.foldr(initial, f, this)
   /** Maps the [Right] value into the monoid [M], or returns its identity for [Left]. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (R) -> M): M = foldable.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (R) -> B): B = foldable.foldMap(monoid, f, this)
   private val foldable = object: EitherFoldable<L> {}
 
   // Traversable

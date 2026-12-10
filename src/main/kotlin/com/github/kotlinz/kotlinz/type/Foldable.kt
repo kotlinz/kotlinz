@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
 /**
@@ -36,6 +37,10 @@ interface Foldable<T> {
     val monoid = type.getConstructor().newInstance()
     return foldl(monoid.mzero(), { acc, a -> monoid.op(acc, f(a)) }, v)
   }
+
+  /** Maps every element and combines the results left to right, starting with [MonoidOf.empty]. */
+  fun <A, R> foldMap(monoid: MonoidOf<R>, f: (A) -> R, v: K1<T, A>): R =
+    foldl(monoid.empty, { acc, a -> monoid.combine(acc, f(a)) }, v)
 
   /** Collects the elements into a list, preserving order. */
   fun <A> toList(v: K1<T, A>): List<A> = buildList {

@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.nonemptyset
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.nonemptylist.NonEmptyList
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -71,6 +72,8 @@ class NonEmptySet<A> private constructor(elements: Set<A>): K1<NonEmptySet.T, A>
   fun <B> foldr(initial: B, f: (A, B) -> B): B = foldable1.foldr(initial, f, this)
   /** Maps every element into the Monoid [M] and combines the results. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = foldable1.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = foldable1.foldMap(monoid, f, this)
 
   // Foldable1
   /** Reduces all elements left to right without an initial value. */

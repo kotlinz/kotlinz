@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.identity
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -83,6 +84,8 @@ data class Identity<A>(val value: A): K1<Identity.T, A> {
   fun <B> foldr(initial: B, f: (A, B) -> B): B = foldable.foldr(initial, f, this)
   /** Maps the held value into the monoid [type]. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = foldable.foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = foldable.foldMap(monoid, f, this)
   private val foldable = object: IdentityFoldable {}
 
   // Traversable

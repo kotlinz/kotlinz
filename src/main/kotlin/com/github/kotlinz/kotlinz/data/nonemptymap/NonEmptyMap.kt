@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.nonemptymap
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.nonemptylist.NonEmptyList
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -90,6 +91,8 @@ class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.
   fun <B> foldr(initial: B, f: (V, B) -> B): B = traversable<K>().foldr(initial, f, this)
   /** Maps every value into the Monoid [M] and combines the results. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (V) -> M): M = traversable<K>().foldMap(type, f, this)
+
+  fun <B> foldMap(monoid: MonoidOf<B>, f: (V) -> B): B = traversable<K>().foldMap(monoid, f, this)
   /** Reduces all values left to right without an initial value. */
   fun reduceLeft(f: (V, V) -> V): V = traversable<K>().reduceLeft(f, this)
   /** Maps every value into the Semigroup [type] and combines the results. */
