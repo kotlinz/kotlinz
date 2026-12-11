@@ -32,16 +32,18 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 
 | Companion helper | Implementation | Extra arguments |
 |---|---|---|
-| `Identity.fx`, `Eval.fx`, `Function0.fx` | `fx` | |
+| `Identity.fx` | `fx` | |
+| `Eval.fx`, `Function0.fx` | Synchronous `runFx` | |
 | `Maybe.fx` | Maybe-specific | |
 | `Either.fx` | Either-specific | |
 | `Try.fx` | Dedicated `TryFx` runner (`tryFx`) | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
-| `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | `fx` | |
+| `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | Synchronous `runFx` | |
 | `Gen.fx` | `fx` | |
 | `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
 | `Parser.fx` | Dedicated `ParserFx` runner | |
-| `Writer.fx`, `Tuple2.fx`, `RWS.fx` | `fx` | monoid class |
+| `Writer.fx`, `Tuple2.fx` | `fx` | monoid class |
+| `RWS.fx` | Synchronous `runFx` | monoid class |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
 | `MaybeT.fxReplay`, `EitherT.fxReplay`, `StateT.fxReplay` | `fxReplay` | inner monad |
@@ -114,6 +116,11 @@ check(rws.run(2, 5) == Triple(10, 7, ListMonoid(listOf("r=2 s=5"))))
 
 ## Lazy monads
 
+The companion helpers marked synchronous `runFx` evaluate each bound computation directly at its
+`.bind()` call when the enclosing computation runs. An exception from that evaluation is thrown at
+the call, so a surrounding `catch` can recover and `finally` runs whether the exception is caught or
+propagates.
+
 `State.fx` and `Reader.fx` defer the block until the computation runs. Each run starts a fresh coroutine.
 `IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
 `.bind()` in the block runs the bound `IO` synchronously:
@@ -171,11 +178,12 @@ check(runs == 1)
 
 ## Multi-shot monads: `fxReplay`
 
-A Kotlin coroutine continuation can be resumed only once, so `fx` is correct only for monads whose `bind` calls the
-continuation **at most once** per run. `ListK`, `NonEmptyList`, `LazyList`, `Chain` and `Tree` call it once per
-element, `Select` / `SelectT` and the backtracking `ListT` / `LogicT` call it several times, and `Free`, `Freer` and
-`FreeT` may be interpreted into such a monad. For these, `fxReplay` re-runs the block from the start for every bound value,
-replaying previously bound values from a history:
+A Kotlin coroutine continuation can be resumed only once, so the generic `Monad.fx` extension is correct
+only for monads whose `bind` calls the continuation **at most once** per run. `ListK`, `NonEmptyList`,
+`LazyList`, `Chain` and `Tree` call it once per element, `Select` / `SelectT` and the backtracking
+`ListT` / `LogicT` call it several times, and `Free`, `Freer` and `FreeT` may be interpreted into such a monad.
+For these, `fxReplay` re-runs the block from the start for every bound value, replaying previously bound values
+from a history:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.ListK
@@ -227,7 +235,7 @@ the transformer's monad instance.
 
 ## Caveats
 
-- **Pick the right variant.** Calling the one-shot `fx` on a multi-shot monad (for example
+- **Pick the right variant.** Calling generic `Monad.fx` on a multi-shot monad (for example
   `object : ListKMonad {}.fx { ... }`) does not produce a meaningful result and can fail at runtime with a
   `ClassCastException`. Each companion helper uses the implementation listed above. For `MaybeT`, `EitherT`, and
   `StateT`, use `fx` with a single-shot inner monad and `fxReplay` with a branching inner monad.
