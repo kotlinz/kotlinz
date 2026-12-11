@@ -163,7 +163,11 @@ class Parser<A> private constructor(
     /** Flattens a parser that produces a parser. */
     fun <A> join(v: K1<T, K1<T, A>>): Parser<A> = monad.join(v)
     private val monad = object: ParserMonadPlus {}
-    /** Builds a [Parser] with monad comprehension syntax. */
+    /**
+     * Builds a [Parser] with monad comprehension syntax.
+     * At most 96 `fx` evaluations may be active on the same thread. Further evaluations
+     * return a [ParseResult.Failure] at their starting offset and participate in backtracking.
+     */
     fun <A> fx(block: suspend MonadScope<T>.() -> A): Parser<A> = Parser { input, position ->
       ParserFx<A>(input, position).run(block)
     }

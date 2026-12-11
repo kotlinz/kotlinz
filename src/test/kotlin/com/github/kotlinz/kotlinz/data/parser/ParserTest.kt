@@ -811,6 +811,40 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should bound recursive binds and unwind every active block at the depth limit") {
+                var started = 0
+                var cleaned = 0
+                val open = Parser.char('(')
+                val close = Parser.char(')')
+                val head = open orElse Parser.char('x')
+                lateinit var nested: Parser<Int>
+                nested = Parser.fx {
+                    started++
+                    try {
+                        if (head.bind() == '(') {
+                            val inner = nested.bind()
+                            close.bind()
+                            inner + 1
+                        } else {
+                            0
+                        }
+                    } finally {
+                        cleaned++
+                    }
+                }
+
+                val deep = "(".repeat(10_000) + "x" + ")".repeat(10_000)
+                nested.parse(deep) shouldBe ParseResult.Failure(ParseError(96, setOf("maximum parser fx depth (96)")))
+                started shouldBe 96
+                cleaned shouldBe started
+                val boundary = "(".repeat(95) + "x" + ")".repeat(95)
+                nested.parse(boundary) shouldBe ParseResult.Success(95, boundary.length)
+                nested.parse("(x") shouldBe ParseResult.Failure(ParseError(2, setOf("')'")))
+                nested.parse("(x)", workLimit = 7) shouldBe ParseResult.WorkLimitExceeded(2, 7)
+                nested.parse("(x)", workLimit = 8) shouldBe ParseResult.Success(1, 3)
+                cleaned shouldBe started
+            }
+
             it("should unwind a failed bind past an exception handler") {
                 var cleaned = 0
                 val parser = Parser.fx {
