@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.nonemptylist
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -114,6 +115,8 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   fun reduceLeft(f: (A, A) -> A): A = foldable1.reduceLeft(f, this)
   /** Maps every element into the Semigroup [type] and combines the results. */
   fun <S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S): S = foldable1.reduceMap(type, f, this)
+
+  fun <R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R): R = foldable1.reduceMap(semigroup, f, this)
   private val foldable1 = object: NonEmptyListFoldable1 {}
 
   // Traversable1
