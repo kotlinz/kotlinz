@@ -13,6 +13,7 @@ import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.LinkedList
 
 private typealias L = K1<LogicT.T, Identity.T>
 
@@ -51,6 +52,38 @@ class LogicTTest : DescribeSpec({
             val f = { x: Int -> LogicT.lift(io, IO { x + 1 }) orElse LogicT.pure(io, x) }
 
             it("should satisfy laws") { law.assertSatisfyingMonadLaw(1, LogicT.of(io, 1, 2), f, f) }
+        }
+
+        context("fromList") {
+            it("should preserve the original order across observations after the input changes") {
+                val values = LinkedList(listOf(3, null, 1, 3))
+                val search = LogicT.fromList(Logic.monad, values)
+                values[0] = 9
+                values.clear()
+
+                Identity.narrow(search.observeT()).value shouldBe Maybe.Just(3)
+                Identity.narrow(search.observeManyT(2)).value shouldBe listOf(3, null)
+                repeat(2) {
+                    Identity.narrow(search.observeAllT()).value shouldBe listOf(3, null, 1, 3)
+                }
+            }
+
+            it("should preserve an empty snapshot after the input grows") {
+                val values = mutableListOf<Int>()
+                val search = LogicT.fromList(Logic.monad, values)
+                values.add(1)
+
+                Identity.narrow(search.observeT()).value shouldBe Maybe.None<Int>()
+                Identity.narrow(search.observeAllT()).value shouldBe emptyList<Int>()
+            }
+
+            it("should replay the same remainder after splitting") {
+                val search = LogicT.fromList(Logic.monad, listOf(1, 2, 3))
+                val split = search.msplit().observeAll().single() as Maybe.Just
+
+                split.value.first shouldBe 1
+                repeat(2) { observe(split.value.second) shouldBe listOf(2, 3) }
+            }
         }
 
         context("transformer observers") {
