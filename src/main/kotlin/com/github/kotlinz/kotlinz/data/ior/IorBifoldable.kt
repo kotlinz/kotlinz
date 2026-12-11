@@ -3,7 +3,13 @@ package com.github.kotlinz.kotlinz.data.ior
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.type.Bifoldable
 
-/** Bifoldable instance for [Ior]; [Ior.Both] folds the left value before the right one. */
+/**
+ * Bifoldable instance for [Ior].
+ *
+ * For [Ior.Both], both folds reconstruct the left-to-right component order.
+ * [bifoldLeft] invokes the left callback (`f`) before the right callback (`g`).
+ * [bifoldRight] invokes `g` first and passes its result to `f`.
+ */
 interface IorBifoldable : Bifoldable<Ior.T> {
   override fun <A, B, C> bifoldLeft(initial: C, f: (C, A) -> C, g: (C, B) -> C, v: K2<Ior.T, A, B>): C {
     return when (val ior = Ior.narrow(v)) {

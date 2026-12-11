@@ -19,9 +19,21 @@ class IorBifoldableTest : DescribeSpec({
             it("should satisfy laws with Right") { law.assertSatisfyingBifoldableLaw(right) }
             it("should satisfy laws with Both") { law.assertSatisfyingBifoldableLaw(both) }
 
-            it("should fold the left value before the right value") {
+            it("should reconstruct the left-to-right component order with both folds") {
                 both.bifoldLeft("", { acc, s -> acc + s }, { acc, i -> acc + i }) shouldBe "w1"
                 both.bifoldRight("", { s, acc -> s + acc }, { i, acc -> "$i$acc" }) shouldBe "w1"
+            }
+
+            it("should invoke bifoldLeft callbacks from left to right") {
+                val seen = mutableListOf<String>()
+                both.bifoldLeft(Unit, { _, s -> seen += s }, { _, i -> seen += i.toString() })
+                seen shouldBe listOf("w", "1")
+            }
+
+            it("should invoke bifoldRight callbacks from right to left") {
+                val seen = mutableListOf<String>()
+                both.bifoldRight(Unit, { s, _ -> seen += s }, { i, _ -> seen += i.toString() })
+                seen shouldBe listOf("1", "w")
             }
 
             it("should fold a single side") {
