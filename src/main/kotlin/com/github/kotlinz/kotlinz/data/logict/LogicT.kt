@@ -53,9 +53,9 @@ abstract class LogicT<F, A>(val monad: Monad<F>) : K2<LogicT.T, F, A> {
         fun <F, A> empty(monad: Monad<F>): LogicT<F, A> = instance(monad).empty()
         /** A search yielding [values] in order. */
         fun <F, A> of(monad: Monad<F>, vararg values: A): LogicT<F, A> = fromList(monad, values.toList())
-        /** A search yielding the elements of [values] in order. */
+        /** A search yielding the elements of a snapshot of [values] in order. */
         fun <F, A> fromList(monad: Monad<F>, values: List<A>): LogicT<F, A> =
-            values.foldRight(empty(monad)) { a, acc -> pure(monad, a) orElse acc }
+            listSearch(monad, values)
         /** Builds the search lazily when it is run; needed for recursive or infinite searches. */
         fun <F, A> defer(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F, A> = deferLogic(monad, f)
 

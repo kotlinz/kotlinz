@@ -15,9 +15,21 @@ class Tuple2BifoldableTest : DescribeSpec({
 
             it("should satisfy laws") { law.assertSatisfyingBifoldableLaw(tuple) }
 
-            it("should fold the first component before the second") {
+            it("should reconstruct the left-to-right component order with both folds") {
                 tuple.bifoldLeft("", { acc, s -> acc + s }, { acc, i -> acc + i }) shouldBe "a1"
                 tuple.bifoldRight("", { s, acc -> s + acc }, { i, acc -> "$i$acc" }) shouldBe "a1"
+            }
+
+            it("should invoke bifoldLeft callbacks from left to right") {
+                val seen = mutableListOf<String>()
+                tuple.bifoldLeft(Unit, { _, s -> seen += s }, { _, i -> seen += i.toString() })
+                seen shouldBe listOf("a", "1")
+            }
+
+            it("should invoke bifoldRight callbacks from right to left") {
+                val seen = mutableListOf<String>()
+                tuple.bifoldRight(Unit, { s, _ -> seen += s }, { i, _ -> seen += i.toString() })
+                seen shouldBe listOf("1", "a")
             }
 
             it("should bifoldMap into a plain string using a monoid dictionary") {

@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.5.0"
+    kotlin("jvm") version "2.4.21"
     id("com.google.devtools.ksp") version "2.3.15" apply false
     jacoco
     `maven-publish`
