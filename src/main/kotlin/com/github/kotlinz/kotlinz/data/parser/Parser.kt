@@ -30,6 +30,7 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
 class Parser<A> private constructor(
   private val evaluate: ((String, Int, ParseWork) -> ParseResult<A>)?,
   private val binding: ParserBind?,
+  private val labeling: ParserLabel<A>? = null,
   private val alternative: ParserOrElse<A>? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
@@ -61,7 +62,7 @@ class Parser<A> private constructor(
       Parser(evaluate, null)
 
     internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> =
-      Parser(null, null, ParserOrElse(left, right))
+      Parser(null, null, alternative = ParserOrElse(left, right))
 
     // Keep the existing bind and choice loops, suspending at transitions between them.
     private fun runCombinators(
@@ -159,7 +160,7 @@ class Parser<A> private constructor(
               continue@evaluate
             }
             is BindScope -> {
-              result = diagnostics.finishBind(result)
+              result = diagnostics.finishBind(result, materialize = false)
               diagnostics = frame.diagnostics
               continuing = true
             }
@@ -169,13 +170,32 @@ class Parser<A> private constructor(
       }
     }
 
+    private fun <A> runLabel(root: ParserLabel<A>, input: String, position: Int, work: ParseWork): ParseResult<A> {
+      val names = mutableListOf(root.name)
+      var source = root.source
+      while (true) {
+        val labeling = source.labeling ?: break
+        work.charge(position)?.let { return it }
+        names.add(labeling.name)
+        source = labeling.source
+      }
+
+      val result = source.run(input, position)
+      if (result is ParseResult.WorkLimitExceeded) return result
+      return names.foldRight(result) { name, current -> relabel(current, position, name) }
+    }
+
     // Monad
     /** Succeeds with [v] without consuming input. */
     fun <A> pure(v: A): Parser<A> = monad.pure(v)
     /** Flattens a parser that produces a parser. */
     fun <A> join(v: K1<T, K1<T, A>>): Parser<A> = monad.join(v)
     private val monad = object: ParserMonadPlus {}
-    /** Builds a [Parser] with monad comprehension syntax. */
+    /**
+     * Builds a [Parser] with monad comprehension syntax.
+     * At most 96 `fx` evaluations may be active on the same thread. Further evaluations
+     * return a [ParseResult.Failure] at their starting offset and participate in backtracking.
+     */
     fun <A> fx(block: suspend MonadScope<T>.() -> A): Parser<A> = Parser { input, position ->
       ParserFx<A>(input, position).run(block)
     }
@@ -270,6 +290,32 @@ class Parser<A> private constructor(
   infix fun orElse(other: Parser<A>): Parser<A> = monad.orElse(this, other)
   /** Succeeds with `Just` the value, or `None` without consuming input when this fails. */
   fun optional(): Parser<Maybe<A>> = narrow(monad.optional(this))
+
+  /**
+   * Returns this parser's value at the starting offset, discarding hints on success.
+   * Preserves syntax failures and propagates [ParseResult.WorkLimitExceeded].
+   */
+  fun lookAhead(): Parser<A> = Parser { input, position ->
+    when (val result = run(input, position)) {
+      is ParseResult.Success -> ParseResult.Success(result.value, position)
+      is ParseResult.Failure -> result
+      is ParseResult.WorkLimitExceeded -> result
+    }
+  }
+
+  /**
+   * Succeeds with [Unit] at the starting offset when this parser fails with a syntax error.
+   * Success carries no hint. If this parser succeeds, reports [expected] at the starting offset.
+   * Propagates [ParseResult.WorkLimitExceeded].
+   */
+  fun notFollowedBy(expected: String): Parser<Unit> = Parser { input, position ->
+    when (val result = run(input, position)) {
+      is ParseResult.Success -> failure(position, expected)
+      is ParseResult.Failure -> ParseResult.Success(Unit, position)
+      is ParseResult.WorkLimitExceeded -> result
+    }
+  }
+
   private val monad = object: ParserMonadPlus {}
 
   /** Parses this then [other], keeping this value. */
@@ -278,7 +324,12 @@ class Parser<A> private constructor(
   infix fun <B> keepRight(other: Parser<B>): Parser<B> = bind { other }
 
   /** Reports [name] instead of this parser's expectations when it fails without consuming input; an empty name hides them. */
-  infix fun label(name: String): Parser<A> = Parser { input, position -> relabel(run(input, position), position, name) }
+  infix fun label(name: String): Parser<A> {
+    val labeling = ParserLabel(this, name)
+    return Parser({ input, position, work ->
+      runLabel(labeling, input, position, work)
+    }, null, labeling = labeling)
+  }
 
   /**
    * Runs the parser from the start of [input]; trailing input is allowed.
@@ -306,13 +357,18 @@ private typealias EvaluationScope = DeepRecursiveScope<ParserInvocation, ParseRe
 
 private data class ParserInvocation(val parser: Parser<*>, val position: Int)
 
+private class ParserLabel<A>(val source: Parser<A>, val name: String)
+
 private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
 
 private sealed interface BindFrame
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
 private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
 
-private fun ParseDiagnostics.finishBind(result: ParseResult<Any?>): ParseResult<Any?> {
+private fun ParseDiagnostics.finishBind(
+  result: ParseResult<Any?>,
+  materialize: Boolean = true,
+): ParseResult<Any?> {
   if (result is ParseResult.Success) record(result.hint)
-  return finish(result)
+  return finish(result, materialize)
 }

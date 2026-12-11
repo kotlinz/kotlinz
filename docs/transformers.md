@@ -11,7 +11,7 @@ top of an arbitrary inner monad `F`. Kotlinz has no implicit instances, so every
 | `IorT<F, A, B>` | `K1<F, Ior<A, B>>` | warnings accumulated with a `Semigroup` next to a result | `MonadError<A>` |
 | `ReaderT<F, R, A>` | `(R) -> K1<F, A>` | read-only environment | `MonadReader<R>` |
 | `StateT<F, S, A>` | `(S) -> K1<F, Pair<A, S>>` | state | `MonadState<S>` |
-| `WriterT<F, W, A>` | `K1<F, Pair<A, W>>` | accumulated output (`W` is a `Monoid` class) | `MonadWriter<W>` |
+| `WriterT<F, W, A>` | `K1<F, Pair<A, W>>` | accumulated output combined by a `MonoidOf<W>` dictionary or a `Monoid` class | `MonadWriter<W>` |
 | `AccumT<F, W, A>` | `(W) -> K1<F, Pair<A, W>>` | append-only state that can be read back | `look` / `add` |
 | `RWST<F, R, W, S, A>` | `(R, S) -> K1<F, Triple<A, S, W>>` | environment, log and state at once | `MonadReader`, `MonadWriter`, `MonadState` |
 | `IdentityT<F, A>` | `K1<F, A>` | nothing (a neutral layer) | |
@@ -34,7 +34,8 @@ with a `MonadIO` instance.
 | `IndexedStateT` | `pure(monad, v)` and `lift(monad, fa)` preserve the state type. The companion also has `get(monad)`, `put(monad, o)` and `modify(monad, f)`, and has no `join` or `fx`. | Unavailable |
 | `FreeT` | `pure(functor, monad, v)`, `join(functor, monad, v)`, `fx(functor, monad) { ... }`, `lift(functor, monad, ma)` and `liftF(functor, monad, fa)` take the instruction `Functor<F>` before the base `Monad<M>`. `lift` embeds a base computation and `liftF` embeds an instruction. | Unavailable |
 | `SelectT` | `pure(monad, v)`, `join(monad, v)`, `fx(monad) { ... }` and `lift(monad, fa)` take the base `Monad<F>`. | Unavailable |
-| `WriterT`, `AccumT`, `RWST`, `IorT` | The helpers take the monoid or semigroup class immediately after the base instance, for example `WriterT.pure(monad, type, v)`. | `liftIO(monadIO, type, io)` |
+| `WriterT` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `pure(monad, logMonoid, v)` and `pure(monad, type, v)`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
+| `AccumT`, `RWST`, `IorT` | The helpers take the monoid or semigroup class immediately after the base instance. | `liftIO(monadIO, type, io)` |
 
 A one-shot `fx` requires each transformer computation bound in the block to call its continuation at most
 once. This rules out multiple results from a base such as `ListK` or `NonEmptyList`. The transformer itself
@@ -150,6 +151,34 @@ check(StateT.modify<ListK.T, Int>(list) { it + 1 }.exec(1) == listKOf(2))
 ```
 
 ## WriterT
+
+`WriterT` accumulates a log alongside a value inside a base monad. Pass a
+[`MonoidOf<W>`](monoids.md) dictionary to provide the empty log and the operation that combines logs
+for any `W`. The class-backed overloads take a `Class<W>` for a log type that implements `Monoid<*, W>`.
+
+Both forms expose the log dictionary through `logMonoid`. On a class-backed value, `type` returns its
+log class. On a dictionary-backed value, reading `type` throws `IllegalStateException`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.writert.WriterT
+
+val identity = object : IdentityMonad {}
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+val program = WriterT.fx(identity, logs) {
+  WriterT.tell(identity, logs, listOf("start")).bind()
+  WriterT.tell(identity, logs, listOf("finish")).bind()
+  42
+}
+
+val (value, log: List<String>) = Identity.narrow(program.run).value
+check(value == 42)
+check(log == listOf("start", "finish"))
+```
+
+The class-backed form can be used with `ListMonoid` over `Maybe`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.maybe.Maybe

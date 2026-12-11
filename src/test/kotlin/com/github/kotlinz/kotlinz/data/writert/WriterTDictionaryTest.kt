@@ -2,7 +2,9 @@ package com.github.kotlinz.kotlinz.data.writert
 
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -19,6 +21,32 @@ class WriterTDictionaryTest : DescribeSpec({
 
             value shouldBe 2
             typedLog shouldBe listOf("start", "finish")
+        }
+
+        it("accumulates typed tell logs in fx and exposes the supplied dictionary") {
+            val program = WriterT.fx(identity, logs) {
+                WriterT.tell(identity, logs, listOf("start")).bind()
+                WriterT.tell(identity, logs, listOf("finish")).bind()
+                42
+            }
+
+            val (value, log: List<String>) = Identity.narrow(program.run).value
+            value shouldBe 42
+            log shouldBe listOf("start", "finish")
+            program.logMonoid shouldBe logs
+            shouldThrow<IllegalStateException> { program.type }
+        }
+
+        it("exposes the log class and dictionary when created with a class") {
+            val logType = StringMonoid::class.java
+            val program = WriterT.fx(identity, logType) {
+                WriterT.tell(identity, logType, StringMonoid("start")).bind()
+                42
+            }
+
+            program.type shouldBe logType
+            program.logMonoid.empty shouldBe StringMonoid("")
+            Identity.narrow(program.run).value shouldBe Pair(42, StringMonoid("start"))
         }
 
         it("uses the dictionary identity for pure and lift") {
