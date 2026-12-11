@@ -258,6 +258,32 @@ class Parser<A> private constructor(
   infix fun orElse(other: Parser<A>): Parser<A> = monad.orElse(this, other)
   /** Succeeds with `Just` the value, or `None` without consuming input when this fails. */
   fun optional(): Parser<Maybe<A>> = narrow(monad.optional(this))
+
+  /**
+   * Returns this parser's value at the starting offset, discarding hints on success.
+   * Preserves syntax failures and propagates [ParseResult.WorkLimitExceeded].
+   */
+  fun lookAhead(): Parser<A> = Parser { input, position ->
+    when (val result = run(input, position)) {
+      is ParseResult.Success -> ParseResult.Success(result.value, position)
+      is ParseResult.Failure -> result
+      is ParseResult.WorkLimitExceeded -> result
+    }
+  }
+
+  /**
+   * Succeeds with [Unit] at the starting offset when this parser fails with a syntax error.
+   * Success carries no hint. If this parser succeeds, reports [expected] at the starting offset.
+   * Propagates [ParseResult.WorkLimitExceeded].
+   */
+  fun notFollowedBy(expected: String): Parser<Unit> = Parser { input, position ->
+    when (val result = run(input, position)) {
+      is ParseResult.Success -> failure(position, expected)
+      is ParseResult.Failure -> ParseResult.Success(Unit, position)
+      is ParseResult.WorkLimitExceeded -> result
+    }
+  }
+
   private val monad = object: ParserMonadPlus {}
 
   /** Parses this then [other], keeping this value. */
