@@ -71,8 +71,13 @@ class FreeT<F, M, A>(val functor: Functor<F>, val monad: Monad<M>, val run: K1<M
         }
     }, run)
 
-    /** Interprets every instruction into the inner monad with [nt]. */
-    fun foldMap(nt: NaturalTransformation<F, M>): K1<M, A> = iterT { layer -> monad.join(nt(layer)) }
+    /** Interprets each instruction with [nt] and binds its effect before continuing. */
+    fun foldMap(nt: NaturalTransformation<F, M>): K1<M, A> = monad.bind({ step: FreeF<F, A, FreeT<F, M, A>> ->
+        when (step) {
+            is FreeF.Pure -> monad.pure(step.value)
+            is FreeF.Free -> monad.bind({ next: FreeT<F, M, A> -> next.foldMap(nt) }, nt(step.next))
+        }
+    }, run)
 
     /** Changes the inner monad with [nt]. */
     fun <N> hoistFreeT(monadN: Monad<N>, nt: NaturalTransformation<M, N>): FreeT<F, N, A> =

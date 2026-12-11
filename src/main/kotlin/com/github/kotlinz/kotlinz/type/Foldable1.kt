@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 
 /**
@@ -32,6 +33,10 @@ interface Foldable1<T>: Foldable<T> {
     val semigroup by lazy(LazyThreadSafetyMode.NONE) { type.getConstructor().newInstance() }
     return toList(v).map(f).reduce { acc, s -> semigroup.op(acc, s) }
   }
+
+  /** Maps every element and combines the results left to right using the supplied semigroup. */
+  fun <A, R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R, v: K1<T, A>): R =
+    toList(v).map(f).reduce(semigroup.combine)
 
   /** Returns the first element. */
   fun <A> head(v: K1<T, A>): A = reduceLeft({ a, _ -> a }, v)

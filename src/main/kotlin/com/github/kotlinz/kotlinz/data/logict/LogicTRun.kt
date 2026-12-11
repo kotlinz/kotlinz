@@ -9,6 +9,18 @@ import com.github.kotlinz.kotlinz.type.monad.Monad
 
 internal typealias Step<F, A> = Maybe<Pair<A, LogicT<F, A>>>
 
+internal fun <F, A> listSearch(monad: Monad<F>, values: List<A>): LogicT<F, A> {
+    val snapshot = ArrayList(values)
+    return object : LogicT<F, A>(monad) {
+        override fun <R> run(success: (A, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> {
+            fun step(index: Int): K1<F, R> =
+                if (index == snapshot.size) failure() else success(snapshot[index]) { step(index + 1) }
+
+            return step(0)
+        }
+    }
+}
+
 internal fun <F, A> deferLogic(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F, A> = object : LogicT<F, A>(monad) {
     override fun <R> run(success: (A, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> =
         f().run(success, failure)

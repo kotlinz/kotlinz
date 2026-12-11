@@ -42,12 +42,14 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Gen.fx` | `fx` | |
 | `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
 | `Parser.fx` | Dedicated `ParserFx` runner | |
-| `Writer.fx`, `Tuple2.fx` | `fx` | monoid class |
+| `Writer.fx` | `fx` | `MonoidOf<W>` dictionary or monoid class |
+| `Tuple2.fx` | `fx` | monoid class |
 | `RWS.fx` | Synchronous `runFx` | monoid class |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
 | `MaybeT.fxReplay`, `EitherT.fxReplay`, `StateT.fxReplay` | `fxReplay` | inner monad |
-| `WriterT.fx`, `AccumT.fx`, `RWST.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
+| `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
+| `AccumT.fx`, `RWST.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |

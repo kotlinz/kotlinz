@@ -3,7 +3,7 @@ package com.github.kotlinz.kotlinz.data.gen
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.state.State
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A pure random generator: a [State] computation over a SplitMix64 [Seed].
@@ -35,8 +35,11 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
     /** Flattens a generator of generators. */
     fun <A> join(v: K1<T, K1<T, A>>): Gen<A> = monad.join(v)
     private val monad = object: GenMonad {}
-    /** Builds a [Gen] with monad comprehension syntax. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Gen<A> = narrow(monad.fx(block))
+    /**
+     * Builds a [Gen] with monad comprehension syntax.
+     * Each run starts a fresh block, and bound generators throw at the bind call.
+     */
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Gen<A> = Gen(State { seed -> GenFxScope(seed).run(block) })
 
     // Primitives
     /** Uniformly distributed 64-bit values. */
@@ -121,4 +124,14 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
   fun run(seed: Seed): Pair<A, Seed> = state.run(seed)
   /** Generates a value from the raw seed [seed]. */
   fun sample(seed: Long): A = run(Seed(seed)).first
+}
+
+private class GenFxScope(private var seed: Seed) : MonadScope<Gen.T> {
+  fun <A> run(block: suspend MonadScope<Gen.T>.() -> A): Pair<A, Seed> = Pair(runFx(block), seed)
+
+  override suspend fun <A> K1<Gen.T, A>.bind(): A {
+    val (value, nextSeed) = Gen.narrow(this).run(seed)
+    seed = nextSeed
+    return value
+  }
 }

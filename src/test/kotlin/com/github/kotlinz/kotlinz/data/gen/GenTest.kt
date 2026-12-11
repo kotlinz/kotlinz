@@ -115,10 +115,51 @@ class GenTest : DescribeSpec({
         }
 
         context("fx") {
-            it("should thread the seed through binds") {
-                val pair = Gen.fx { Pair(Gen.long().bind(), Gen.long().bind()) }
-                pair.sample(9L) shouldBe Gen.listOf(2, Gen.long()).sample(9L).let { Pair(it[0], it[1]) }
-                pair.sample(9L) shouldBe pair.sample(9L)
+            it("should start a fresh block and thread the seed through binds on every run") {
+                var runs = 0
+                val gen = Gen.fx {
+                    runs += 1
+                    listOf(Gen.long().bind(), Gen.long().bind())
+                }
+                val seed = Seed(9L)
+                val expected = Gen.listOf(2, Gen.long()).run(seed)
+
+                runs shouldBe 0
+                gen.run(seed) shouldBe expected
+                gen.sample(seed.value) shouldBe expected.first
+                runs shouldBe 2
+            }
+
+            it("should catch generator exceptions at bind and run the finalizer") {
+                var finalized = false
+                val gen = Gen.fx {
+                    try {
+                        Gen.pure(1).fmap<Int> { error("boom") }.bind()
+                    } catch (_: IllegalStateException) {
+                        42
+                    } finally {
+                        finalized = true
+                    }
+                }
+
+                gen.sample(0L) shouldBe 42
+                finalized shouldBe true
+            }
+
+            it("should run the finalizer before propagating an uncaught generator exception") {
+                var finalized = false
+                val failure = IllegalStateException("boom")
+                val failing = Gen<Int>(State { throw failure })
+                val gen = Gen.fx {
+                    try {
+                        failing.bind()
+                    } finally {
+                        finalized = true
+                    }
+                }
+
+                shouldThrow<IllegalStateException> { gen.sample(0L) } shouldBe failure
+                finalized shouldBe true
             }
         }
     }

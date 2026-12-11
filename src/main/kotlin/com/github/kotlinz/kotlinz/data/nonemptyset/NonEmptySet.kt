@@ -83,6 +83,8 @@ class NonEmptySet<A> private constructor(elements: Set<A>): K1<NonEmptySet.T, A>
   /** Maps every element into the Semigroup [type] and combines the results. */
   fun <S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S): S = foldable1.reduceMap(type, f, this)
 
+  fun <R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R): R = foldable1.reduceMap(semigroup, f, this)
+
   override fun equals(other: Any?): Boolean = other is NonEmptySet<*> && elements == other.elements
   override fun hashCode(): Int = elements.hashCode()
   override fun toString(): String = elements.joinToString(", ", "NonEmptySet(", ")")

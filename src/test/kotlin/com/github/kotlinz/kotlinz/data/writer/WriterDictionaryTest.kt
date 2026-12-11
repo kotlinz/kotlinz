@@ -1,6 +1,8 @@
 package com.github.kotlinz.kotlinz.data.writer
 
+import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -16,6 +18,32 @@ class WriterDictionaryTest : DescribeSpec({
 
             value shouldBe 2
             typedLog shouldBe listOf("start", "finish")
+        }
+
+        it("accumulates typed tell logs in fx and exposes the supplied dictionary") {
+            val program = Writer.fx(logs) {
+                Writer.tell(logs, listOf("start")).bind()
+                Writer.tell(logs, listOf("finish")).bind()
+                42
+            }
+
+            val (value, log: List<String>) = program.run
+            value shouldBe 42
+            log shouldBe listOf("start", "finish")
+            program.logMonoid shouldBe logs
+            shouldThrow<IllegalStateException> { program.type }
+        }
+
+        it("exposes the log class and dictionary when created with a class") {
+            val logType = StringMonoid::class.java
+            val program = Writer.fx(logType) {
+                Writer.tell(logType, StringMonoid("start")).bind()
+                42
+            }
+
+            program.type shouldBe logType
+            program.logMonoid.empty shouldBe StringMonoid("")
+            program.run shouldBe Pair(42, StringMonoid("start"))
         }
 
         it("uses the dictionary identity for pure") {

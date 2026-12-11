@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.nonemptylist.NonEmptyList
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -120,6 +121,8 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
   fun reduceLeft(f: (A, A) -> A): A = traversable.reduceLeft(f, this)
   /** Maps every element into the Semigroup [type] and combines the results. */
   fun <S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S): S = traversable.reduceMap(type, f, this)
+
+  fun <R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R): R = traversable.reduceMap(semigroup, f, this)
 
   // Traversable / Traversable1
   /**

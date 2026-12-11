@@ -138,6 +138,41 @@ class FreeTTest : DescribeSpec({
             }
         }
 
+        context("foldMap with a strict instruction functor") {
+            val maybe = object : MaybeMonad {}
+            val first = FreeT.liftF(SayFunctor, maybe, Say("first", Unit))
+            val second = FreeT.liftF(SayFunctor, maybe, Say("second", 42))
+            val program = first bind { second }
+
+            it("should transform instructions in program order") {
+                val calls = mutableListOf<String>()
+                val nt = object : NaturalTransformation<Say.T, Maybe.T> {
+                    override fun <A> invoke(fa: K1<Say.T, A>): Maybe<A> {
+                        val instruction = Say.narrow(fa)
+                        calls.add(instruction.msg)
+                        return Maybe.Just(instruction.next)
+                    }
+                }
+
+                program.foldMap(nt) shouldBe Maybe.Just(42)
+                calls shouldBe listOf("first", "second")
+            }
+
+            it("should stop transforming instructions when the first returns None") {
+                val calls = mutableListOf<String>()
+                val nt = object : NaturalTransformation<Say.T, Maybe.T> {
+                    override fun <A> invoke(fa: K1<Say.T, A>): Maybe<A> {
+                        val instruction = Say.narrow(fa)
+                        calls.add(instruction.msg)
+                        return if (instruction.msg == "first") Maybe.None() else Maybe.Just(instruction.next)
+                    }
+                }
+
+                program.foldMap(nt) shouldBe Maybe.None<Int>()
+                calls shouldBe listOf("first")
+            }
+        }
+
         context("fx") {
             it("should bind instructions and lifted effects") {
                 val program = FreeT.fx(SayFunctor, state) {
