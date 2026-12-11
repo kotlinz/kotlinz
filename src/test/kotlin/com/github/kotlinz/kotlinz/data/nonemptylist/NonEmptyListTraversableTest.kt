@@ -1,7 +1,9 @@
 package com.github.kotlinz.kotlinz.data.nonemptylist
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
+import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKApplicative
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
@@ -50,17 +52,34 @@ class NonEmptyListTraversableTest : DescribeSpec({
 
             it("should keep every branching result independent") {
                 val result = nonEmptyListOf(1, 2, 3).traverse(object : ListKApplicative {}) { value ->
-                    if (value == 3) listKOf(value) else listKOf(value, -value)
+                    listKOf(value, -value)
                 }
                 result shouldBe listKOf(
-                    nonEmptyListOf(1, 2, 3), nonEmptyListOf(1, -2, 3),
-                    nonEmptyListOf(-1, 2, 3), nonEmptyListOf(-1, -2, 3),
+                    nonEmptyListOf(1, 2, 3), nonEmptyListOf(1, 2, -3),
+                    nonEmptyListOf(1, -2, 3), nonEmptyListOf(1, -2, -3),
+                    nonEmptyListOf(-1, 2, 3), nonEmptyListOf(-1, 2, -3),
+                    nonEmptyListOf(-1, -2, 3), nonEmptyListOf(-1, -2, -3),
                 )
             }
 
             it("should sequence a list of Maybe") {
                 NonEmptyList.sequence(maybe, nonEmptyListOf(Maybe.Just(1), Maybe.Just(2))) shouldBe Maybe.Just(nonEmptyListOf(1, 2))
             }
+        }
+
+        it("should map singleton branches through both entry points without pure or ap") {
+            val applicative = object : ListKApplicative {
+                override fun <A> pure(v: A): ListK<A> = error("Unexpected pure")
+
+                override fun <A, B> ap(f: K1<ListK.T, (A) -> B>, v: K1<ListK.T, A>): ListK<B> =
+                    error("Unexpected ap")
+            }
+            val input = nonEmptyListOf(1)
+            val branch = { value: Int -> listKOf(value, -value) }
+            val expected = listKOf(nonEmptyListOf(1), nonEmptyListOf(-1))
+
+            input.traverse(applicative, branch) shouldBe expected
+            input.traverse1(applicative, branch) shouldBe expected
         }
 
         context("as Traversable1") {
@@ -83,11 +102,13 @@ class NonEmptyListTraversableTest : DescribeSpec({
 
             it("should keep every branching result independent") {
                 val result = nonEmptyListOf(1, 2, 3).traverse1(object : ListKApplicative {}) { value ->
-                    if (value == 3) listKOf(value) else listKOf(value, -value)
+                    listKOf(value, -value)
                 }
                 result shouldBe listKOf(
-                    nonEmptyListOf(1, 2, 3), nonEmptyListOf(1, -2, 3),
-                    nonEmptyListOf(-1, 2, 3), nonEmptyListOf(-1, -2, 3),
+                    nonEmptyListOf(1, 2, 3), nonEmptyListOf(1, 2, -3),
+                    nonEmptyListOf(1, -2, 3), nonEmptyListOf(1, -2, -3),
+                    nonEmptyListOf(-1, 2, 3), nonEmptyListOf(-1, 2, -3),
+                    nonEmptyListOf(-1, -2, 3), nonEmptyListOf(-1, -2, -3),
                 )
             }
         }
