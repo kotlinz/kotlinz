@@ -98,6 +98,8 @@ class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.
   /** Maps every value into the Semigroup [type] and combines the results. */
   fun <S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (V) -> S): S = traversable<K>().reduceMap(type, f, this)
 
+  fun <R> reduceMap(semigroup: SemigroupOf<R>, f: (V) -> R): R = traversable<K>().reduceMap(semigroup, f, this)
+
   // Traversable / Traversable1
   /** Applies an effectful [f] to every value in insertion order and collects the results inside [applicative]. */
   fun <G, W> traverse(applicative: Applicative<G>, f: (V) -> K1<G, W>): K1<G, K1<K1<T, K>, W>> = traversable<K>().traverse(applicative, f, this)

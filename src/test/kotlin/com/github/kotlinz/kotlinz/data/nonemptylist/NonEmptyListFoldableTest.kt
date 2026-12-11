@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.nonemptylist
 
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.law.FoldableLaw
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 import io.kotest.core.spec.style.DescribeSpec
@@ -63,6 +64,29 @@ class NonEmptyListFoldableTest : DescribeSpec({
         }
 
         context("as Foldable1") {
+            it("should reduce mapped Int values using a maximum semigroup") {
+                val maximum = SemigroupOf<Int>(::maxOf)
+
+                nonEmptyListOf("2", "7", "3").reduceMap(maximum, String::toInt) shouldBe 7
+            }
+
+            it("should combine mapped values from left to right using a semigroup dictionary") {
+                val combines = mutableListOf<Pair<String, String>>()
+                val concatenate = SemigroupOf<String> { left, right ->
+                    combines.add(left to right)
+                    left + right
+                }
+
+                nonEmptyListOf(1, 2, 3).reduceMap(concatenate, Int::toString) shouldBe "123"
+                combines shouldBe listOf("1" to "2", "12" to "3")
+            }
+
+            it("should return the mapped value of a singleton without calling the dictionary") {
+                val semigroup = SemigroupOf<String> { _, _ -> error("Unexpected combine") }
+
+                nonEmptyListOf(3).reduceMap(semigroup, Int::toString) shouldBe "3"
+            }
+
             it("should map in order and construct one semigroup for all combines") {
                 RecordingSemigroup.events.clear()
                 val list = nonEmptyListOf(1, 2, 3, 4)
