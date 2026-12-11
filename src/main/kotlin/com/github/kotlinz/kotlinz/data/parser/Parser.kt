@@ -28,14 +28,18 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
  * @property run parses `input` starting at the given offset.
  */
 class Parser<A> private constructor(
-  evaluate: (String, Int, ParseWork) -> ParseResult<A>,
+  private val evaluate: ((String, Int, ParseWork) -> ParseResult<A>)?,
   private val binding: ParserBind?,
   private val alternative: ParserOrElse<A>? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
 
+  @Suppress("UNCHECKED_CAST")
   val run: (String, Int) -> ParseResult<A> = { input, position ->
-    ParseWork.withDefaultLimit { work -> work.charge(position) ?: evaluate(input, position, work) }
+    ParseWork.withDefaultLimit { work ->
+      work.charge(position) ?: (evaluate?.invoke(input, position, work)
+        ?: runCombinators(this, input, position, work) as ParseResult<A>)
+    }
   }
 
   class T
@@ -50,29 +54,48 @@ class Parser<A> private constructor(
     @Suppress("UNCHECKED_CAST")
     internal fun <A, B> bound(source: K1<T, A>, next: (A) -> K1<T, B>): Parser<B> {
       val binding = ParserBind(source) { value -> narrow(next(value as A)) }
-      return Parser({ input, position, work ->
-        runBind(binding, input, position, work) as ParseResult<B>
-      }, binding)
+      return Parser(null, binding)
     }
 
     internal fun <A> withWork(evaluate: (String, Int, ParseWork) -> ParseResult<A>): Parser<A> =
       Parser(evaluate, null)
 
-    internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> {
-      val alternative = ParserOrElse(left, right)
-      return Parser({ input, position, work -> runOrElse(alternative, input, position, work) }, null, alternative)
-    }
+    internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> =
+      Parser(null, null, ParserOrElse(left, right))
 
-    private fun <A> runOrElse(
-      root: ParserOrElse<A>,
+    // Keep the existing bind and choice loops, suspending at transitions between them.
+    private fun runCombinators(
+      root: Parser<*>,
       input: String,
       position: Int,
       work: ParseWork,
-    ): ParseResult<A> {
+    ): ParseResult<Any?> =
+      DeepRecursiveFunction<ParserInvocation, ParseResult<Any?>> { (parser, offset) ->
+        val binding = parser.binding
+        if (binding != null) runBind(binding, input, offset, work)
+        else runOrElse(checkNotNull(parser.alternative), input, offset, work)
+      }(ParserInvocation(root, position))
+
+    private suspend fun EvaluationScope.runNode(
+      parser: Parser<*>,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<Any?> {
+      work.charge(position)?.let { return it }
+      return parser.evaluate?.invoke(input, position, work) ?: callRecursive(ParserInvocation(parser, position))
+    }
+
+    private suspend fun EvaluationScope.runOrElse(
+      root: ParserOrElse<*>,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<Any?> {
       // The root is already charged by run. Charge nested wrappers before descending into them.
-      val pending = ArrayDeque<Parser<A>>()
+      val pending = ArrayDeque<Parser<*>>()
       pending.addLast(root.right)
-      var branch = root.left
+      var branch: Parser<*> = root.left
       var diagnostics: ParseDiagnostics? = null
       while (true) {
         val alternative = branch.alternative
@@ -83,7 +106,7 @@ class Parser<A> private constructor(
           continue
         }
 
-        val result = branch.run(input, position)
+        val result = runNode(branch, input, position, work)
         if (result !is ParseResult.Failure || pending.isEmpty()) {
           if (result is ParseResult.Success) diagnostics?.record(result.hint)
           return diagnostics?.finish(result) ?: result
@@ -94,7 +117,12 @@ class Parser<A> private constructor(
       }
     }
 
-    private fun runBind(root: ParserBind, input: String, position: Int, work: ParseWork): ParseResult<Any?> {
+    private suspend fun EvaluationScope.runBind(
+      root: ParserBind,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<Any?> {
       val pending = ArrayDeque<BindFrame>()
       pending.addLast(root)
       var source = narrow(root.source)
@@ -118,7 +146,7 @@ class Parser<A> private constructor(
           continue
         }
 
-        var result = source.run(input, offset)
+        var result = runNode(source, input, offset, work)
         if (result is ParseResult.WorkLimitExceeded) return result
         while (pending.isNotEmpty()) {
           when (val frame = pending.removeLast()) {
@@ -273,6 +301,10 @@ class Parser<A> private constructor(
   /** Requires full consumption within [workLimit] work units, including the end-of-input check. */
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }
+
+private typealias EvaluationScope = DeepRecursiveScope<ParserInvocation, ParseResult<Any?>>
+
+private data class ParserInvocation(val parser: Parser<*>, val position: Int)
 
 private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
 

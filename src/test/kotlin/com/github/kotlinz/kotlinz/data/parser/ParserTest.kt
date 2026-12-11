@@ -79,6 +79,31 @@ class ParserTest : DescribeSpec({
                 parser.parse("a", workLimit = size + 1) shouldBe ParseResult.Success('a', 1)
             }
 
+            it("should evaluate a deep alternating bind and alternative chain within its exact budget") {
+                val size = 100_000
+                val parser = (1..size).fold(Parser.pure(Unit)) { acc, _ ->
+                    (acc bind { Parser.pure(Unit) }) orElse Parser.empty<Unit>()
+                }
+
+                parser.parse("") shouldBe ParseResult.Success(Unit, 0)
+                parser.parse("", workLimit = 3 * size + 1) shouldBe ParseResult.Success(Unit, 0)
+                parser.parse("", workLimit = 3 * size) shouldBe ParseResult.WorkLimitExceeded(0, 3 * size)
+            }
+
+            it("should retry mixed branches from their start and merge failures in branch order") {
+                val first = a keepRight Parser.fail<Char>("first")
+                val second = a keepRight Parser.fail<Char>("second")
+                val mixed = ((first orElse b) bind { Parser.pure(it) }) orElse second
+                val parser = Parser.char('x') keepRight mixed
+
+                val failure = parser.parse("xa") as ParseResult.Failure
+                failure.error.position shouldBe 2
+                failure.error.expected.toList() shouldBe listOf("first", "second")
+
+                val fallback = (Parser.char('x') keepRight (mixed orElse a)).parse("xa")
+                fallback shouldBe ParseResult.Success('a', 2, failure.error)
+            }
+
             it("should backtrack through a long left-associated chain and retain furthest failures as a hint") {
                 val first = a keepRight Parser.fail<Char>("first")
                 val last = a keepRight Parser.fail<Char>("last")
