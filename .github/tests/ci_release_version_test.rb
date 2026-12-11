@@ -13,16 +13,28 @@ root = File.expand_path('../..', __dir__)
 Dir.mktmpdir('release-version-', root) do |directory|
   publication = File.join(directory, 'build/publications/maven')
   FileUtils.mkdir_p(publication)
-  File.write(File.join(publication, 'pom-default.xml'), <<~XML)
-    <project xmlns="http://maven.apache.org/POM/4.0.0">
-      <version>1.2.3</version>
-    </project>
-  XML
+  verify_version = lambda do |tag, version = tag|
+    File.write(File.join(publication, 'pom-default.xml'), <<~XML)
+      <project xmlns="http://maven.apache.org/POM/4.0.0">
+        <version>#{version}</version>
+      </project>
+    XML
+    Open3.capture2e({ 'RELEASE_TAG' => tag }, 'bash', '-e', '-c', step.fetch('run'), chdir: directory)
+  end
 
-  output, status = Open3.capture2e({ 'RELEASE_TAG' => '1.2.3' }, 'bash', '-e', '-c', step.fetch('run'), chdir: directory)
-  abort "The Maven version check rejected a matching tag.\n#{output}" unless status.success?
+  %w[0.1.0 1.2.3 1.2.3-rc.1 1.2.3-rc.1+build.001].each do |tag|
+    output, status = verify_version.call(tag)
+    abort "The Maven version check rejected matching tag #{tag}.\n#{output}" unless status.success?
+  end
 
-  output, status = Open3.capture2e({ 'RELEASE_TAG' => '1.2.4' }, 'bash', '-e', '-c', step.fetch('run'), chdir: directory)
+  %w[01.2.3 1.02.3 1.2.03 1.2.3junk 1.2.3-rc.01 1.2.3+].each do |tag|
+    output, status = verify_version.call(tag)
+    unless !status.success? && output.include?("Release tag '#{tag}' is not a valid SemVer version.")
+      abort "The Maven version check did not reject malformed tag #{tag}.\n#{output}"
+    end
+  end
+
+  output, status = verify_version.call('1.2.4', '1.2.3')
   unless !status.success? && output.include?("Maven version '1.2.3' does not match release tag '1.2.4'.")
     abort "The Maven version check did not report a mismatch.\n#{output}"
   end
