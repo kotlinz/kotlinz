@@ -220,5 +220,5 @@ val longest = SemigroupOf { a: String, b: String -> if (b.length > a.length) b e
 check(listOf("a", "abc", "ab").reduce(longest.combine) == "abc")
 ```
 
-`MonoidOf` / `SemigroupOf` are not accepted where a `Class<M>` is expected (`Writer`, `foldMap`, ...); those APIs
-only take the class-based encoding.
+[`Writer`](data-types.md#writer) and [`WriterT`](transformers.md#writert) have overloads that accept
+`MonoidOf<W>` directly, so their logs can use types such as `List<String>`.
