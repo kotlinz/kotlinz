@@ -730,6 +730,20 @@ class ParserTest : DescribeSpec({
         }
 
         context("right-associated binds") {
+            it("should collect many tied expectations in encounter order within the same work budget") {
+                val expectations = (1..20_000).map { "token $it" }
+                val parser = (expectations + expectations.first()).asReversed()
+                    .fold(Parser.fail<Unit>("end")) { rest, expected ->
+                        (Parser.fail<Unit>(expected) orElse Parser.pure(Unit)) keepRight rest
+                    }
+                val exactLimit = 4 * (expectations.size + 1) + 1
+
+                parser.parse("", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+                val result = parser.parse("", workLimit = exactLimit) as ParseResult.Failure
+                result.error.position shouldBe 0
+                result.error.expected.toList() shouldBe expectations + "end"
+            }
+
             it("should discard eclipsed hints within a nested continuation scope") {
                 val outer = Parser.fail<Unit>("outer") orElse Parser.pure(Unit)
                 val inner = Parser.fail<Unit>("inner") orElse Parser.pure(Unit)
