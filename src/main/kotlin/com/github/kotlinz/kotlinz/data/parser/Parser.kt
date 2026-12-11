@@ -131,7 +131,7 @@ class Parser<A> private constructor(
               continue@evaluate
             }
             is BindScope -> {
-              result = diagnostics.finishBind(result)
+              result = diagnostics.finishBind(result, materialize = false)
               diagnostics = frame.diagnostics
               continuing = true
             }
@@ -280,7 +280,10 @@ private sealed interface BindFrame
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
 private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
 
-private fun ParseDiagnostics.finishBind(result: ParseResult<Any?>): ParseResult<Any?> {
+private fun ParseDiagnostics.finishBind(
+  result: ParseResult<Any?>,
+  materialize: Boolean = true,
+): ParseResult<Any?> {
   if (result is ParseResult.Success) record(result.hint)
-  return finish(result)
+  return finish(result, materialize)
 }
