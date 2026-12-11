@@ -30,6 +30,7 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
 class Parser<A> private constructor(
   evaluate: (String, Int, ParseWork) -> ParseResult<A>,
   private val binding: ParserBind?,
+  private val labeling: ParserLabel<A>? = null,
   private val alternative: ParserOrElse<A>? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
@@ -60,7 +61,7 @@ class Parser<A> private constructor(
 
     internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> {
       val alternative = ParserOrElse(left, right)
-      return Parser({ input, position, work -> runOrElse(alternative, input, position, work) }, null, alternative)
+      return Parser({ input, position, work -> runOrElse(alternative, input, position, work) }, null, alternative = alternative)
     }
 
     private fun <A> runOrElse(
@@ -139,6 +140,21 @@ class Parser<A> private constructor(
         }
         return diagnostics.finishBind(result)
       }
+    }
+
+    private fun <A> runLabel(root: ParserLabel<A>, input: String, position: Int, work: ParseWork): ParseResult<A> {
+      val names = mutableListOf(root.name)
+      var source = root.source
+      while (true) {
+        val labeling = source.labeling ?: break
+        work.charge(position)?.let { return it }
+        names.add(labeling.name)
+        source = labeling.source
+      }
+
+      val result = source.run(input, position)
+      if (result is ParseResult.WorkLimitExceeded) return result
+      return names.foldRight(result) { name, current -> relabel(current, position, name) }
     }
 
     // Monad
@@ -250,7 +266,12 @@ class Parser<A> private constructor(
   infix fun <B> keepRight(other: Parser<B>): Parser<B> = bind { other }
 
   /** Reports [name] instead of this parser's expectations when it fails without consuming input; an empty name hides them. */
-  infix fun label(name: String): Parser<A> = Parser { input, position -> relabel(run(input, position), position, name) }
+  infix fun label(name: String): Parser<A> {
+    val labeling = ParserLabel(this, name)
+    return Parser({ input, position, work ->
+      runLabel(labeling, input, position, work)
+    }, null, labeling = labeling)
+  }
 
   /**
    * Runs the parser from the start of [input]; trailing input is allowed.
@@ -273,6 +294,8 @@ class Parser<A> private constructor(
   /** Requires full consumption within [workLimit] work units, including the end-of-input check. */
   fun parseAll(input: String, workLimit: Int): ParseResult<A> = (this keepLeft eof()).parse(input, workLimit)
 }
+
+private class ParserLabel<A>(val source: Parser<A>, val name: String)
 
 private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
 

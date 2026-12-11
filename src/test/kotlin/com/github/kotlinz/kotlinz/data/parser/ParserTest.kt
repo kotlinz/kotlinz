@@ -494,6 +494,33 @@ class ParserTest : DescribeSpec({
                 ((a keepRight b) label "ab").parse("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
             }
 
+            it("should parse and relabel through 100,000 consecutive labels") {
+                val depth = 100_000
+                val parser = (1..depth).fold(a) { current, index -> current label "label $index" }
+
+                parser.parse("a") shouldBe ParseResult.Success('a', 1)
+                parser.parse("b") shouldBe ParseResult.Failure(ParseError(0, setOf("label $depth")))
+                parser.parse("a", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+                parser.parse("a", workLimit = depth) shouldBe ParseResult.WorkLimitExceeded(0, depth)
+                parser.parse("a", workLimit = depth + 1) shouldBe ParseResult.Success('a', 1)
+            }
+
+            it("should preserve failures past the start of a deeply labelled parser") {
+                val depth = 100_000
+                val parser = (1..depth).fold(a keepRight b) { current, _ -> current label "pair" }
+
+                parser.parse("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
+                parser.parse("ac", workLimit = depth + 2) shouldBe ParseResult.WorkLimitExceeded(1, depth + 2)
+            }
+
+            it("should apply nested labels from the inside out when hiding hints") {
+                val hidden = (a.optional() label "") label "prefix"
+                val visible = (a.optional() label "inner") label "prefix"
+
+                (hidden keepRight b).parse("c") shouldBe ParseResult.Failure(ParseError(0, setOf("'b'")))
+                (visible keepRight b).parse("c") shouldBe ParseResult.Failure(ParseError(0, setOf("prefix", "'b'")))
+            }
+
             it("should relabel the hint from an absent optional token") {
                 val parser = (a.optional() label "prefix") keepRight b
 
