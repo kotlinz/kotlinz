@@ -28,6 +28,8 @@ Kotlinz requires only the Kotlin standard library at runtime.
 ## Installation
 
 For JitPack dependencies, replace `$version` with the release tag shown in the badge above.
+For releases that include the lens processor, see [Generate field lenses with KSP](docs/optics.md#generate-field-lenses-with-ksp)
+for the optional KSP dependency.
 
 ### Gradle (Kotlin DSL)
 

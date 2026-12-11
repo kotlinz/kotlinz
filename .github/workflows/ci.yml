@@ -28,7 +28,9 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Build and verify the JitPack publication
-        run: ./gradlew build publishToMavenLocal
+        run: |
+          ./gradlew build publishToMavenLocal -Dmaven.repo.local="$PWD/build/test-maven-local"
+          ./gradlew -p .github/tests/maven-consumer check -Dmaven.repo.local="$PWD/build/test-maven-local"
       - name: Verify the Maven version matches the release tag
         if: github.ref_type == 'tag'
         env:
