@@ -74,20 +74,26 @@ class DeferredFxTest : DescribeSpec({
     }
 
     describe("Reader.fx") {
-        it("should recover from a failed bind on each run") {
+        it("should recover from a failed bind and run finally on each run") {
             var evaluations = 0
+            var cleanups = 0
             val program = Reader.fx<Int, Int> {
                 val input = Reader.ask<Int>().bind()
                 try {
                     Reader<Int, Int> { error("boom") }.bind()
                 } catch (_: IllegalStateException) {
                     input + Reader<Int, Int> { it + ++evaluations }.bind()
+                } finally {
+                    cleanups += 1
                 }
             }
 
             evaluations shouldBe 0
+            cleanups shouldBe 0
             program.run(10) shouldBe 21
+            cleanups shouldBe 1
             program.run(20) shouldBe 42
+            cleanups shouldBe 2
         }
 
         it("should run finally before propagating an uncaught bind failure") {
