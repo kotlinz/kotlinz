@@ -231,7 +231,31 @@ check(port.run(mapOf("port" to "8080")) == 8080)
 
 ### Writer
 
-A value paired with accumulated output `W`, which must be a `Monoid` class. `Monad`, `MonadWriter<W>`.
+`Writer<W, A>` pairs a value with accumulated output `W`. It supports `Monad` and `MonadWriter<W>`.
+Pass a [`MonoidOf<W>`](monoids.md) dictionary to supply the empty log and the operation that combines logs
+for any `W`, such as `List<String>`. The class-backed overloads take a `Class<W>` for a log type that
+implements `Monoid<*, W>`.
+
+Both forms expose the log dictionary through `logMonoid`. On a class-backed value, `type` returns its
+log class. On a dictionary-backed value, reading `type` throws `IllegalStateException`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.writer.Writer
+
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+val program = Writer.fx(logs) {
+  Writer.tell(logs, listOf("start")).bind()
+  Writer.tell(logs, listOf("finish")).bind()
+  42
+}
+
+val (value, log: List<String>) = program.run
+check(value == 42)
+check(log == listOf("start", "finish"))
+```
+
+The class-backed overloads also support log types such as `SumMonoid`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
