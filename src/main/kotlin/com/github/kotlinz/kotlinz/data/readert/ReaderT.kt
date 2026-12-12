@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
@@ -36,8 +37,18 @@ class ReaderT<F, R, A>(val monad: Monad<F>, val run: (R) -> K1<F, A>) : K3<Reade
         fun <F, R, A> pure(monad: Monad<F>, v: A): ReaderT<F, R, A> = instance<F, R>(monad).pure(v)
         /** Flattens a nested [ReaderT]. */
         fun <F, R, A> join(monad: Monad<F>, v: K1<K2<T, F, R>, K1<K2<T, F, R>, A>>): ReaderT<F, R, A> = instance<F, R>(monad).join(v)
-        /** Runs a monad comprehension in [ReaderT] over [monad]. */
+        /**
+         * Builds a [ReaderT] comprehension over a single-shot base monad, whose bind callback runs at most once per bind.
+         * Use [fxReplay] for branching base monads.
+         */
         fun <F, R, A> fx(monad: Monad<F>, block: suspend MonadScope<K2<T, F, R>>.() -> A): ReaderT<F, R, A> = narrow(instance<F, R>(monad).fx(block))
+
+        /**
+         * Builds a [ReaderT] comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, R, A> fxReplay(monad: Monad<F>, block: suspend MonadScope<K2<T, F, R>>.() -> A): ReaderT<F, R, A> =
+            narrow(instance<F, R>(monad).fxReplay(block))
 
         // MonadReader
         /** Returns the environment itself. */
