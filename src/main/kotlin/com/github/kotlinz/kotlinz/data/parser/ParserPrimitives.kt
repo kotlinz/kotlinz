@@ -25,7 +25,7 @@ internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {
   val parser by lazy(f)
   return Parser { input, position ->
     val depth = deferredDepth.get() ?: 0
-    if (depth >= maxDeferredDepth) return@Parser failure(position, "maximum parser recursion depth ($maxDeferredDepth)")
+    if (depth >= maxDeferredDepth) return@Parser ParseResult.DepthLimitExceeded(position, maxDeferredDepth)
     withDeferredDepth(depth + 1) { parser.run(input, position) }
   }
 }
@@ -34,7 +34,7 @@ internal fun <A> withFreshDeferredDepth(parse: () -> A): A = withDeferredDepth(0
 
 internal fun <A> withParseDepth(parse: () -> ParseResult<A>): ParseResult<A> {
   val previous = parseDepth.get() ?: 0
-  if (previous >= maxParseDepth) return failure(0, "maximum active parse calls ($maxParseDepth)")
+  if (previous >= maxParseDepth) return ParseResult.DepthLimitExceeded(0, maxParseDepth)
   parseDepth.set(previous + 1)
   return try {
     parse()
@@ -65,7 +65,7 @@ internal fun <A> manyParser(p: Parser<A>): Parser<List<A>> = Parser { input, pos
   var offset = position
   while (true) {
     when (val result = p.run(input, offset)) {
-      is ParseResult.WorkLimitExceeded -> return@Parser result
+      is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> return@Parser result
       is ParseResult.Failure -> {
         diagnostics.add(result.error)
         break
@@ -86,7 +86,7 @@ internal fun <A> relabel(result: ParseResult<A>, start: Int, name: String): Pars
   return when (result) {
     is ParseResult.Failure -> if (result.error.position == start) ParseResult.Failure(labelled) else result
     is ParseResult.Success -> if (result.hint?.position == start) success(result.value, result.position, labelled) else result
-    is ParseResult.WorkLimitExceeded -> result
+    is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
   }
 }
 

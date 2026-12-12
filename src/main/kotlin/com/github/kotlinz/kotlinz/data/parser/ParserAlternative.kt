@@ -8,7 +8,7 @@ import com.github.kotlinz.kotlinz.type.applicative.Alternative
  *
  * [orElse] retries the second parser from the original position whenever the first fails, even after
  * consuming input; the first failure is merged (see [ParseError.merge]) into the second result.
- * [ParseResult.WorkLimitExceeded] is propagated immediately.
+ * Work and depth limit outcomes are propagated immediately.
  *
  * The [Alternative] identity and associativity laws apply to parse results for the same input
  * and starting offset when both sides have enough work budget to finish. Each parser

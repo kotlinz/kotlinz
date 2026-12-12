@@ -33,7 +33,7 @@ internal class ParseDiagnostics {
       val error = checkNotNull(furthest)
       ParseResult.Failure(if (materialize) error.materialize() else error)
     }
-    is ParseResult.WorkLimitExceeded -> result
+    is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
   }
 
   private fun ParseError.materialize(): ParseError =
