@@ -158,7 +158,8 @@ See [Comonads](../comonads.md) and [Category theory](../category-theory.md).
 |---|---|---|---|---|---|
 | `Store`, `Env`, `Traced` * | ✓ | | | ✓ | `ComonadStore` / `ComonadEnv` / `ComonadTraced` respectively |
 | `StoreT`, `EnvT`, `TracedT` * | ✓ | | | ✓ | `ComonadTrans`, plus `ComonadStore` / `ComonadEnv` / `ComonadTraced` |
-| `Cofree`, `Density` | ✓ | | | ✓ | |
+| `Cofree<F, _>` | ✓ | | | ✓ | Requires a base `Functor<F>` |
+| `Density<F, _>` | ✓ | | | ✓ | No base type-class instance required |
 | `CofreeT` | ✓ | | | ✓ | `ComonadTrans` |
 | `Day<F, G, _>` | ✓ | ✓ | | ✓ | |
 | `Free`, `Codensity`, `Freer` | ✓ | ✓ | ✓ | | |
