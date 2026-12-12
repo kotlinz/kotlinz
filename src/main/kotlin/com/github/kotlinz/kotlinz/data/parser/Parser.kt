@@ -32,6 +32,8 @@ class Parser<A> private constructor(
   private val binding: ParserBind?,
   private val labeling: ParserLabel<A>? = null,
   private val alternative: ParserOrElse<A>? = null,
+  private val mapping: ParserMap? = null,
+  private val application: ParserApply? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
 
@@ -64,7 +66,14 @@ class Parser<A> private constructor(
     internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> =
       Parser(null, null, alternative = ParserOrElse(left, right))
 
-    // Keep the existing bind and choice loops, suspending at transitions between them.
+    @Suppress("UNCHECKED_CAST")
+    internal fun <A, B> mapped(source: K1<T, A>, transform: (A) -> B): Parser<B> =
+      Parser(null, null, mapping = ParserMap(source) { transform(it as A) })
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun <A, B> applied(source: K1<T, A>, argument: (A) -> Parser<B>): Parser<B> =
+      Parser(null, null, application = ParserApply(source) { argument(it as A) })
+
     private fun runCombinators(
       root: Parser<*>,
       input: String,
@@ -73,8 +82,21 @@ class Parser<A> private constructor(
     ): ParseResult<Any?> =
       DeepRecursiveFunction<ParserInvocation, ParseResult<Any?>> { (parser, offset) ->
         val binding = parser.binding
-        if (binding != null) runBind(binding, input, offset, work)
-        else runOrElse(checkNotNull(parser.alternative), input, offset, work)
+        val mapping = parser.mapping
+        val application = parser.application
+        when {
+          binding != null -> runBind(binding, input, offset, work)
+          mapping != null -> when (val result = runNode(narrow(mapping.source), input, offset, work)) {
+            is ParseResult.Success -> ParseResult.Success(mapping.transform(result.value), result.position, result.hint)
+            is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> result
+          }
+          application != null -> when (val result = runNode(narrow(application.source), input, offset, work)) {
+            is ParseResult.Success ->
+              result.hint.prependTo(runNode(application.argument(result.value), input, result.position, work))
+            is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> result
+          }
+          else -> runOrElse(checkNotNull(parser.alternative), input, offset, work)
+        }
       }(ParserInvocation(root, position))
 
     private suspend fun EvaluationScope.runNode(
@@ -360,6 +382,9 @@ private data class ParserInvocation(val parser: Parser<*>, val position: Int)
 private class ParserLabel<A>(val source: Parser<A>, val name: String)
 
 private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
+
+private class ParserMap(val source: K1<Parser.T, *>, val transform: (Any?) -> Any?)
+private class ParserApply(val source: K1<Parser.T, *>, val argument: (Any?) -> Parser<*>)
 
 private sealed interface BindFrame
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
