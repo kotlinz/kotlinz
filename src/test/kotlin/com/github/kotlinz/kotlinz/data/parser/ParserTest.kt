@@ -24,6 +24,40 @@ class ParserTest : DescribeSpec({
             it("should satisfy laws with pure") { law.assertSatisfyingMonadLaw('a', Parser.pure('a'), f, g) }
         }
 
+        context("deep combinator chains") {
+            val size = 100_000
+            val increment = Parser.pure { value: Int -> value + 1 }
+
+            it("should evaluate maps within the default and exact work budgets") {
+                val parser = (1..size).fold(Parser.pure(0)) { acc, _ -> acc fmap { it + 1 } }
+
+                parser.parse("") shouldBe ParseResult.Success(size, 0)
+                parser.parse("", workLimit = size + 1) shouldBe ParseResult.Success(size, 0)
+                parser.parse("", workLimit = size) shouldBe ParseResult.WorkLimitExceeded(0, size)
+            }
+
+            it("should evaluate applications within the default and exact work budgets") {
+                val parser = (1..size).fold(Parser.pure(0)) { acc, _ -> acc ap increment }
+                val exactLimit = 3 * size + 1
+
+                parser.parse("") shouldBe ParseResult.Success(size, 0)
+                parser.parse("", workLimit = exactLimit) shouldBe ParseResult.Success(size, 0)
+                parser.parse("", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+            }
+
+            it("should evaluate maps and applications interleaved with binds and alternatives") {
+                val unused = Parser<Int> { _, _ -> error("Unexpected fallback invocation") }
+                val parser = (1..size).fold(Parser.pure(0)) { acc, _ ->
+                    (((acc fmap { it + 1 }) ap increment) bind { Parser.pure(it + 1) }) orElse unused
+                }
+                val exactLimit = 7 * size + 1
+
+                parser.parse("") shouldBe ParseResult.Success(3 * size, 0)
+                parser.parse("", workLimit = exactLimit) shouldBe ParseResult.Success(3 * size, 0)
+                parser.parse("", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+            }
+        }
+
         context("ap") {
             val digit = Parser.satisfy("digit") { it in '0'..'9' } fmap { it.digitToInt() }
             val negate = Parser.char('-') fmap { { value: Int -> -value } }
@@ -51,6 +85,15 @@ class ParserTest : DescribeSpec({
 
             it("should propagate work exhaustion from the function parser") {
                 (digit ap negate).parse("-7", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+            }
+
+            it("should charge the argument mapping at the position reached by the function parser") {
+                val parser = digit ap negate
+
+                parser.parse("-7", workLimit = 3) shouldBe ParseResult.WorkLimitExceeded(1, 3)
+                parser.parse("-7", workLimit = 4) shouldBe ParseResult.WorkLimitExceeded(1, 4)
+                parser.parse("-7", workLimit = 5) shouldBe ParseResult.WorkLimitExceeded(1, 5)
+                parser.parse("-7", workLimit = 6) shouldBe ParseResult.Success(-7, 2)
             }
         }
 
