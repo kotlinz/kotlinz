@@ -24,20 +24,14 @@ internal class ParseDiagnostics {
     }
   }
 
-  fun <A> finish(result: ParseResult<A>, materialize: Boolean = true): ParseResult<A> = when (result) {
-    is ParseResult.Success -> success(result.value, result.position, furthest).let {
-      if (materialize) it.copy(hint = it.hint?.materialize()) else it
-    }
+  fun <A> finish(result: ParseResult<A>): ParseResult<A> = when (result) {
+    is ParseResult.Success -> success(result.value, result.position, furthest)
     is ParseResult.Failure -> {
       record(result.error)
-      val error = checkNotNull(furthest)
-      ParseResult.Failure(if (materialize) error.materialize() else error)
+      ParseResult.Failure(checkNotNull(furthest))
     }
     is ParseResult.WorkLimitExceeded -> result
   }
-
-  private fun ParseError.materialize(): ParseError =
-    (expected as? TiedExpectations)?.let { copy(expected = it.ordered) } ?: this
 
   private fun Set<String>.snapshot(): Chain<List<String>> = when {
     this is TiedExpectations -> segments
@@ -46,7 +40,16 @@ internal class ParseDiagnostics {
   }
 }
 
-// Bind scopes pass these segments internally. Only the returned result needs an ordered set.
+internal fun <A> ParseResult<A>.materializeDiagnostics(): ParseResult<A> = when (this) {
+  is ParseResult.Success -> hint?.materialize()?.let { copy(hint = it) } ?: this
+  is ParseResult.Failure -> error.materialize()?.let { ParseResult.Failure(it) } ?: this
+  is ParseResult.WorkLimitExceeded -> this
+}
+
+private fun ParseError.materialize(): ParseError? =
+  (expected as? TiedExpectations)?.let { copy(expected = it.ordered) }
+
+// Nested evaluators pass segments through to Parser.run before building an ordered set.
 private class TiedExpectations(val segments: Chain<List<String>>): AbstractSet<String>() {
   val ordered: Set<String> by lazy {
     linkedSetOf<String>().also { expected -> segments.forEach { expected.addAll(it) } }

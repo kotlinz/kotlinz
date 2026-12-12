@@ -39,7 +39,7 @@ class Parser<A> private constructor(
   val run: (String, Int) -> ParseResult<A> = { input, position ->
     ParseWork.withDefaultLimit { work ->
       work.charge(position) ?: (evaluate?.invoke(input, position, work)
-        ?: runCombinators(this, input, position, work) as ParseResult<A>)
+        ?: runCombinators(this, input, position, work) as ParseResult<A>).materializeDiagnostics()
     }
   }
 
@@ -160,7 +160,7 @@ class Parser<A> private constructor(
               continue@evaluate
             }
             is BindScope -> {
-              result = diagnostics.finishBind(result, materialize = false)
+              result = diagnostics.finishBind(result)
               diagnostics = frame.diagnostics
               continuing = true
             }
@@ -367,8 +367,7 @@ private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
 
 private fun ParseDiagnostics.finishBind(
   result: ParseResult<Any?>,
-  materialize: Boolean = true,
 ): ParseResult<Any?> {
   if (result is ParseResult.Success) record(result.hint)
-  return finish(result, materialize)
+  return finish(result)
 }
