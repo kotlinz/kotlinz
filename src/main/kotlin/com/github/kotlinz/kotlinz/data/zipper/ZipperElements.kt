@@ -15,8 +15,35 @@ internal class ZipperElements<A> private constructor(
   fun updated(index: Int, value: A): ZipperElements<A> =
     if (get(index) === value) this else ZipperElements(original, replace(edits, index, 0, size, value))
 
+  fun <B> fold(from: Int, untilExclusive: Int, initial: B, reversed: Boolean, f: (B, A) -> B): B =
+    if (from == untilExclusive) initial else foldRange(edits, 0, size, from until untilExclusive, initial, reversed, f)
+
   companion object {
     fun <A> from(values: List<A>): ZipperElements<A> = ZipperElements(ArrayList(values), null)
+  }
+
+  private fun <B> foldRange(
+    edit: Edit<A>?, start: Int, end: Int, range: IntRange, initial: B, reversed: Boolean, f: (B, A) -> B
+  ): B {
+    if (end <= range.first || start > range.last) return initial
+    return when (edit) {
+      null -> {
+        val indices = maxOf(start, range.first)..minOf(end - 1, range.last)
+        val ordered = if (reversed) indices.reversed() else indices
+        ordered.fold(initial) { acc, index -> f(acc, original[index]) }
+      }
+      is Leaf -> f(initial, edit.value)
+      is Branch -> {
+        val middle = start + (end - start) / 2
+        if (reversed) {
+          val right = foldRange(edit.right, middle, end, range, initial, reversed, f)
+          foldRange(edit.left, start, middle, range, right, reversed, f)
+        } else {
+          val left = foldRange(edit.left, start, middle, range, initial, reversed, f)
+          foldRange(edit.right, middle, end, range, left, reversed, f)
+        }
+      }
+    }
   }
 
   private tailrec fun find(edit: Edit<A>?, index: Int, start: Int, end: Int): Leaf<A>? =
