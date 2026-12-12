@@ -580,7 +580,7 @@ class ParserTest : DescribeSpec({
 
         context("deferred recursion across parse runs") {
             val inner = Parser.defer { Parser.char('x') }
-            val depthFailure = ParseResult.Failure(ParseError(0, setOf("maximum parser recursion depth (64)")))
+            val depthLimit = ParseResult.DepthLimitExceeded(0, 64)
             val atDepthLimit = { parser: Parser<Char> ->
                 (1..64).fold(parser) { nested, _ -> Parser.defer { nested } }
             }
@@ -591,7 +591,7 @@ class ParserTest : DescribeSpec({
                     inner.parse(input, workLimit = 2) shouldBe ParseResult.Success('x', 1)
                     inner.parseAll(input) shouldBe ParseResult.Success('x', 1)
                     val result = inner.parseAll(input, workLimit = 10)
-                    inner.run(input, position) shouldBe depthFailure
+                    inner.run(input, position) shouldBe depthLimit
                     result
                 })
 
@@ -606,7 +606,7 @@ class ParserTest : DescribeSpec({
                     inner.run(input, position)
                 })
 
-                outer.parse("x") shouldBe depthFailure
+                outer.parse("x") shouldBe depthLimit
                 inner.parseAll("x") shouldBe ParseResult.Success('x', 1)
             }
         }
@@ -630,12 +630,10 @@ class ParserTest : DescribeSpec({
             val supported = "[".repeat(7) + "x" + "]".repeat(7)
             val success = ParseResult.Success('x', supported.length)
 
-            it("should return a structured failure for excessive embedded nesting") {
+            it("should return a depth limit outcome for excessive embedded nesting") {
                 val input = "[".repeat(2_000) + "x" + "]".repeat(2_000)
 
-                embedded.parseAll(input) shouldBe ParseResult.Failure(
-                    ParseError(0, setOf("maximum active parse calls (8)")),
-                )
+                embedded.parseAll(input) shouldBe ParseResult.DepthLimitExceeded(0, 8)
                 embedded.parseAll(supported) shouldBe success
             }
 
@@ -702,9 +700,9 @@ class ParserTest : DescribeSpec({
                     ParseResult.Failure(ParseError(11, setOf("digit", "integer in 0..2147483647")))
             }
 
-            it("should report a parse failure at the deferred depth limit") {
+            it("should report a depth limit outcome at the deferred depth limit") {
                 val input = "(".repeat(10_000) + "1" + ")".repeat(10_000)
-                expr.parseAll(input) shouldBe ParseResult.Failure(ParseError(65, setOf("maximum parser recursion depth (64)")))
+                expr.parseAll(input) shouldBe ParseResult.DepthLimitExceeded(65, 64)
             }
 
             it("should parse expressions at the supported depth boundary") {
@@ -859,7 +857,7 @@ class ParserTest : DescribeSpec({
                 }
 
                 val deep = "(".repeat(10_000) + "x" + ")".repeat(10_000)
-                nested.parse(deep) shouldBe ParseResult.Failure(ParseError(96, setOf("maximum parser fx depth (96)")))
+                nested.parse(deep) shouldBe ParseResult.DepthLimitExceeded(96, 96)
                 started shouldBe 96
                 cleaned shouldBe started
                 val boundary = "(".repeat(95) + "x" + ")".repeat(95)

@@ -39,6 +39,38 @@ class ParserLookAheadTest : DescribeSpec({
             guard.run("_ab", 1) shouldBe ParseResult.Failure(ParseError(1, setOf("not ab")))
         }
 
+        it("propagates deferred recursion exhaustion before consuming input") {
+            lateinit var forbidden: Parser<Char>
+            forbidden = Parser.defer { (a keepRight forbidden) orElse b }
+            val guarded = forbidden.notFollowedBy("forbidden pattern") keepRight Parser.anyChar()
+            val input = "a".repeat(64) + "b"
+            val exhausted = ParseResult.DepthLimitExceeded(64, 64)
+
+            guarded.parse(input) shouldBe exhausted
+            (guarded orElse Parser.anyChar()).parse(input) shouldBe exhausted
+            Parser.choice(Parser.empty(), guarded, Parser.anyChar()).parse(input) shouldBe exhausted
+            Parser.many(guarded).parse(input) shouldBe exhausted
+        }
+
+        it("propagates active parse-call exhaustion") {
+            lateinit var forbidden: Parser<Char>
+            forbidden = Parser { input, _ -> forbidden.parse(input) }
+
+            (forbidden.notFollowedBy("forbidden pattern") keepRight a).parse("a") shouldBe
+                ParseResult.DepthLimitExceeded(0, 8)
+        }
+
+        it("propagates fx depth exhaustion") {
+            lateinit var forbidden: Parser<Char>
+            forbidden = Parser.fx {
+                a.bind()
+                forbidden.bind()
+            }
+
+            (forbidden.notFollowedBy("forbidden pattern") keepRight a).parse("a".repeat(96)) shouldBe
+                ParseResult.DepthLimitExceeded(96, 96)
+        }
+
         it("allows an identifier fallback when a keyword has a continuation") {
             val continuation = Parser.satisfy("identifier continuation") { it.isLetterOrDigit() || it == '_' }
             val keyword = Parser.string("let") keepLeft continuation.notFollowedBy("keyword boundary")

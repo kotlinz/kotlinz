@@ -162,7 +162,7 @@ check(error.describe("[1,x]") == "line 1, column 4: expected digit")
 `lookAhead()` returns the wrapped parser's value at the original offset and preserves its syntax error on failure.
 `notFollowedBy(expected)` returns `Unit` at the original offset on a syntax failure, or reports `expected` at
 that offset if the wrapped parser succeeds. Both return successes without hints, charge one invocation
-in addition to the wrapped parser's work, and propagate `WorkLimitExceeded` immediately.
+in addition to the wrapped parser's work, and propagate work and depth limit outcomes immediately.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.parser.ParseResult
@@ -178,8 +178,9 @@ check((token.parseAll("letter") as ParseResult.Success).value == "letter")
 ```
 
 Recursive grammars are tied with `Parser.defer`. A parse can have up to 64 active deferred calls at once.
-The next deferred call fails at its starting offset with the expectation
-`maximum parser recursion depth (64)`. This is a syntax failure, so alternatives can backtrack from it.
+The next deferred call returns `ParseResult.DepthLimitExceeded(position, 64)` at its starting offset.
+The same outcome reports limits on active `parse` and `parseAll` calls (8) and active `fx` evaluations (96).
+Alternatives and repetitions propagate depth exhaustion immediately.
 If you hit this limit, reduce the input's nesting or express repeated grammar elements with
 `Parser.many` where applicable. Increasing `workLimit` only changes the invocation budget.
 
