@@ -486,4 +486,5 @@ A `Setter` is encoded directly against `Function1` (its only useful strict insta
   (A dedicated `Prism.set` would make `Iso.set` ambiguous, since an `Iso` is both a `Lens` and a `Prism`.)
 - Annotate the optic type when a constructor lambda returns a subtype: in `Prism({ s: Shape -> ... }, { r: Int ->
   Shape.Circle(r) })`, Kotlin would otherwise infer `S = Shape.Circle` from the second lambda.
-- Optics are not generated from data classes; write lenses by hand with `copy`.
+- Eligible Kotlin/JVM data classes can opt in to field lens generation with `@GenerateLenses` and KSP.
+  See [Generate field lenses with KSP](#generate-field-lenses-with-ksp) for setup and eligibility rules.
