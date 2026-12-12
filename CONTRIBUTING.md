@@ -33,8 +33,8 @@ Run `ruby .github/tests/ci_action_pins_test.rb` to check that external GitHub
 Actions use full commit SHAs. CI runs the same check.
 Run `ruby .github/tests/ci_release_version_test.rb` with Python 3 installed to
 test the release version check locally.
-Run `ruby .github/tests/ci_release_notes_test.rb` from a clone with full history
-and tags to test release notes generation locally.
+Run `ruby .github/tests/ci_release_notes_test.rb` with Python 3 installed and
+from a clone with full history and tags to test release notes generation locally.
 
 ## Documentation checks
 
