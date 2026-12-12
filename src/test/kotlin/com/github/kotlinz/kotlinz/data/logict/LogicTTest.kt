@@ -184,6 +184,59 @@ class LogicTTest : DescribeSpec({
         }
 
         context("as MonadLogic") {
+            it("should drain a list in order with a linear number of base binds") {
+                var binds = 0
+                val base = object : IdentityMonad {
+                    override fun <A, B> bind(f: (A) -> K1<Identity.T, B>, v: K1<Identity.T, A>): Identity<B> {
+                        binds++
+                        return super.bind(f, v)
+                    }
+                }
+                val values = (0 until 64).toList()
+                val exhausted = values.fold(LogicT.fromList(base, values)) { search, expected ->
+                    val (value, remainder) = ((search.msplit().observe() as Maybe.Just).value as Maybe.Just).value
+                    value shouldBe expected
+                    LogicT.narrow(remainder)
+                }
+                exhausted.msplit().observe() shouldBe Maybe.Just(Maybe.None())
+                (binds <= 2 * (values.size + 1)) shouldBe true
+            }
+
+            it("should defer later effects and replay a split remainder") {
+                val io = object : IOMonad {}
+                val evaluated = mutableListOf<Int>()
+                val search = (1..3).map { value -> LogicT.lift(io, IO { value.also(evaluated::add) }) }
+                    .reduce { left, right -> left orElse right }
+
+                val split = IO.narrow(search.msplit().observeT())
+                evaluated shouldBe emptyList<Int>()
+                val (first, rest) = ((split.unsafeRun() as Maybe.Just).value as Maybe.Just).value
+                first shouldBe 1
+                evaluated shouldBe listOf(1)
+
+                val splitRest = IO.narrow(LogicT.narrow(rest).msplit().observeT())
+                repeat(2) {
+                    val (second, _) = ((splitRest.unsafeRun() as Maybe.Just).value as Maybe.Just).value
+                    second shouldBe 2
+                }
+                evaluated shouldBe listOf(1, 2, 2)
+            }
+
+            it("should preserve independent base branches when splitting a remainder") {
+                val base = object : ListKMonad {}
+                val search = LogicT.pure(base, 0) orElse
+                    (LogicT.lift(base, listKOf(1, 2)) bind { LogicT.of(base, it, it * 10) })
+                val first = ListK.narrow(search.msplit().observeT()).value.single() as Maybe.Just
+                val (value, remainder) = (first.value as Maybe.Just).value
+                value shouldBe 0
+
+                val rest = ListK.narrow(LogicT.narrow(remainder).msplit().observeT()).value
+                rest.map { branch ->
+                    val (head, tail) = ((branch as Maybe.Just).value as Maybe.Just).value
+                    head to ListK.narrow(LogicT.narrow(tail).observeAllT()).value
+                } shouldBe listOf(1 to listOf(listOf(10)), 2 to listOf(listOf(20)))
+            }
+
             it("should split an empty search into None") {
                 Logic.empty<Int>().msplit().observeAll() shouldBe listOf(Maybe.None())
             }
