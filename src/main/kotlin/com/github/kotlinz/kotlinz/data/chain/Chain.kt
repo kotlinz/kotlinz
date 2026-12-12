@@ -150,5 +150,11 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
 
 /** Creates a [Chain] from the given values. */
 fun <A> chainOf(vararg values: A): Chain<A> = Chain.fromList(values.toList())
-/** Wraps this [List] in a [Chain] without copying it. */
+/**
+ * Wraps this [List] in a [Chain] without copying it. Keep the backing list unmodified
+ * for as long as any chain uses it. Mutating it can make the cached size disagree with
+ * the elements returned by iteration.
+ *
+ * If you plan to edit the original list, take a snapshot first with `list.toList().toChain()`.
+ */
 fun <A> List<A>.toChain(): Chain<A> = Chain.fromList(this)
