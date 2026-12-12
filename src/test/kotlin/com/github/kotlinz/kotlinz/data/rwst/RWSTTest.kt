@@ -10,6 +10,7 @@ import com.github.kotlinz.kotlinz.data.listk.ListKMonad
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.law.IdentityToMaybe
 import com.github.kotlinz.kotlinz.law.MFunctorLaw
 import com.github.kotlinz.kotlinz.law.MonadIOLaw
@@ -88,6 +89,35 @@ class RWSTTest : DescribeSpec({
             }
         }
 
+        context("with a log dictionary") {
+            val logMonoid = MonoidOf<List<String>>(emptyList()) { a, b -> a + b }
+
+            it("sequences logs in order while reading the environment and threading state") {
+                val program = RWST.fx<Identity.T, Int, List<String>, Int, Int>(identity, logMonoid) {
+                    val r = RWST.ask<Identity.T, Int, List<String>, Int>(identity, logMonoid).bind()
+                    RWST.tell<Identity.T, Int, List<String>, Int>(identity, logMonoid, listOf("environment=$r")).bind()
+                    val delta = RWST.lift<Identity.T, Int, List<String>, Int, Int>(identity, logMonoid, Identity(r)).bind()
+                    RWST.modify<Identity.T, Int, List<String>, Int>(identity, logMonoid) { it + delta }.bind()
+                    val s = RWST.get<Identity.T, Int, List<String>, Int>(identity, logMonoid).bind()
+                    RWST.tell<Identity.T, Int, List<String>, Int>(identity, logMonoid, listOf("state=$s")).bind()
+                    s
+                }
+
+                program.run(2, 10) shouldBe Identity(Triple(12, 12, listOf("environment=2", "state=12")))
+            }
+
+            it("preserves the dictionary when changing the base monad") {
+                val first = RWST<Identity.T, Int, List<String>, Int, Int>(identity, logMonoid) { r, s ->
+                    Identity(Triple(r, s + r, listOf("environment=$r")))
+                }
+                val program = first.hoist(maybe, IdentityToMaybe) bind { r ->
+                    RWST.writer<Maybe.T, Int, List<String>, Int, Int>(maybe, logMonoid, Pair(r * 2, listOf("done")))
+                }
+
+                program.run(2, 10) shouldBe Maybe.Just(Triple(4, 12, listOf("environment=2", "done")))
+            }
+        }
+
         context("with primitives") {
             it("should read, write and update state") {
                 val program = RWST.ask<Identity.T, Int, StringMonoid, Int>(identity, type) bind { r ->
@@ -95,6 +125,7 @@ class RWSTTest : DescribeSpec({
                         RWST.modify<Identity.T, Int, StringMonoid, Int>(identity, type) { it + r } bind { RWST.get(identity, type) }
                     }
                 }
+                program.type shouldBe type
                 program.run(2, 10) shouldBe Identity(Triple(12, 12, w("r=2")))
                 program.eval(2, 10) shouldBe Identity(Pair(12, w("r=2")))
                 program.exec(2, 10) shouldBe Identity(Pair(12, w("r=2")))
