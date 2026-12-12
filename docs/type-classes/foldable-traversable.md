@@ -275,7 +275,12 @@ interface Bitraversable<T>: Bifunctor<T>, Bifoldable<T> {
 
 The two-parameter versions fold or traverse *both* sides of a [`Bifunctor`](bifunctor-profunctor-arrow.md#bifunctor).
 Instances: `Either`, `Ior`, `Tuple2`, `Validated`. `bifoldLeft`, `bifoldRight`, `bifoldMap` and `bitraverse` are
-members; `bisequence` is on the companions. `Ior.Both` and `Tuple2` visit the left value before the right one.
+members; `bisequence` is on the companions.
+
+For `Ior.Both` and `Tuple2`, appending each value in `bifoldLeft` and prepending each value in
+`bifoldRight` both reconstruct the left-to-right component order. `bifoldLeft` invokes the left callback
+(`f`) first and passes its result to the right callback (`g`). `bifoldRight` invokes `g` first and passes
+its result to `f`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.K1

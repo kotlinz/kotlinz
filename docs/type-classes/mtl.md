@@ -150,21 +150,23 @@ interface MonadWriter<T, W>: Monad<T> {
 }
 ```
 
-`Writer` needs a `Monoid` class for its output (see [Monoids](../monoids.md)). Its `run` property is the pair
-`(value, output)`.
+[`Writer`](../data-types.md#writer) and [`WriterT`](../transformers.md#writert) accept a
+[`MonoidOf<W>`](../monoids.md) dictionary for any output type `W`. Their class-backed overloads take
+a `Class<W>` for a log type that implements `Monoid<*, W>`. The `run` property of `Writer` holds
+the pair `(value, output)`.
 
 ```kotlin
-import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.writer.Writer
 
-val logType = ListMonoid::class.java
-fun log(message: String) = Writer.tell(logType, ListMonoid(listOf(message)))
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+fun log(message: String) = Writer.tell(logs, listOf(message))
 
-val program = log("start") bind { Writer.pure(logType, 21) } bind { n -> log("doubling $n") fmap { n * 2 } }
+val program = log("start") bind { Writer.pure(logs, 21) } bind { n -> log("doubling $n") fmap { n * 2 } }
 
-check(program.run == Pair(42, ListMonoid(listOf("start", "doubling 21"))))
-check(program.listen().run.first == Pair(42, ListMonoid(listOf("start", "doubling 21"))))
-check(program.censor { ListMonoid(it.value.reversed()) }.run.second == ListMonoid(listOf("doubling 21", "start")))
+check(program.run == Pair(42, listOf("start", "doubling 21")))
+check(program.listen().run.first == Pair(42, listOf("start", "doubling 21")))
+check(program.censor { it.reversed() }.run.second == listOf("doubling 21", "start"))
 ```
 
 ## RWS: all three at once

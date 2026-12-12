@@ -10,7 +10,8 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  *
  * Laws:
  * - `bifoldMap` is consistent with `bifoldLeft`: `bifoldMap(m, f, g, v) == bifoldLeft(mzero, { acc, a -> acc op f(a) }, { acc, b -> acc op g(b) }, v)`
- * - `bifoldLeft` and `bifoldRight` visit the values in the same order.
+ * - Appending each value in `bifoldLeft` and prepending each value in `bifoldRight`
+ *   reconstruct the same component order.
  *
  * @see Foldable
  * @see Bifunctor

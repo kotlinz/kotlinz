@@ -27,10 +27,9 @@ Kotlinz requires only the Kotlin standard library at runtime.
 
 ## Installation
 
-The Quick start and Highlights use APIs from the current source, including `ListK` and `State.fx`,
-which are absent from the `0.3.0` tag. Follow the [From source](#from-source) instructions to run all the examples.
-
 For JitPack dependencies, replace `$version` with the release tag shown in the badge above.
+For releases that include the lens processor, see [Generate field lenses with KSP](docs/optics.md#generate-field-lenses-with-ksp)
+for the optional KSP dependency.
 
 ### Gradle (Kotlin DSL)
 
@@ -86,21 +85,20 @@ See [Build from source](docs/getting-started.md#build-from-source) for the full 
 
 ## Quick start
 
-Data types expose their most common operations as (mostly `infix`) members and companion functions:
+Add Kotlinz to a Kotlin/JVM project using the [installation instructions](#installation).
+The example below uses APIs available in `0.3.0` and the current source. Save it as `Main.kt`
+under `src/main/kotlin` and run `main` to parse and double an integer, falling back to zero
+for invalid input.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 
 fun parse(s: String): Maybe<Int> = s.toIntOrNull()?.let { Maybe.Just(it) } ?: Maybe.None()
 
-val doubled = parse("21") fmap { it * 2 }
-val sum = Maybe.liftA2 { a: Int, b: Int -> a + b }(parse("1"), parse("2"))
-val chained = parse("8") bind { n -> if (n > 0) Maybe.Just(100 / n) else Maybe.None() }
-
-check(doubled == Maybe.Just(42))
-check(sum == Maybe.Just(3))
-check(chained == Maybe.Just(12))
-check(parse("x").getOrElse(0) == 0)
+fun main() {
+    println((parse("21") fmap { it * 2 }).getOrElse(0)) // 42
+    println((parse("x") fmap { it * 2 }).getOrElse(0)) // 0
+}
 ```
 
 For the generic example below, [build from source](#from-source). It uses `ListK`, which is absent
@@ -134,6 +132,9 @@ through its Kotlin APIs. For example, supply shared application settings as the 
 [`Validated.liftA2`](docs/data-types.md#validated) to choose how validation errors are combined.
 
 ## Highlights
+
+To run these examples, [build from source](#from-source). They use APIs introduced after
+`0.3.0`, including `State.fx` and `ListK`.
 
 ### Monad comprehension with `fx`
 

@@ -79,6 +79,31 @@ class ParserTest : DescribeSpec({
                 parser.parse("a", workLimit = size + 1) shouldBe ParseResult.Success('a', 1)
             }
 
+            it("should evaluate a deep alternating bind and alternative chain within its exact budget") {
+                val size = 100_000
+                val parser = (1..size).fold(Parser.pure(Unit)) { acc, _ ->
+                    (acc bind { Parser.pure(Unit) }) orElse Parser.empty<Unit>()
+                }
+
+                parser.parse("") shouldBe ParseResult.Success(Unit, 0)
+                parser.parse("", workLimit = 3 * size + 1) shouldBe ParseResult.Success(Unit, 0)
+                parser.parse("", workLimit = 3 * size) shouldBe ParseResult.WorkLimitExceeded(0, 3 * size)
+            }
+
+            it("should retry mixed branches from their start and merge failures in branch order") {
+                val first = a keepRight Parser.fail<Char>("first")
+                val second = a keepRight Parser.fail<Char>("second")
+                val mixed = ((first orElse b) bind { Parser.pure(it) }) orElse second
+                val parser = Parser.char('x') keepRight mixed
+
+                val failure = parser.parse("xa") as ParseResult.Failure
+                failure.error.position shouldBe 2
+                failure.error.expected.toList() shouldBe listOf("first", "second")
+
+                val fallback = (Parser.char('x') keepRight (mixed orElse a)).parse("xa")
+                fallback shouldBe ParseResult.Success('a', 2, failure.error)
+            }
+
             it("should backtrack through a long left-associated chain and retain furthest failures as a hint") {
                 val first = a keepRight Parser.fail<Char>("first")
                 val last = a keepRight Parser.fail<Char>("last")
@@ -494,6 +519,33 @@ class ParserTest : DescribeSpec({
                 ((a keepRight b) label "ab").parse("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
             }
 
+            it("should parse and relabel through 100,000 consecutive labels") {
+                val depth = 100_000
+                val parser = (1..depth).fold(a) { current, index -> current label "label $index" }
+
+                parser.parse("a") shouldBe ParseResult.Success('a', 1)
+                parser.parse("b") shouldBe ParseResult.Failure(ParseError(0, setOf("label $depth")))
+                parser.parse("a", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
+                parser.parse("a", workLimit = depth) shouldBe ParseResult.WorkLimitExceeded(0, depth)
+                parser.parse("a", workLimit = depth + 1) shouldBe ParseResult.Success('a', 1)
+            }
+
+            it("should preserve failures past the start of a deeply labelled parser") {
+                val depth = 100_000
+                val parser = (1..depth).fold(a keepRight b) { current, _ -> current label "pair" }
+
+                parser.parse("ac") shouldBe ParseResult.Failure(ParseError(1, setOf("'b'")))
+                parser.parse("ac", workLimit = depth + 2) shouldBe ParseResult.WorkLimitExceeded(1, depth + 2)
+            }
+
+            it("should apply nested labels from the inside out when hiding hints") {
+                val hidden = (a.optional() label "") label "prefix"
+                val visible = (a.optional() label "inner") label "prefix"
+
+                (hidden keepRight b).parse("c") shouldBe ParseResult.Failure(ParseError(0, setOf("'b'")))
+                (visible keepRight b).parse("c") shouldBe ParseResult.Failure(ParseError(0, setOf("prefix", "'b'")))
+            }
+
             it("should relabel the hint from an absent optional token") {
                 val parser = (a.optional() label "prefix") keepRight b
 
@@ -784,6 +836,40 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should bound recursive binds and unwind every active block at the depth limit") {
+                var started = 0
+                var cleaned = 0
+                val open = Parser.char('(')
+                val close = Parser.char(')')
+                val head = open orElse Parser.char('x')
+                lateinit var nested: Parser<Int>
+                nested = Parser.fx {
+                    started++
+                    try {
+                        if (head.bind() == '(') {
+                            val inner = nested.bind()
+                            close.bind()
+                            inner + 1
+                        } else {
+                            0
+                        }
+                    } finally {
+                        cleaned++
+                    }
+                }
+
+                val deep = "(".repeat(10_000) + "x" + ")".repeat(10_000)
+                nested.parse(deep) shouldBe ParseResult.Failure(ParseError(96, setOf("maximum parser fx depth (96)")))
+                started shouldBe 96
+                cleaned shouldBe started
+                val boundary = "(".repeat(95) + "x" + ")".repeat(95)
+                nested.parse(boundary) shouldBe ParseResult.Success(95, boundary.length)
+                nested.parse("(x") shouldBe ParseResult.Failure(ParseError(2, setOf("')'")))
+                nested.parse("(x)", workLimit = 7) shouldBe ParseResult.WorkLimitExceeded(2, 7)
+                nested.parse("(x)", workLimit = 8) shouldBe ParseResult.Success(1, 3)
+                cleaned shouldBe started
+            }
+
             it("should unwind a failed bind past an exception handler") {
                 var cleaned = 0
                 val parser = Parser.fx {

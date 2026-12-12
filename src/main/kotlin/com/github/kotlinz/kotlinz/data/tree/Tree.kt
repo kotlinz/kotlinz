@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.tree
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -113,6 +114,8 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
   fun reduceLeft(f: (A, A) -> A): A = traversable.reduceLeft(f, this)
   /** Maps each node into the Semigroup [type] and combines the results in pre-order. */
   fun <S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S): S = traversable.reduceMap(type, f, this)
+
+  fun <R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R): R = traversable.reduceMap(semigroup, f, this)
   /** Like [traverse], but only needs an [Apply] because a tree is never empty. */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse1(apply, f, this)
 

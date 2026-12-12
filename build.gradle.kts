@@ -1,5 +1,6 @@
 plugins {
-    kotlin("jvm") version "2.5.0"
+    kotlin("jvm") version "2.4.21"
+    id("com.google.devtools.ksp") version "2.3.15" apply false
     jacoco
     `maven-publish`
     id("pl.allegro.tech.build.axion-release") version "1.21.5"
@@ -13,7 +14,7 @@ scmVersion {
     }
 }
 
-group = "com.github.kotlinz.kotlinz"
+group = "com.github.kotlinz"
 version = scmVersion.version
 
 repositories {
@@ -26,7 +27,7 @@ kotlin {
 
 spotless {
     format("kotlinWhitespace") {
-        target("src/**/*.kt", "*.gradle.kts")
+        target("src/**/*.kt", "*.gradle.kts", "lens-processor*/src/**/*.kt", "lens-processor*/*.gradle.kts")
         trimTrailingWhitespace()
         endWithNewline()
     }
@@ -55,7 +56,7 @@ val lintKotlin = tasks.register<JavaExec>("lintKotlin") {
     description = "Checks Kotlin source and Gradle scripts with ktlint."
     classpath = ktlint
     mainClass.set("io.github.ktlint.core.Main")
-    args("src/**/*.kt", "*.gradle.kts")
+    args("src/**/*.kt", "*.gradle.kts", "lens-processor*/src/**/*.kt", "lens-processor*/*.gradle.kts")
 }
 
 jacoco {
@@ -87,13 +88,18 @@ tasks.jacocoTestCoverageVerification {
 }
 
 tasks.check {
-    dependsOn(lintKotlin, tasks.jacocoTestCoverageVerification)
+    dependsOn(lintKotlin, tasks.jacocoTestCoverageVerification, ":lens-processor-test:test")
 }
+
+val lensProcessorJar = evaluationDependsOn(":lens-processor").tasks.named<Jar>("jar")
 
 publishing {
     publications {
         create<MavenPublication>("maven") {
             from(components["java"])
+            artifact(lensProcessorJar) {
+                classifier = "lens-processor"
+            }
         }
     }
 }
