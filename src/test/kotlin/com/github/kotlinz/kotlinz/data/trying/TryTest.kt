@@ -35,6 +35,35 @@ class TryTest : DescribeSpec({
             }
         }
 
+        context("applicative composition") {
+            it("should combine two successful values in argument order") {
+                val subtract = Try.liftA2 { left: Int, right: Int -> left - right }
+
+                subtract(Try.Success(7), Try.Success(2)) shouldBe Try.Success(5)
+            }
+
+            it("should keep the first failure without calling the lifted function") {
+                val first = IllegalArgumentException("invalid first value")
+                val second = IllegalArgumentException("invalid second value")
+                var calls = 0
+                val add = Try.liftA2 { left: Int, right: Int ->
+                    calls++
+                    left + right
+                }
+
+                add(Try.Failure(first), Try.Failure(second)) shouldBe Try.Failure<Int>(first)
+                add(Try.Success(1), Try.Failure(second)) shouldBe Try.Failure<Int>(second)
+                calls shouldBe 0
+            }
+
+            it("should capture the exception thrown by an applied function") {
+                val failure = IllegalStateException("application failed")
+                val apply = Try.Success<(Int) -> Int> { throw failure }
+
+                (Try.Success(1) ap apply) shouldBe Try.Failure<Int>(failure)
+            }
+        }
+
         context("fx") {
             it("should preserve a caught failed bind after the block returns normally") {
                 val boom = IllegalStateException("boom")
