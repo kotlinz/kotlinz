@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.rws
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K3
+import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 
 /** MonadWriter instance for [RWS]. */
@@ -19,4 +20,8 @@ interface RWSMonadWriter<R, W, S>: MonadWriter<K3<RWS.T, R, W, S>, W>, RWSMonad<
   }
 
   override fun tell(w: W): RWS<R, W, S, Unit> = writer(Pair(Unit, w))
+
+  @Deprecated("Retains the JVM signature for callers compiled against the bounded log type.", level = DeprecationLevel.HIDDEN)
+  @Suppress("UNCHECKED_CAST")
+  fun tell(w: Monoid<*, *>): RWS<R, W, S, Unit> = tell(w as W)
 }
