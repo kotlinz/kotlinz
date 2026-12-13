@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonadIO
 import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
@@ -109,6 +110,15 @@ class IdentityTTest : DescribeSpec({
 
             it("should swap the base with hoist") {
                 IdentityT.pure(TransformerBases.identity, 1).hoist(maybe, IdentityToMaybe).run shouldBe Maybe.Just(1)
+            }
+        }
+
+        context("fxReplay") {
+            it("should preserve branches in base monad order") {
+                val program = IdentityT.fxReplay(listK) {
+                    IdentityT.lift(listK, listKOf(1, 2)).bind() * 10
+                }
+                program.run shouldBe listKOf(10, 20)
             }
         }
 

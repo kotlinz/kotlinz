@@ -9,7 +9,11 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.Monad
+import com.github.kotlinz.kotlinz.type.monad.MonadError
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
+import com.github.kotlinz.kotlinz.type.monad.MonadReader
+import com.github.kotlinz.kotlinz.type.monad.MonadState
+import com.github.kotlinz.kotlinz.type.monad.MonadTrans
 import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
 
@@ -54,6 +58,42 @@ class WriterT<F, W, A> internal constructor(
 
         fun <F, W> instance(monad: Monad<F>, logMonoid: MonoidOf<W>): MonadWriter<K2<T, F, W>, W> =
             WriterTInstance(monad, logMonoid)
+
+        /** Lifts base computations with the dictionary's empty log. */
+        fun <F, W> monadTrans(monad: Monad<F>, logMonoid: MonoidOf<W>): MonadTrans<F, K2<T, F, W>> =
+            WriterTInstance(monad, logMonoid)
+
+        /** Lifts state operations from [monad] with empty logs. */
+        fun <F, W, S> monadState(monad: MonadState<F, S>, logMonoid: MonoidOf<W>): MonadState<K2<T, F, W>, S> =
+            object : WriterTInstance<F, W>(monad, logMonoid), MonadState<K2<T, F, W>, S> {
+                override fun get(): WriterT<F, W, S> = lift(monad.get())
+                override fun put(s: S): WriterT<F, W, Unit> = lift(monad.put(s))
+                override fun <A> state(f: (S) -> Pair<A, S>): WriterT<F, W, A> = lift(monad.state(f))
+            }
+
+        /** Lifts reader operations from [monad], preserving the log when scoping the environment. */
+        fun <F, W, R> monadReader(monad: MonadReader<F, R>, logMonoid: MonoidOf<W>): MonadReader<K2<T, F, W>, R> =
+            object : WriterTInstance<F, W>(monad, logMonoid), MonadReader<K2<T, F, W>, R> {
+                override fun ask(): WriterT<F, W, R> = lift(monad.ask())
+
+                override fun <A> local(f: (R) -> R, v: K1<K2<T, F, W>, A>): WriterT<F, W, A> =
+                    WriterT(monad, logMonoid, monad.local(f, narrow(v).run))
+            }
+
+        /** Lifts errors and recovery from [monad]. A failed branch loses its log. */
+        fun <F, W, E> monadError(monad: MonadError<F, E>, logMonoid: MonoidOf<W>): MonadError<K2<T, F, W>, E> =
+            object : WriterTInstance<F, W>(monad, logMonoid), MonadError<K2<T, F, W>, E> {
+                override fun <A> raiseError(e: E): WriterT<F, W, A> = lift(monad.raiseError(e))
+
+                override fun <A> handleErrorWith(f: (E) -> K1<K2<T, F, W>, A>, v: K1<K2<T, F, W>, A>): WriterT<F, W, A> =
+                    WriterT(monad, logMonoid, monad.handleErrorWith({ e -> narrow(f(e)).run }, narrow(v).run))
+            }
+
+        /** Lifts IO through [monad] with an empty log. */
+        fun <F, W> monadIO(monad: MonadIO<F>, logMonoid: MonoidOf<W>): MonadIO<K2<T, F, W>> =
+            object : WriterTInstance<F, W>(monad, logMonoid), MonadIO<K2<T, F, W>> {
+                override fun <A> liftIO(v: IO<A>): WriterT<F, W, A> = lift(monad.liftIO(v))
+            }
 
         fun <F, W, A> pure(monad: Monad<F>, logMonoid: MonoidOf<W>, v: A): WriterT<F, W, A> =
             WriterTInstance(monad, logMonoid).pure(v)

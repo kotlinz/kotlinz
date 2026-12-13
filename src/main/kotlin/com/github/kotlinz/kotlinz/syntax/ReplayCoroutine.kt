@@ -11,9 +11,9 @@ import kotlin.coroutines.startCoroutine
 internal class ReplayCoroutine<T, A>(
   private val monad: Monad<T>,
   private val block: suspend MonadScope<T>.() -> A,
-  private val history: List<Any?>
+  private val history: ReplayHistory
 ) : MonadScope<T>, Continuation<A> {
-  private var index = 0
+  private val values = history.iterator()
   private lateinit var result: K1<T, A>
 
   override val context = EmptyCoroutineContext
@@ -29,12 +29,12 @@ internal class ReplayCoroutine<T, A>(
 
   @Suppress("UNCHECKED_CAST")
   override suspend fun <B> K1<T, B>.bind(): B {
-    if (index < history.size) return history[index++] as B
+    if (values.hasNext()) return values.next() as B
     return suspendCoroutineUninterceptedOrReturn { _ ->
       result = monad.bind({ value: B -> replayWith(value) }, this)
       COROUTINE_SUSPENDED
     }
   }
 
-  private fun replayWith(value: Any?): K1<T, A> = ReplayCoroutine(monad, block, history + listOf(value)).run()
+  private fun replayWith(value: Any?): K1<T, A> = ReplayCoroutine(monad, block, history.append(value)).run()
 }

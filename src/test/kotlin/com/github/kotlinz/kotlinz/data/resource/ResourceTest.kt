@@ -169,6 +169,55 @@ class ResourceTest : DescribeSpec({
             }
         }
 
+        context("deep composition") {
+            val depth = 100_000
+
+            fun verifyBoth(program: Resource<Int>) {
+                program.use { IO.pure(it) }.unsafeRun() shouldBe depth
+                val (value, release) = program.allocate.unsafeRun()
+                value shouldBe depth
+                release.unsafeRun()
+            }
+
+            it("should evaluate deep bind chains through use and allocate") {
+                verifyBoth((1..depth).fold(Resource.pure(0)) { acc, _ -> acc bind { Resource.pure(it + 1) } })
+            }
+
+            it("should evaluate deep fmap chains through use and allocate") {
+                verifyBoth((1..depth).fold(Resource.pure(0)) { acc, _ -> acc fmap { it + 1 } })
+            }
+
+            it("should evaluate deep ap chains through use and allocate") {
+                val increment = Resource.pure<(Int) -> Int> { it + 1 }
+                verifyBoth((1..depth).fold(Resource.pure(0)) { acc, _ -> acc ap increment })
+            }
+
+            listOf("use", "allocate").forEach { operation ->
+                it("should release in reverse order after a late acquisition fails during $operation") {
+                    val releaseFailures = listOf("a", "b").map(::IllegalArgumentException)
+                    val acquisitionFailure = IllegalStateException("acquire c")
+                    val acquired = releaseFailures.fold(Resource.pure(Unit)) { acc, failure ->
+                        acc bind {
+                            Resource.make(IO { log += "acquire ${failure.message}" }) {
+                                IO { log += "release ${failure.message}"; throw failure }
+                            }
+                        }
+                    }
+                    val deep = (1..depth).fold(acquired fmap { 0 }) { acc, _ -> acc fmap { it + 1 } }
+                    val program = deep bind {
+                        Resource.liftIO(IO<Unit> { log += "acquire c"; throw acquisitionFailure })
+                    }
+
+                    val action = if (operation == "use") program.use { IO { log += "use" } } else program.allocate
+                    val error = shouldThrow<IllegalStateException> { action.unsafeRun() }
+                    error shouldBe acquisitionFailure
+                    error.suppressed.toList() shouldBe releaseFailures.asReversed()
+                    releaseFailures.forEach { it.suppressed.toList() shouldBe emptyList<Throwable>() }
+                    log shouldBe listOf("acquire a", "acquire b", "acquire c", "release b", "release a")
+                }
+            }
+        }
+
         context("cleanup diagnostics") {
             fun failingRelease(failure: IllegalStateException): Resource<String> =
                 Resource.make(IO.pure(failure.message.orEmpty())) { name ->

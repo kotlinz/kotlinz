@@ -22,5 +22,5 @@ import com.github.kotlinz.kotlinz.type.monad.Monad
  * @see MonadScope
  */
 fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A> {
-  return bind({ _: Unit -> ReplayCoroutine(this, block, emptyList()).run() }, pure(Unit))
+  return bind({ _: Unit -> ReplayCoroutine(this, block, ReplayHistory.Empty).run() }, pure(Unit))
 }

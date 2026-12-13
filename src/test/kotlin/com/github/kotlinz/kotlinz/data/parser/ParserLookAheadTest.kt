@@ -53,6 +53,38 @@ class ParserLookAheadTest : DescribeSpec({
     }
 
     describe("lookahead composition") {
+        it("evaluates 100,000 nested positive lookaheads within the work budget") {
+            val parser = (1..100_000).fold(a) { source, _ -> source.lookAhead() }
+
+            parser.parse("a") shouldBe ParseResult.Success('a', 0)
+            parser.parse("a", workLimit = 100_001) shouldBe ParseResult.Success('a', 0)
+            parser.parse("a", workLimit = 100_000) shouldBe ParseResult.WorkLimitExceeded(0, 100_000)
+        }
+
+        it("preserves zero-width results and expectations across deeply mixed lookaheads") {
+            val parser = (1..50_000).fold(a.notFollowedBy("not a")) { source, depth ->
+                source.lookAhead().notFollowedBy("negative lookahead $depth")
+            }
+
+            parser.run("_b", 1) shouldBe ParseResult.Success(Unit, 1)
+            parser.run("_a", 1) shouldBe ParseResult.Failure(ParseError(1, setOf("negative lookahead 50000")))
+            parser.notFollowedBy("outer guard").run("_b", 1) shouldBe
+                ParseResult.Failure(ParseError(1, setOf("outer guard")))
+        }
+
+        it("preserves labels and work accounting across nested lookaheads and binds") {
+            val depth = 100_000
+            val parser = (1..depth).fold(a) { source, layer ->
+                (source.lookAhead() bind { Parser.pure(it) }) label "layer $layer"
+            }
+            val workLimit = depth * 3
+
+            parser.parse("b", workLimit = workLimit + 1) shouldBe
+                ParseResult.Failure(ParseError(0, setOf("layer $depth")))
+            parser.parse("b", workLimit = workLimit) shouldBe ParseResult.WorkLimitExceeded(0, workLimit)
+            parser.parse("a") shouldBe ParseResult.Success('a', 0)
+        }
+
         it("stops many at a zero-width success") {
             Parser.many(a.lookAhead()).run("_a", 1) shouldBe ParseResult.Success(emptyList<Char>(), 1)
             Parser.many(b.notFollowedBy("not b")).run("_a", 1) shouldBe ParseResult.Success(emptyList<Unit>(), 1)
