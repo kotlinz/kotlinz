@@ -34,6 +34,7 @@ class Parser<A> private constructor(
   private val alternative: ParserOrElse<A>? = null,
   private val mapping: ParserMap? = null,
   private val application: ParserApply? = null,
+  private val repetition: Parser<*>? = null,
   private val lookahead: ParserLookahead? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
@@ -75,6 +76,7 @@ class Parser<A> private constructor(
     internal fun <A, B> applied(source: K1<T, A>, argument: (A) -> Parser<B>): Parser<B> =
       Parser(null, null, application = ParserApply(source) { argument(it as A) })
 
+    // Run built-in combinator loops on the same trampoline.
     private fun runCombinators(
       root: Parser<*>,
       input: String,
@@ -96,7 +98,9 @@ class Parser<A> private constructor(
               result.hint.prependTo(runNode(application.argument(result.value), input, result.position, work))
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> result
           }
+          parser.labeling != null -> runLabel(parser.labeling, input, offset, work)
           parser.lookahead != null -> runLookahead(parser.lookahead, input, offset, work)
+          parser.repetition != null -> runMany(parser.repetition, input, offset, work)
           else -> runOrElse(checkNotNull(parser.alternative), input, offset, work)
         }
       }(ParserInvocation(root, position))
@@ -109,6 +113,33 @@ class Parser<A> private constructor(
     ): ParseResult<Any?> {
       work.charge(position)?.let { return it }
       return parser.evaluate?.invoke(input, position, work) ?: callRecursive(ParserInvocation(parser, position))
+    }
+
+    private suspend fun EvaluationScope.runMany(
+      child: Parser<*>,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<List<Any?>> {
+      val values = mutableListOf<Any?>()
+      val diagnostics = RepetitionDiagnostics()
+      var offset = position
+      while (true) {
+        when (val result = runNode(child, input, offset, work)) {
+          is ParseResult.WorkLimitExceeded -> return result
+          is ParseResult.Failure -> {
+            diagnostics.add(result.error)
+            break
+          }
+          is ParseResult.Success -> {
+            diagnostics.add(result.hint)
+            if (result.position <= offset) break
+            values.add(result.value)
+            offset = result.position
+          }
+        }
+      }
+      return success(values, offset, diagnostics.hint())
     }
 
     private suspend fun EvaluationScope.runLookahead(
@@ -209,9 +240,14 @@ class Parser<A> private constructor(
       }
     }
 
-    private fun <A> runLabel(root: ParserLabel<A>, input: String, position: Int, work: ParseWork): ParseResult<A> {
+    private suspend fun EvaluationScope.runLabel(
+      root: ParserLabel<*>,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<Any?> {
       val names = mutableListOf(root.name)
-      var source = root.source
+      var source: Parser<*> = root.source
       while (true) {
         val labeling = source.labeling ?: break
         work.charge(position)?.let { return it }
@@ -219,7 +255,7 @@ class Parser<A> private constructor(
         source = labeling.source
       }
 
-      val result = source.run(input, position)
+      val result = runNode(source, input, position, work)
       if (result is ParseResult.WorkLimitExceeded) return result
       return names.foldRight(result) { name, current -> relabel(current, position, name) }
     }
@@ -302,7 +338,7 @@ class Parser<A> private constructor(
 
     // Repetition
     /** Applies [p] zero or more times; stops at the first failure or at a success that consumes nothing. */
-    fun <A> many(p: Parser<A>): Parser<List<A>> = manyParser(p)
+    fun <A> many(p: Parser<A>): Parser<List<A>> = Parser(null, null, repetition = p)
     /** Applies [p] one or more times. */
     fun <A> some(p: Parser<A>): Parser<List<A>> = p bind { a -> many(p) fmap { listOf(a) + it } }
     /** Parses zero or more [p] separated by [sep]. */
@@ -351,12 +387,8 @@ class Parser<A> private constructor(
   infix fun <B> keepRight(other: Parser<B>): Parser<B> = bind { other }
 
   /** Reports [name] instead of this parser's expectations when it fails without consuming input; an empty name hides them. */
-  infix fun label(name: String): Parser<A> {
-    val labeling = ParserLabel(this, name)
-    return Parser({ input, position, work ->
-      runLabel(labeling, input, position, work)
-    }, null, labeling = labeling)
-  }
+  infix fun label(name: String): Parser<A> =
+    Parser(null, null, labeling = ParserLabel(this, name))
 
   /**
    * Runs the parser from the start of [input]; trailing input is allowed.
@@ -401,4 +433,25 @@ private fun ParseDiagnostics.finishBind(
 ): ParseResult<Any?> {
   if (result is ParseResult.Success) record(result.hint)
   return finish(result)
+}
+
+private class RepetitionDiagnostics {
+  private var position = Int.MIN_VALUE
+  private val errors = mutableListOf<ParseError>()
+
+  fun add(error: ParseError?) {
+    if (error == null || error.position < position) return
+    if (error.position > position) {
+      position = error.position
+      errors.clear()
+    }
+    errors.add(error)
+  }
+
+  // Later attempts may mutate the expectation sets supplied by earlier attempts.
+  fun hint(): ParseError? = when (errors.size) {
+    0 -> null
+    1 -> errors.single()
+    else -> ParseError(position, errors.flatMapTo(linkedSetOf()) { it.expected })
+  }
 }

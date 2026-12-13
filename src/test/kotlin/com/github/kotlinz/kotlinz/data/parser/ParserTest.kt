@@ -261,6 +261,22 @@ class ParserTest : DescribeSpec({
         }
 
         context("many") {
+            it("should parse deeply nested repetition constructed by a bind continuation") {
+                val open = Parser.char('(')
+                val close = Parser.char(')')
+                lateinit var nested: Parser<Char>
+                nested = open bind { Parser.many(nested) keepRight close }
+
+                val depth = 20_000
+                val input = "(".repeat(depth) + ")".repeat(depth)
+                val descentLimit = 4 * depth + 1
+                val exactLimit = 7 * depth
+
+                nested.parse(input, workLimit = descentLimit) shouldBe
+                    ParseResult.WorkLimitExceeded(depth, descentLimit)
+                nested.parse(input, workLimit = exactLimit) shouldBe ParseResult.Success(')', input.length)
+            }
+
             it("should collect a long run of characters") {
                 val input = "a".repeat(100_000)
 
@@ -598,6 +614,19 @@ class ParserTest : DescribeSpec({
                 parser.parse("a", workLimit = 1) shouldBe ParseResult.WorkLimitExceeded(0, 1)
                 parser.parse("a", workLimit = depth) shouldBe ParseResult.WorkLimitExceeded(0, depth)
                 parser.parse("a", workLimit = depth + 1) shouldBe ParseResult.Success('a', 1)
+            }
+
+            it("should parse and relabel through 100,000 alternating labels and binds") {
+                val depth = 100_000
+                val parser = (1..depth).fold(a) { current, index ->
+                    (current bind { Parser.pure(it) }) label "layer $index"
+                }
+                val failure = ParseResult.Failure(ParseError(0, setOf("layer $depth")))
+
+                parser.parse("a") shouldBe ParseResult.Success('a', 1)
+                parser.parse("b") shouldBe failure
+                parser.parse("b", 2 * depth) shouldBe ParseResult.WorkLimitExceeded(0, 2 * depth)
+                parser.parse("b", 2 * depth + 1) shouldBe failure
             }
 
             it("should preserve failures past the start of a deeply labelled parser") {
