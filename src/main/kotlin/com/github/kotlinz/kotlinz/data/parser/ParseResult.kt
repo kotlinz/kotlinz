@@ -14,6 +14,8 @@ sealed class ParseResult<out A> {
   data class Failure(val error: ParseError): ParseResult<Nothing>()
   /** The next parser invocation or literal character comparison at [position] would exceed [limit]. */
   data class WorkLimitExceeded(val position: Int, val limit: Int): ParseResult<Nothing>()
+  /** Starting another evaluation at [position] would exceed the active depth [limit]. */
+  data class DepthLimitExceeded(val position: Int, val limit: Int): ParseResult<Nothing>()
 }
 
 /**
@@ -54,5 +56,5 @@ internal infix fun ParseError?.mergeHint(other: ParseError?): ParseError? = this
 internal fun <B> ParseError?.prependTo(next: ParseResult<B>): ParseResult<B> = when (next) {
   is ParseResult.Success -> success(next.value, next.position, this mergeHint next.hint)
   is ParseResult.Failure -> ParseResult.Failure(this?.merge(next.error) ?: next.error)
-  is ParseResult.WorkLimitExceeded -> next
+  is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> next
 }
