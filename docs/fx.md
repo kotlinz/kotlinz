@@ -47,7 +47,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `RWS.fx` | Synchronous `runFx` | monoid class |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
-| `MaybeT.fxReplay`, `EitherT.fxReplay`, `StateT.fxReplay` | `fxReplay` | inner monad |
+| `MaybeT.fxReplay`, `EitherT.fxReplay`, `ReaderT.fxReplay`, `StateT.fxReplay`, `IdentityT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
 | `AccumT.fx`, `RWST.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
@@ -216,8 +216,8 @@ check(result == listKOf(2, 4, 6))
 check(executions == 4)
 ```
 
-Use `MaybeT.fxReplay`, `EitherT.fxReplay`, or `StateT.fxReplay` when the inner monad can produce
-multiple branches. For example, replay preserves both the values and their states in this `StateT` comprehension:
+Use the companion `fxReplay` helpers listed above when the inner monad can produce multiple branches.
+For example, replay preserves both the values and their states in this `StateT` comprehension:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.ListKMonad
@@ -239,8 +239,8 @@ the transformer's monad instance.
 
 - **Pick the right variant.** Calling generic `Monad.fx` on a multi-shot monad (for example
   `object : ListKMonad {}.fx { ... }`) does not produce a meaningful result and can fail at runtime with a
-  `ClassCastException`. Each companion helper uses the implementation listed above. For `MaybeT`, `EitherT`, and
-  `StateT`, use `fx` with a single-shot inner monad and `fxReplay` with a branching inner monad.
+  `ClassCastException`. Each companion helper uses the implementation listed above. For `MaybeT`, `EitherT`, `ReaderT`,
+  `StateT`, and `IdentityT`, use `fx` with a single-shot inner monad and `fxReplay` with a branching inner monad.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
 - **The generic `Monad.fx` extension can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block
   inside the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw

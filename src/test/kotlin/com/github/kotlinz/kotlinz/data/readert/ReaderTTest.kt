@@ -4,6 +4,9 @@ import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonad
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.law.MonadReaderLaw
@@ -61,6 +64,18 @@ class ReaderTTest : DescribeSpec({
             it("should apply a wrapped function") {
                 val result = ReaderT.ask<Identity.T, Int>(identity) ap ReaderT.pure(identity, { x: Int -> x + 1 })
                 result.run(1) shouldBe Identity(2)
+            }
+        }
+
+        context("fxReplay") {
+            it("should read the environment and preserve branches in base monad order") {
+                val listK = object : ListKMonad {}
+                val program = ReaderT.fxReplay<ListK.T, Int, Int>(listK) {
+                    val value = ReaderT.lift<ListK.T, Int, Int>(listK, listKOf(1, 2)).bind()
+                    value * ReaderT.ask<ListK.T, Int>(listK).bind()
+                }
+                program.run(10) shouldBe listKOf(10, 20)
+                program.run(3) shouldBe listKOf(3, 6)
             }
         }
 
