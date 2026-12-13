@@ -91,12 +91,12 @@ class Parser<A> private constructor(
           binding != null -> runBind(binding, input, offset, work)
           mapping != null -> when (val result = runNode(narrow(mapping.source), input, offset, work)) {
             is ParseResult.Success -> ParseResult.Success(mapping.transform(result.value), result.position, result.hint)
-            is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> result
+            is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
           application != null -> when (val result = runNode(narrow(application.source), input, offset, work)) {
             is ParseResult.Success ->
               result.hint.prependTo(runNode(application.argument(result.value), input, result.position, work))
-            is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> result
+            is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
           parser.labeling != null -> runLabel(parser.labeling, input, offset, work)
           parser.lookahead != null -> runLookahead(parser.lookahead, input, offset, work)
@@ -126,7 +126,7 @@ class Parser<A> private constructor(
       var offset = position
       while (true) {
         when (val result = runNode(child, input, offset, work)) {
-          is ParseResult.WorkLimitExceeded -> return result
+          is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> return result
           is ParseResult.Failure -> {
             diagnostics.add(result.error)
             break
@@ -153,7 +153,7 @@ class Parser<A> private constructor(
         is ParseResult.Success -> if (expected == null) ParseResult.Success(result.value, position)
           else failure(position, expected)
         is ParseResult.Failure -> if (expected == null) result else ParseResult.Success(Unit, position)
-        is ParseResult.WorkLimitExceeded -> result
+        is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
       }
     }
 
@@ -218,7 +218,7 @@ class Parser<A> private constructor(
         }
 
         var result = runNode(source, input, offset, work)
-        if (result is ParseResult.WorkLimitExceeded) return result
+        if (result is ParseResult.WorkLimitExceeded || result is ParseResult.DepthLimitExceeded) return result
         while (pending.isNotEmpty()) {
           when (val frame = pending.removeLast()) {
             is ParserBind -> if (result is ParseResult.Success) {
@@ -256,7 +256,7 @@ class Parser<A> private constructor(
       }
 
       val result = runNode(source, input, position, work)
-      if (result is ParseResult.WorkLimitExceeded) return result
+      if (result is ParseResult.WorkLimitExceeded || result is ParseResult.DepthLimitExceeded) return result
       return names.foldRight(result) { name, current -> relabel(current, position, name) }
     }
 
@@ -269,7 +269,7 @@ class Parser<A> private constructor(
     /**
      * Builds a [Parser] with monad comprehension syntax.
      * At most 96 `fx` evaluations may be active on the same thread. Further evaluations
-     * return a [ParseResult.Failure] at their starting offset and participate in backtracking.
+     * return [ParseResult.DepthLimitExceeded] at their starting offset.
      */
     fun <A> fx(block: suspend MonadScope<T>.() -> A): Parser<A> = Parser { input, position ->
       ParserFx<A>(input, position).run(block)
@@ -291,7 +291,7 @@ class Parser<A> private constructor(
         var mergedExpectations: LinkedHashSet<String>? = null
         for (alternative in alternatives) {
           when (val result = alternative.run(input, position)) {
-            is ParseResult.WorkLimitExceeded -> return@Parser result
+            is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> return@Parser result
             is ParseResult.Success -> return@Parser furthest.prependTo(result)
             is ParseResult.Failure -> {
               val error = result.error
@@ -331,8 +331,8 @@ class Parser<A> private constructor(
     /**
      * Builds the parser lazily on first use; needed for recursive grammars.
      *
-     * At most 64 deferred calls may be active within a parse run. Further calls fail
-     * at their starting offset and participate in backtracking like other parse failures.
+     * At most 64 deferred calls may be active within a parse run. Further calls return
+     * [ParseResult.DepthLimitExceeded] at their starting offset.
      */
     fun <A> defer(f: () -> Parser<A>): Parser<A> = deferParser(f)
 
@@ -358,7 +358,7 @@ class Parser<A> private constructor(
   // Alternative
   /**
    * Tries this parser, falling back to [other] from the same offset on failure.
-   * Propagates [ParseResult.WorkLimitExceeded] immediately. The wrapper itself uses one unit
+   * Propagates work and depth limit outcomes immediately. The wrapper itself uses one unit
    * of the work budget, so adding [empty] as a branch or regrouping alternatives can
    * change when the budget is exhausted. See [ParserAlternative] for the conditions on the laws.
    */
@@ -368,14 +368,14 @@ class Parser<A> private constructor(
 
   /**
    * Returns this parser's value at the starting offset, discarding hints on success.
-   * Preserves syntax failures and propagates [ParseResult.WorkLimitExceeded].
+   * Preserves syntax failures and propagates work and depth limit outcomes.
    */
   fun lookAhead(): Parser<A> = Parser(null, null, lookahead = ParserLookahead(this, null))
 
   /**
    * Succeeds with [Unit] at the starting offset when this parser fails with a syntax error.
    * Success carries no hint. If this parser succeeds, reports [expected] at the starting offset.
-   * Propagates [ParseResult.WorkLimitExceeded].
+   * Propagates work and depth limit outcomes.
    */
   fun notFollowedBy(expected: String): Parser<Unit> = Parser(null, null, lookahead = ParserLookahead(this, expected))
 
@@ -393,7 +393,7 @@ class Parser<A> private constructor(
   /**
    * Runs the parser from the start of [input]; trailing input is allowed.
    * At most eight [parse] or [parseAll] calls may be active on the same thread.
-   * Further calls return a [ParseResult.Failure] at offset zero of their input.
+   * Further calls return [ParseResult.DepthLimitExceeded] at offset zero of their input.
    */
   fun parse(input: String): ParseResult<A> = withParseDepth {
     withFreshDeferredDepth { run(input, 0) }
