@@ -214,6 +214,7 @@ interface Foldable1<T>: Foldable<T> {
   fun <A> reduceLeft(f: (A, A) -> A, v: K1<T, A>): A
   fun <A> reduceRight(f: (A, A) -> A, v: K1<T, A>): A
   fun <A, S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S, v: K1<T, A>): S
+  fun <A, R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R, v: K1<T, A>): R
   fun <A> head(v: K1<T, A>): A
   fun <A> last(v: K1<T, A>): A
 }
@@ -229,17 +230,26 @@ applicative without `pure`. Instances: `Identity`, `NonEmptyList`, `Tuple2<S, _>
 `ListZipper` (both), and `NonEmptySet` (`Foldable1` only). `NonEmptyList` and `Tree` expose `reduceLeft`,
 `reduceMap` and `traverse1` as members.
 
+Use `reduceMap` with a `SemigroupOf<R>` to map elements directly to values of type `R` and combine them
+from left to right. The first mapped value starts the reduction, so a singleton never calls `combine`.
+The overload that takes `Class<S>` maps elements to a `Semigroup` implementation with a public no-arg
+constructor. See [first-class dictionaries](../monoids.md#first-class-dictionaries-monoidof-and-semigroupof)
+for how to define a `SemigroupOf`.
+
 ```kotlin
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.nonemptylist.NonEmptyListTraversable1
 import com.github.kotlinz.kotlinz.data.nonemptylist.nonEmptyListOf
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.data.tuple2.Tuple2
 import com.github.kotlinz.kotlinz.data.tuple2.Tuple2Functor
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 
 check(nonEmptyListOf(1, 2, 3).reduceLeft { a, b -> a - b } == -4)
 check(nonEmptyListOf(1, 2).reduceMap(StringMonoid::class.java) { StringMonoid("$it") } == StringMonoid("12"))
+val concatenate = SemigroupOf<String> { left, right -> left + right }
+check(nonEmptyListOf(1, 2, 3).reduceMap(concatenate) { "[$it]" } == "[1][2][3]")
 
 val instance = object : NonEmptyListTraversable1 {}
 check(instance.reduceRight({ a, b -> a - b }, nonEmptyListOf(1, 2, 3)) == 2)

@@ -142,13 +142,21 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
   /** Combines this chain with [m] by index using [f], truncating to the shorter one. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): Chain<C> = zip.zipWith(f, this, m)
 
-  override fun equals(other: Any?): Boolean =
-    other is Chain<*> && size == other.size && asSequence().zip(other.asSequence()).all { (a, b) -> a == b }
+  override fun equals(other: Any?): Boolean {
+    if (this === other) return true
+    return other is Chain<*> && size == other.size && asSequence().zip(other.asSequence()).all { (a, b) -> a == b }
+  }
   override fun hashCode(): Int = fold(1) { hash, element -> 31 * hash + (element?.hashCode() ?: 0) }
   override fun toString(): String = joinToString(", ", "Chain(", ")")
 }
 
 /** Creates a [Chain] from the given values. */
 fun <A> chainOf(vararg values: A): Chain<A> = Chain.fromList(values.toList())
-/** Wraps this [List] in a [Chain] without copying it. */
+/**
+ * Wraps this [List] in a [Chain] without copying it. Keep the backing list unmodified
+ * for as long as any chain uses it. Mutating it can make the cached size disagree with
+ * the elements returned by iteration.
+ *
+ * If you plan to edit the original list, take a snapshot first with `list.toList().toChain()`.
+ */
 fun <A> List<A>.toChain(): Chain<A> = Chain.fromList(this)

@@ -13,6 +13,7 @@ import com.github.kotlinz.kotlinz.data.maybet.MaybeTMonadIO
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.readert.ReaderT
 import com.github.kotlinz.kotlinz.data.readert.ReaderTMonadIO
+import com.github.kotlinz.kotlinz.data.selectt.SelectT
 import com.github.kotlinz.kotlinz.data.statet.StateT
 import com.github.kotlinz.kotlinz.data.statet.StateTMonadIO
 import com.github.kotlinz.kotlinz.data.writert.WriterT
@@ -74,6 +75,11 @@ class MonadIOTest : DescribeSpec({
             unsafeRun(EitherT.liftIO<IO.T, String, Int>(io, IO { 1 }).run) shouldBe Either.Right<String, Int>(1)
             unsafeRun(ReaderT.liftIO<IO.T, Int, Int>(io, IO { 1 }).run(0)) shouldBe 1
             unsafeRun(WriterT.liftIO(io, type, IO { 1 }).run) shouldBe Pair(1, StringMonoid(""))
+        }
+
+        it("should lift an IO base action into SelectT with lift") {
+            val lifted = SelectT.lift<Int, IO.T, Int>(io, IO { 1 })
+            unsafeRun(lifted.run { error("Ranking should not be used for a lifted action") }) shouldBe 1
         }
     }
 })

@@ -65,6 +65,7 @@ internal class ParserFx<A>(
         is ParseResult.Success -> {
           position = parsed.position
           diagnostics.record(parsed.hint)
+          diagnostics.discardEclipsed(position)
           continuation.resume(parsed.value)
         }
       }

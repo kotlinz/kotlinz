@@ -1,9 +1,14 @@
 package com.github.kotlinz.kotlinz.data.writert
 
+import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.io.IO
+import com.github.kotlinz.kotlinz.data.io.IOMonadIO
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.law.TransformerBases
+import com.github.kotlinz.kotlinz.syntax.fx
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -57,6 +62,67 @@ class WriterTDictionaryTest : DescribeSpec({
             pure.run shouldBe Identity(Pair(1, emptyList<String>()))
             lifted.run shouldBe Identity(Pair(2, emptyList<String>()))
             (pure bind { next }).run shouldBe next.run
+        }
+
+        it("lifts through MonadTrans with an empty log") {
+            val instance = WriterT.monadTrans(identity, logs)
+            val lifted = WriterT.narrow(instance.lift(Identity(2)))
+
+            lifted.run shouldBe Identity(Pair(2, emptyList<String>()))
+            lifted.logMonoid shouldBe logs
+        }
+
+        it("scopes the reader environment while preserving the log") {
+            val base = TransformerBases.readerT
+            val reader = WriterT.monadReader(base, logs)
+            val program = reader.fx {
+                val environment = reader.ask().bind()
+                WriterT.tell(base, logs, listOf("environment=$environment")).bind()
+                environment
+            }
+
+            val scoped = WriterT.narrow(reader.local({ it + 1 }, program))
+
+            TransformerBases.runReader(scoped.run) shouldBe Identity(Pair(4, listOf("environment=4")))
+            scoped.logMonoid shouldBe logs
+        }
+
+        it("sequences state changes with logs") {
+            val base = TransformerBases.stateT
+            val state = WriterT.monadState(base, logs)
+            val program = state.fx {
+                val initial = state.get().bind()
+                WriterT.tell(base, logs, listOf("initial=$initial")).bind()
+                state.put(initial + 1).bind()
+                val previous = state.state { Pair(it, it * 2) }.bind()
+                WriterT.tell(base, logs, listOf("previous=$previous")).bind()
+                state.get().bind()
+            }
+
+            TransformerBases.runState(WriterT.narrow(program).run) shouldBe
+                Identity(Pair(Pair(8, listOf("initial=3", "previous=4")), 8))
+        }
+
+        it("keeps recovery logs and discards the failed branch's log") {
+            val base = TransformerBases.eitherT
+            val errors = WriterT.monadError(base, logs)
+            val failed = errors.bind({ errors.raiseError<Int>("boom") }, WriterT.tell(base, logs, listOf("failed")))
+            val recovered = WriterT.narrow(errors.handleErrorWith({ error ->
+                WriterT.writer(base, logs, Pair(0, listOf(error)))
+            }, failed))
+            val program = recovered bind { value -> WriterT.writer(base, logs, Pair(value + 1, listOf("done"))) }
+
+            TransformerBases.runEither(program.run) shouldBe
+                Identity(Either.Right<String, Pair<Int, List<String>>>(Pair(1, listOf("boom", "done"))))
+            recovered.logMonoid shouldBe logs
+        }
+
+        it("lifts IO with an empty log") {
+            val instance = WriterT.monadIO(object : IOMonadIO {}, logs)
+            val lifted = WriterT.narrow(instance.liftIO(IO { 2 }))
+
+            IO.narrow(lifted.run).unsafeRun() shouldBe Pair(2, emptyList<String>())
+            lifted.logMonoid shouldBe logs
         }
 
         it("combines the function log before the argument log") {

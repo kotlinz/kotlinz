@@ -39,7 +39,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Try.fx` | Dedicated `TryFx` runner (`tryFx`) | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | Synchronous `runFx` | |
-| `Gen.fx` | `fx` | |
+| `Gen.fx` | Synchronous `runFx` | |
 | `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
 | `Parser.fx` | Dedicated `ParserFx` runner | |
 | `Writer.fx` | `fx` | `MonoidOf<W>` dictionary or monoid class |
@@ -47,7 +47,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `RWS.fx` | Synchronous `runFx` | monoid class |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
-| `MaybeT.fxReplay`, `EitherT.fxReplay`, `StateT.fxReplay` | `fxReplay` | inner monad |
+| `MaybeT.fxReplay`, `EitherT.fxReplay`, `ReaderT.fxReplay`, `StateT.fxReplay`, `IdentityT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
 | `AccumT.fx`, `RWST.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
@@ -122,6 +122,11 @@ The companion helpers marked synchronous `runFx` evaluate each bound computation
 `.bind()` call when the enclosing computation runs. An exception from that evaluation is thrown at
 the call, so a surrounding `catch` can recover and `finally` runs whether the exception is caught or
 propagates.
+
+`Gen.fx` defers its block until the resulting generator runs. Each call to `sample(seed)` or
+`run(seed)` starts the block from the beginning with a fresh `GenFxScope`. The scope evaluates
+each bound generator synchronously, so its exception is thrown at the `.bind()` call. A local
+`try`/`catch` around that call can recover and let the sample complete.
 
 `State.fx` and `Reader.fx` defer the block until the computation runs. Each run starts a fresh coroutine.
 `IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
@@ -216,8 +221,8 @@ check(result == listKOf(2, 4, 6))
 check(executions == 4)
 ```
 
-Use `MaybeT.fxReplay`, `EitherT.fxReplay`, or `StateT.fxReplay` when the inner monad can produce
-multiple branches. For example, replay preserves both the values and their states in this `StateT` comprehension:
+Use the companion `fxReplay` helpers listed above when the inner monad can produce multiple branches.
+For example, replay preserves both the values and their states in this `StateT` comprehension:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.ListKMonad
@@ -239,8 +244,8 @@ the transformer's monad instance.
 
 - **Pick the right variant.** Calling generic `Monad.fx` on a multi-shot monad (for example
   `object : ListKMonad {}.fx { ... }`) does not produce a meaningful result and can fail at runtime with a
-  `ClassCastException`. Each companion helper uses the implementation listed above. For `MaybeT`, `EitherT`, and
-  `StateT`, use `fx` with a single-shot inner monad and `fxReplay` with a branching inner monad.
+  `ClassCastException`. Each companion helper uses the implementation listed above. For `MaybeT`, `EitherT`, `ReaderT`,
+  `StateT`, and `IdentityT`, use `fx` with a single-shot inner monad and `fxReplay` with a branching inner monad.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
 - **The generic `Monad.fx` extension can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block
   inside the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw
