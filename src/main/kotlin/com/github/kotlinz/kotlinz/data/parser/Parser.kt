@@ -76,6 +76,7 @@ class Parser<A> private constructor(
       DeepRecursiveFunction<ParserInvocation, ParseResult<Any?>> { (parser, offset) ->
         when {
           parser.binding != null -> runBind(parser.binding, input, offset, work)
+          parser.labeling != null -> runLabel(parser.labeling, input, offset, work)
           parser.lookahead != null -> runLookahead(parser.lookahead, input, offset, work)
           parser.repetition != null -> runMany(parser.repetition, input, offset, work)
           else -> runOrElse(checkNotNull(parser.alternative), input, offset, work)
@@ -217,9 +218,14 @@ class Parser<A> private constructor(
       }
     }
 
-    private fun <A> runLabel(root: ParserLabel<A>, input: String, position: Int, work: ParseWork): ParseResult<A> {
+    private suspend fun EvaluationScope.runLabel(
+      root: ParserLabel<*>,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<Any?> {
       val names = mutableListOf(root.name)
-      var source = root.source
+      var source: Parser<*> = root.source
       while (true) {
         val labeling = source.labeling ?: break
         work.charge(position)?.let { return it }
@@ -227,7 +233,7 @@ class Parser<A> private constructor(
         source = labeling.source
       }
 
-      val result = source.run(input, position)
+      val result = runNode(source, input, position, work)
       if (result is ParseResult.WorkLimitExceeded) return result
       return names.foldRight(result) { name, current -> relabel(current, position, name) }
     }
@@ -359,12 +365,8 @@ class Parser<A> private constructor(
   infix fun <B> keepRight(other: Parser<B>): Parser<B> = bind { other }
 
   /** Reports [name] instead of this parser's expectations when it fails without consuming input; an empty name hides them. */
-  infix fun label(name: String): Parser<A> {
-    val labeling = ParserLabel(this, name)
-    return Parser({ input, position, work ->
-      runLabel(labeling, input, position, work)
-    }, null, labeling = labeling)
-  }
+  infix fun label(name: String): Parser<A> =
+    Parser(null, null, labeling = ParserLabel(this, name))
 
   /**
    * Runs the parser from the start of [input]; trailing input is allowed.

@@ -573,6 +573,19 @@ class ParserTest : DescribeSpec({
                 parser.parse("a", workLimit = depth + 1) shouldBe ParseResult.Success('a', 1)
             }
 
+            it("should parse and relabel through 100,000 alternating labels and binds") {
+                val depth = 100_000
+                val parser = (1..depth).fold(a) { current, index ->
+                    (current bind { Parser.pure(it) }) label "layer $index"
+                }
+                val failure = ParseResult.Failure(ParseError(0, setOf("layer $depth")))
+
+                parser.parse("a") shouldBe ParseResult.Success('a', 1)
+                parser.parse("b") shouldBe failure
+                parser.parse("b", 2 * depth) shouldBe ParseResult.WorkLimitExceeded(0, 2 * depth)
+                parser.parse("b", 2 * depth + 1) shouldBe failure
+            }
+
             it("should preserve failures past the start of a deeply labelled parser") {
                 val depth = 100_000
                 val parser = (1..depth).fold(a keepRight b) { current, _ -> current label "pair" }
