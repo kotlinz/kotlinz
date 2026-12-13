@@ -19,7 +19,8 @@ Dir.mktmpdir('release-version-', root) do |directory|
         <version>#{version}</version>
       </project>
     XML
-    Open3.capture2e({ 'RELEASE_TAG' => tag }, 'bash', '-e', '-c', step.fetch('run'), chdir: directory)
+    env = { 'RELEASE_TAG' => tag, 'GITHUB_WORKSPACE' => root }
+    Open3.capture2e(env, 'bash', '-e', '-c', step.fetch('run'), chdir: directory)
   end
 
   %w[0.1.0 1.2.3 1.2.3-rc.1 1.2.3-rc.1+build.001].each do |tag|

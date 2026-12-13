@@ -11,6 +11,7 @@ import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
 import com.github.kotlinz.kotlinz.law.ApplicativeLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
+import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -66,6 +67,25 @@ class FreeApTest : DescribeSpec({
 
             it("should analyze the program statically") { user.analyze(StringMonoid::class.java, keys).value shouldBe "age;name;" }
             it("should count the instructions without running them") { user.analyze(SumMonoid::class.java, count).value shouldBe 2 }
+
+            it("should construct one monoid per analysis and combine summaries function first") {
+                val summaries = (1..8).associate { it.toString() to CountingMonoid("$it;") }
+                val analysis = object : NaturalTransformation<Read.T, K1<Const.T, CountingMonoid>> {
+                    override fun <A> invoke(fa: K1<Read.T, A>): Const<CountingMonoid, A> =
+                        Const(summaries.getValue((fa as Read<A>).key))
+                }
+
+                listOf(0, 1, 8).forEach { size ->
+                    val indices = 1..size
+                    val program = indices.fold(FreeAp.pure<Read.T, String>("")) { prefix, index ->
+                        read(index.toString()) { it } ap (prefix fmap { value -> { next: String -> value + next } })
+                    }
+                    val before = CountingMonoid.constructions
+
+                    program.analyze(CountingMonoid::class.java, analysis).value shouldBe indices.joinToString("") { "$it;" }
+                    CountingMonoid.constructions - before shouldBe 1
+                }
+            }
 
             it("should keep effect order when retracting") {
                 val pairs = FreeAp.lift(listKOf(1, 2)) ap (FreeAp.lift(listKOf("a", "b")) fmap { s -> { n: Int -> "$s$n" } })
@@ -128,3 +148,17 @@ class FreeApTest : DescribeSpec({
         }
     }
 })
+
+internal class CountingMonoid(val value: String) : Monoid<String, CountingMonoid> {
+    constructor() : this("") {
+        constructions++
+    }
+
+    override fun op(a: CountingMonoid, b: CountingMonoid) = CountingMonoid(a.value + b.value)
+    override fun mzero() = CountingMonoid("")
+
+    companion object {
+        var constructions = 0
+            private set
+    }
+}

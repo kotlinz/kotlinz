@@ -1,5 +1,7 @@
 package com.github.kotlinz.kotlinz.syntax
 
+import com.github.kotlinz.kotlinz.data.lazylist.LazyList
+import com.github.kotlinz.kotlinz.data.lazylist.lazyListOf
 import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKMonad
 import com.github.kotlinz.kotlinz.data.listk.listKOf
@@ -23,6 +25,22 @@ class FxReplayTest : DescribeSpec({
                 "$a$b"
             }
             result shouldBe listKOf("1x", "1y", "2x", "2y")
+        }
+
+        it("should replay shared prefixes in order for each ListK branch") {
+            val result = ListK.fx {
+                val prefix = (0 until 7).map { listKOf(it).bind() }
+                val a = listKOf("first", null).bind()
+                val b = listKOf(10, 20).bind()
+                Triple(prefix, a, b)
+            }
+            val prefix = (0 until 7).toList()
+            result shouldBe listKOf(
+                Triple(prefix, "first", 10),
+                Triple(prefix, "first", 20),
+                Triple(prefix, null, 10),
+                Triple(prefix, null, 20)
+            )
         }
 
         it("should drop branches bound to an empty ListK") {
@@ -57,11 +75,27 @@ class FxReplayTest : DescribeSpec({
         it("should allow running lazy monads repeatedly") {
             val counter = State.narrow((object : StateMonad<Int> {}).fxReplay {
                 val n = get<Int>().bind()
-                put(n + 1).bind()
-                n
+                val next = State<Int, Int> { state -> Pair(state * 2, state + n) }.bind()
+                put(next + n).bind()
+                n to next
             })
-            counter.run(1) shouldBe Pair(1, 2)
-            counter.run(7) shouldBe Pair(7, 8)
+            counter.run(1) shouldBe Pair(1 to 2, 3)
+            counter.run(7) shouldBe Pair(7 to 14, 21)
+        }
+
+        it("should preserve sibling values when lazy branches are forced separately") {
+            val branches = LazyList.fx {
+                val prefix = lazyListOf("prefix").bind()
+                val branch = lazyListOf(1, 2).bind()
+                val suffix = lazyListOf(branch * 10, branch * 100).bind()
+                Triple(prefix, branch, suffix)
+            }.asSequence().iterator()
+
+            branches.next() shouldBe Triple("prefix", 1, 10)
+            branches.next() shouldBe Triple("prefix", 1, 100)
+            branches.next() shouldBe Triple("prefix", 2, 20)
+            branches.next() shouldBe Triple("prefix", 2, 200)
+            branches.hasNext() shouldBe false
         }
 
         it("should agree with nested bind on ListK") {

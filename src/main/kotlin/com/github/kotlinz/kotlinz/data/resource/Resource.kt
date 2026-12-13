@@ -24,18 +24,20 @@ import com.github.kotlinz.kotlinz.syntax.runFx
  * @property allocate acquires the value and returns it with its release action.
  */
 class Resource<A> private constructor(
-  internal val acquire: (ArrayDeque<IO<Unit>>) -> A,
+  private val acquisition: Acquisition<A>,
   val allocate: IO<Pair<A, IO<Unit>>>
 ): K1<Resource.T, A> {
-  constructor(allocate: IO<Pair<A, IO<Unit>>>): this({ releases ->
+  constructor(allocate: IO<Pair<A, IO<Unit>>>): this(Acquisition.Step { releases ->
     val (value, release) = allocate.unsafeRun()
     releases.addFirst(release)
     value
   }, allocate)
 
-  internal constructor(acquire: (ArrayDeque<IO<Unit>>) -> A): this(acquire, IO {
+  internal constructor(acquire: (ArrayDeque<IO<Unit>>) -> A): this(Acquisition.Step(acquire))
+
+  private constructor(acquisition: Acquisition<A>): this(acquisition, IO {
     val releases = ArrayDeque<IO<Unit>>()
-    val value = runCatching { acquire(releases) }.getOrElse {
+    val value = runCatching { acquisition.run(releases) }.getOrElse {
       releaseAll(releases, it)
       throw it
     }
@@ -82,5 +84,37 @@ class Resource<A> private constructor(
     val result = runCatching { f(acquire(releases)).unsafeRun() }
     releaseAll(releases, result.exceptionOrNull())?.let { throw it }
     result.getOrThrow()
+  }
+
+  internal fun acquire(releases: ArrayDeque<IO<Unit>>): A = acquisition.run(releases)
+
+  internal fun <B> andThen(next: (A) -> Resource<B>): Resource<B> =
+    Resource(Acquisition.Bind(acquisition) { next(it).acquisition })
+
+  private sealed interface Acquisition<A> {
+    class Step<A>(val acquire: (ArrayDeque<IO<Unit>>) -> A) : Acquisition<A>
+
+    class Bind<A, B>(val source: Acquisition<A>, val next: (A) -> Acquisition<B>) : Acquisition<B>
+
+    @Suppress("UNCHECKED_CAST")
+    fun run(releases: ArrayDeque<IO<Unit>>): A {
+      val pending = ArrayDeque<(Any?) -> Acquisition<*>>()
+      var current: Acquisition<*> = this
+
+      while (true) {
+        when (val step = current) {
+          is Bind<*, *> -> {
+            // This continuation consumes the result of its source.
+            pending.addLast((step as Bind<Any?, *>).next)
+            current = step.source
+          }
+          is Step -> {
+            val value = step.acquire(releases)
+            val next = pending.removeLastOrNull() ?: return value as A
+            current = next(value)
+          }
+        }
+      }
+    }
   }
 }

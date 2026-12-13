@@ -260,6 +260,15 @@ class ChainTest : DescribeSpec({
                 xs.toString() shouldBe "Chain(1, 2, 3)"
                 listOf(1, 2).toChain() shouldBe chainOf(1, 2)
             }
+            it("should preserve the size and elements of a list snapshot after the original is edited") {
+                val editable = arrayListOf(1, 2)
+                val snapshot = editable.toList().toChain()
+
+                editable.add(3)
+
+                snapshot.size shouldBe 2
+                snapshot.toList() shouldBe listOf(1, 2)
+            }
             it("should match list hashes for empty, wrapped and concatenated chains") {
                 val values = listOf(1, null, 2)
                 val wrapped = Chain.fromList(values)
@@ -269,6 +278,22 @@ class ChainTest : DescribeSpec({
                 concatenated shouldBe wrapped
                 wrapped.hashCode() shouldBe values.hashCode()
                 concatenated.hashCode() shouldBe values.hashCode()
+            }
+            it("should compare a chain to itself without reading shared elements") {
+                val values = CountingList()
+                val leaf = Chain.fromList(values.subList(0, 2))
+                val shared = leaf + leaf
+
+                shared.equals(shared).shouldBeTrue()
+                values.reads shouldBe 0
+            }
+            it("should compare distinct chains by element order regardless of grouping") {
+                val leftGrouped = (Chain.one(1) + Chain.one(2)) + Chain.one(3)
+                val rightGrouped = Chain.one(1) + (Chain.one(2) + Chain.one(3))
+                val reordered = Chain.one(1) + (Chain.one(3) + Chain.one(2))
+
+                leftGrouped.equals(rightGrouped).shouldBeTrue()
+                leftGrouped.equals(reordered) shouldBe false
             }
         }
     }

@@ -29,7 +29,8 @@ import java.util.IdentityHashMap
  */
 class LazyList<A> private constructor(
   private val cell: Lazy<Cell<A>>?,
-  @Volatile private var append: Append<A>? = null
+  @Volatile private var append: Append<A>? = null,
+  private val pending: PendingCell<A>? = null
 ): K1<LazyList.T, A> {
   /** Witness type used to encode `LazyList` as a higher-kinded `K1<LazyList.T, A>`. */
   class T
@@ -42,7 +43,8 @@ class LazyList<A> private constructor(
   // Clearing the volatile append publishes its result and releases the operands.
   private var appendResult: Cell<A>? = null
 
-  internal val step: Cell<A> get() = append?.step(this) ?: cell?.value ?: checkNotNull(appendResult)
+  @Suppress("UNCHECKED_CAST")
+  internal val step: Cell<A> get() = cell?.value ?: evaluatedCell() ?: evaluateCell(this) as Cell<A>
 
   internal fun concat(other: LazyList<A>): LazyList<A> = LazyList(null, Append(this, other))
 
@@ -51,6 +53,14 @@ class LazyList<A> private constructor(
     fun <A> narrow(v: K1<T, A>): LazyList<A> = v as LazyList<A>
 
     internal fun <A> of(step: () -> Cell<A>): LazyList<A> = LazyList(lazy(step))
+
+    internal fun <A> pending(step: suspend CellScope.() -> Cell<A>): LazyList<A> =
+      LazyList(null, pending = PendingCell(step))
+
+    // Bind tails contain appends, so both use the same heap-backed evaluation stack.
+    private val evaluateCell = DeepRecursiveFunction<LazyList<*>, Cell<*>> { list ->
+      with(list) { evaluate() }
+    }
 
     /** The empty list. */
     fun <A> empty(): LazyList<A> = of { Cell.Nil() }
@@ -196,7 +206,13 @@ class LazyList<A> private constructor(
     if (cell == null) add("?")
   }
 
+  private suspend fun CellScope.evaluate(): Cell<A> =
+    append?.let { with(it) { step(this@LazyList) } }
+      ?: pending?.let { with(it) { step() } }
+      ?: cell?.value ?: checkNotNull(appendResult)
+
   private fun evaluatedCell(): Cell<A>? = when {
+    pending != null -> pending.evaluated
     append != null -> null
     cell == null -> appendResult
     cell.isInitialized() -> cell.value
@@ -211,7 +227,7 @@ class LazyList<A> private constructor(
   }
 
   private class Append<A>(val left: LazyList<A>, val right: LazyList<A>) {
-    fun step(owner: LazyList<A>): Cell<A> {
+    suspend fun CellScope.step(owner: LazyList<A>): Cell<A> {
       val pending = ArrayDeque<AppendFrame<A>>()
       pending.addLast(AppendFrame(owner, right))
       var current = left
@@ -223,7 +239,7 @@ class LazyList<A> private constructor(
           continue
         }
 
-        when (val cell = current.step) {
+        when (val cell = readCell(current)) {
           is Cell.Cons -> return pending.complete(cell)
           is Cell.Nil -> current = pending.nextAfterEmpty(cell) ?: return cell
         }

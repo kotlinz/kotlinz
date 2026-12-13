@@ -18,7 +18,7 @@ classifier from the local Maven repository and checks their contents.
 For version tags, CI also checks that the tag is valid SemVer and
 matches the generated Maven POM version.
 The tag build also lists changes since the previous version tag in its job summary.
-Kotlin compiler warnings in library sources fail the build.
+Kotlin compiler warnings in library and lens processor sources fail the build.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
 
 Run `./gradlew lintKotlin` to check Kotlin sources and Gradle Kotlin scripts for
@@ -33,8 +33,8 @@ Run `ruby .github/tests/ci_action_pins_test.rb` to check that external GitHub
 Actions use full commit SHAs. CI runs the same check.
 Run `ruby .github/tests/ci_release_version_test.rb` with Python 3 installed to
 test the release version check locally.
-Run `ruby .github/tests/ci_release_notes_test.rb` from a clone with full history
-and tags to test release notes generation locally.
+Run `ruby .github/tests/ci_release_notes_test.rb` with Python 3 installed and
+from a clone with full history and tags to test release notes generation locally.
 
 ## Documentation checks
 
