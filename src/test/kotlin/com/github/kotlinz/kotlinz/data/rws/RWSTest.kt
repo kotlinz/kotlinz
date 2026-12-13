@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.rws
 
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -28,6 +29,36 @@ class RWSTest : DescribeSpec({
             }
         }
 
+        context("with a log dictionary") {
+            val logMonoid = MonoidOf<List<String>>(emptyList()) { a, b -> a + b }
+
+            it("sequences logs in order while reading the environment and threading state") {
+                val first = RWS<Int, List<String>, Int, Int>(logMonoid) { r, s ->
+                    Triple(r, s + r, listOf("environment=$r"))
+                }
+                val program = first.local { it * 2 } bind { r ->
+                    RWS.state<Int, List<String>, Int, Int>(logMonoid) { s -> Pair(s, s + r) } bind { s ->
+                        RWS.writer(logMonoid, Pair(s, listOf("state=$s")))
+                    }
+                }
+
+                program.run(2, 10) shouldBe Triple(14, 18, listOf("environment=4", "state=14"))
+            }
+
+            it("uses the dictionary for a monad comprehension") {
+                val program = RWS.fx<Int, List<String>, Int, Int>(logMonoid) {
+                    val r = RWS.ask<Int, List<String>, Int>(logMonoid).bind()
+                    RWS.tell<Int, List<String>, Int>(logMonoid, listOf("environment=$r")).bind()
+                    RWS.modify<Int, List<String>, Int>(logMonoid) { it + r }.bind()
+                    val s = RWS.get<Int, List<String>, Int>(logMonoid).bind()
+                    RWS.tell<Int, List<String>, Int>(logMonoid, listOf("state=$s")).bind()
+                    s
+                }
+
+                program.run(2, 10) shouldBe Triple(12, 12, listOf("environment=2", "state=12"))
+            }
+        }
+
         context("with primitives") {
             it("should combine reader, writer and state") {
                 val program = RWS.ask<Int, StringMonoid, Int>(type) bind { r ->
@@ -37,6 +68,7 @@ class RWSTest : DescribeSpec({
                         }
                     }
                 }
+                program.type shouldBe type
                 program.run(2, 10) shouldBe Triple(12, 12, StringMonoid("r=2;"))
             }
 

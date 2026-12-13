@@ -18,7 +18,8 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  */
 class MonoidOf<A> private constructor(
   val combine: (A, A) -> A,
-  private val identity: () -> A
+  private val identity: () -> A,
+  internal val sourceClass: Class<A>? = null
 ): K1<MonoidOf.T, A> {
   constructor(empty: A, combine: (A, A) -> A) : this(combine, { empty })
 
@@ -32,7 +33,7 @@ class MonoidOf<A> private constructor(
     /** Builds a dictionary from a [Monoid] implementation class. */
     fun <A: Monoid<*, A>> from(type: Class<A>): MonoidOf<A> = MonoidOf(Monoid.mzero(type)) { a, b -> Monoid.op(type, a, b) }
     internal fun <A: Monoid<*, A>> fromClass(type: Class<A>): MonoidOf<A> =
-      MonoidOf({ a, b -> Monoid.op(type, a, b) }, { Monoid.mzero(type) })
+      MonoidOf({ a, b -> Monoid.op(type, a, b) }, { Monoid.mzero(type) }, type)
 
     // The legacy JVM constructors erased the self-bound on the log type.
     @Suppress("UNCHECKED_CAST")
