@@ -790,8 +790,13 @@ class ParserTest : DescribeSpec({
                 val hinted = Parser.fail<Unit>("eclipsed") orElse Parser.pure(Unit)
                 val backdatedFailure = Parser<Unit> { _, _ -> ParseResult.Failure(ParseError(0, setOf("terminal"))) }
 
-                ((hinted keepRight a) keepRight backdatedFailure).parse("a") shouldBe
-                    ParseResult.Failure(ParseError(0, setOf("terminal")))
+                val expected = ParseResult.Failure(ParseError(0, setOf("terminal")))
+                ((hinted keepRight a) keepRight backdatedFailure).parse("a") shouldBe expected
+                Parser.fx {
+                    hinted.bind()
+                    a.bind()
+                    backdatedFailure.bind()
+                }.parse("a") shouldBe expected
             }
 
             it("should merge hints in bind order and skip continuations after failure") {
@@ -1044,6 +1049,7 @@ class ParserTest : DescribeSpec({
                     hint(2, "first", "shared").bind()
                     hint(0, "earlier").bind()
                     hint(2, "shared", "second").bind()
+                    a.bind()
                     last.bind()
                 }
                 fun failureAt(offset: Int) = Parser<Unit> { _, _ ->
