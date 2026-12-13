@@ -218,6 +218,22 @@ class ParserTest : DescribeSpec({
         }
 
         context("many") {
+            it("should parse deeply nested repetition constructed by a bind continuation") {
+                val open = Parser.char('(')
+                val close = Parser.char(')')
+                lateinit var nested: Parser<Char>
+                nested = open bind { Parser.many(nested) keepRight close }
+
+                val depth = 20_000
+                val input = "(".repeat(depth) + ")".repeat(depth)
+                val descentLimit = 4 * depth + 1
+                val exactLimit = 7 * depth
+
+                nested.parse(input, workLimit = descentLimit) shouldBe
+                    ParseResult.WorkLimitExceeded(depth, descentLimit)
+                nested.parse(input, workLimit = exactLimit) shouldBe ParseResult.Success(')', input.length)
+            }
+
             it("should collect a long run of characters") {
                 val input = "a".repeat(100_000)
 

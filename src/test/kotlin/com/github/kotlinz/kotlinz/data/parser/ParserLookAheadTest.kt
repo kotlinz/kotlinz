@@ -77,6 +77,17 @@ class ParserLookAheadTest : DescribeSpec({
             Parser.many(b.notFollowedBy("not b")).run("_a", 1) shouldBe ParseResult.Success(emptyList<Unit>(), 1)
         }
 
+        it("shares the work budget across deeply nested repetitions and lookaheads") {
+            val depth = 20_000
+            val parser = (1..depth).fold(a.notFollowedBy("not a")) { source, _ ->
+                Parser.many(source.lookAhead()).notFollowedBy("repetition")
+            }
+            val exactLimit = 3 * depth + 2
+
+            parser.parse("b", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+            parser.parse("b", workLimit = exactLimit) shouldBe ParseResult.Failure(ParseError(0, setOf("repetition")))
+        }
+
         it("charges each wrapper and propagates budget exhaustion through alternatives") {
             val literal = Parser.string("ab")
             val positive = literal.lookAhead()
