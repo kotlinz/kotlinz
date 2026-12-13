@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.gen
 
+import com.github.kotlinz.kotlinz.data.JavaGenElements
 import com.github.kotlinz.kotlinz.data.state.State
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import io.kotest.assertions.throwables.shouldThrow
@@ -74,6 +75,10 @@ class GenTest : DescribeSpec({
             it("should pick elements and generators") {
                 samples(Gen.elements("a", "b", "c")).toSet() shouldBe setOf("a", "b", "c")
                 samples(Gen.oneOf(Gen.pure(1), Gen.choose(10, 11))).toSet() shouldContainAll setOf(1, 10, 11)
+            }
+
+            it("should preserve same-seed samples when Java mutates the candidate array") {
+                JavaGenElements.sampleBeforeAndAfterArrayMutation() shouldBe listOf("before", "before")
             }
 
             it("should generate lists of a fixed or generated size") {
