@@ -32,6 +32,8 @@ class Parser<A> private constructor(
   private val binding: ParserBind?,
   private val labeling: ParserLabel<A>? = null,
   private val alternative: ParserOrElse<A>? = null,
+  private val mapping: ParserMap? = null,
+  private val application: ParserApply? = null,
   private val repetition: Parser<*>? = null,
   private val lookahead: ParserLookahead? = null,
 ): K1<Parser.T, A> {
@@ -66,6 +68,14 @@ class Parser<A> private constructor(
     internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> =
       Parser(null, null, alternative = ParserOrElse(left, right))
 
+    @Suppress("UNCHECKED_CAST")
+    internal fun <A, B> mapped(source: K1<T, A>, transform: (A) -> B): Parser<B> =
+      Parser(null, null, mapping = ParserMap(source) { transform(it as A) })
+
+    @Suppress("UNCHECKED_CAST")
+    internal fun <A, B> applied(source: K1<T, A>, argument: (A) -> Parser<B>): Parser<B> =
+      Parser(null, null, application = ParserApply(source) { argument(it as A) })
+
     // Run built-in combinator loops on the same trampoline.
     private fun runCombinators(
       root: Parser<*>,
@@ -74,8 +84,20 @@ class Parser<A> private constructor(
       work: ParseWork,
     ): ParseResult<Any?> =
       DeepRecursiveFunction<ParserInvocation, ParseResult<Any?>> { (parser, offset) ->
+        val binding = parser.binding
+        val mapping = parser.mapping
+        val application = parser.application
         when {
-          parser.binding != null -> runBind(parser.binding, input, offset, work)
+          binding != null -> runBind(binding, input, offset, work)
+          mapping != null -> when (val result = runNode(narrow(mapping.source), input, offset, work)) {
+            is ParseResult.Success -> ParseResult.Success(mapping.transform(result.value), result.position, result.hint)
+            is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
+          }
+          application != null -> when (val result = runNode(narrow(application.source), input, offset, work)) {
+            is ParseResult.Success ->
+              result.hint.prependTo(runNode(application.argument(result.value), input, result.position, work))
+            is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
+          }
           parser.labeling != null -> runLabel(parser.labeling, input, offset, work)
           parser.lookahead != null -> runLookahead(parser.lookahead, input, offset, work)
           parser.repetition != null -> runMany(parser.repetition, input, offset, work)
@@ -398,6 +420,8 @@ private class ParserLabel<A>(val source: Parser<A>, val name: String)
 
 private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
 
+private class ParserMap(val source: K1<Parser.T, *>, val transform: (Any?) -> Any?)
+private class ParserApply(val source: K1<Parser.T, *>, val argument: (Any?) -> Parser<*>)
 private class ParserLookahead(val source: Parser<*>, val expected: String?)
 
 private sealed interface BindFrame
