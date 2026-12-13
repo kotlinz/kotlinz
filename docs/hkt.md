@@ -135,9 +135,8 @@ Not every instance has a helper. If a member or companion function is missing (f
 
 ## Passing monoids and semigroups: `Class<M>`
 
-Kotlin has no implicit instance resolution, so `Monoid` / `Semigroup` instances are looked up *by class*.
-Algebraic structures are encoded as F-bounded interfaces implemented by wrapper classes with a public no-argument
-constructor:
+Kotlinz takes the algebra instance explicitly. The class-based APIs take a `Class<M>` for a self-typed
+`Monoid` or `Semigroup` wrapper with a public no-argument constructor:
 
 <!-- nocheck -->
 ```kotlin
@@ -150,9 +149,8 @@ interface Monoid<A, Self: Monoid<A, Self>>: Semigroup<A, Self> {
 }
 ```
 
-Anything that needs a monoid takes a `Class<M>` and creates an instance reflectively via the no-argument constructor:
-`Writer`, `Tuple2`, `Const`, `Traced`, `RWS`, `WriterT`, `OpDecidable`, `foldMap`, `FreeAp.analyze`, and the
-semigroup-based `Validated` and `Ior`.
+The class-based overloads look up the instance reflectively via that constructor. The following `foldMap`
+call uses `SumMonoid` as the wrapper:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.listKOf
@@ -178,8 +176,10 @@ val max = listKOf(3, 9, 4).foldMap(maxType) { Maybe.Just(it).toMaxMonoid() }
 check(max == MaxMonoid(Maybe.Just(9)))
 ```
 
-If you need a monoid as a plain value instead of a class, see `MonoidOf` / `SemigroupOf` in the
-[monoids guide](monoids.md).
+APIs with dictionary overloads accept the operations directly. For example, [`Writer`](data-types.md#writer)
+and [`WriterT`](transformers.md#writert) accept a `MonoidOf<W>` for logs such as `List<String>`.
+[`Validated.liftA2`](data-types.md#validated) accepts a `SemigroupOf<E>` to combine errors. See
+[first-class dictionaries](monoids.md#first-class-dictionaries-monoidof-and-semigroupof) for their construction.
 
 ## Instance values: `Eq`, `Order`, `Show`, `Hash`
 
