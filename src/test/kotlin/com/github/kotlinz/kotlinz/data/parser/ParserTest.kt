@@ -120,6 +120,33 @@ class ParserTest : DescribeSpec({
                 (result as ParseResult.Failure).error.expected.toList() shouldBe listOf("'a'", "'b'")
             }
 
+            it("should merge distinct right-associated failures in encounter order within the exact budget") {
+                val size = 20_000
+                val parser = (1..size).fold(Parser.fail<Unit>("end")) { rest, i ->
+                    Parser.fail<Unit>("token $i") orElse rest
+                }
+                val exactLimit = 2 * size + 1
+
+                parser.parse("", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+                val result = parser.parse("", workLimit = exactLimit) as ParseResult.Failure
+                result.error.position shouldBe 0
+                result.error.expected.toList() shouldBe (size downTo 1).map { "token $it" } + "end"
+            }
+
+            it("should merge right-associated failures with the successful fallback's hint") {
+                val fallback = Parser.many(a)
+                val nearer = Parser.fail<List<Char>>("nearer")
+                val first = a keepRight Parser.fail<List<Char>>("first")
+                val second = a keepRight Parser.fail<List<Char>>("second")
+                val parser = first orElse (nearer orElse (second orElse fallback))
+
+                val result = parser.parse("az") as ParseResult.Success
+                result.value shouldBe listOf('a')
+                result.position shouldBe 1
+                result.hint?.position shouldBe 1
+                result.hint?.expected?.toList() shouldBe listOf("first", "second", "'a'")
+            }
+
             it("should preserve the furthest failure without expectations across groupings") {
                 val first = a keepRight Parser.fail<Char>("first")
                 val empty = Parser.string("ab") keepRight Parser.empty<Char>()
