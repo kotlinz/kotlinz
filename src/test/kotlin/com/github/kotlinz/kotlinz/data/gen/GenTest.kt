@@ -126,8 +126,11 @@ class GenTest : DescribeSpec({
 
                 runs shouldBe 0
                 gen.run(seed) shouldBe expected
+                runs shouldBe 1
                 gen.sample(seed.value) shouldBe expected.first
                 runs shouldBe 2
+                gen.sample(seed.value) shouldBe expected.first
+                runs shouldBe 3
             }
 
             it("should catch generator exceptions at bind and run the finalizer") {

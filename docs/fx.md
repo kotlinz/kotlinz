@@ -39,7 +39,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Try.fx` | Dedicated `TryFx` runner (`tryFx`) | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | Synchronous `runFx` | |
-| `Gen.fx` | `fx` | |
+| `Gen.fx` | Synchronous `runFx` | |
 | `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
 | `Parser.fx` | Dedicated `ParserFx` runner | |
 | `Writer.fx` | `fx` | `MonoidOf<W>` dictionary or monoid class |
@@ -122,6 +122,11 @@ The companion helpers marked synchronous `runFx` evaluate each bound computation
 `.bind()` call when the enclosing computation runs. An exception from that evaluation is thrown at
 the call, so a surrounding `catch` can recover and `finally` runs whether the exception is caught or
 propagates.
+
+`Gen.fx` defers its block until the resulting generator runs. Each call to `sample(seed)` or
+`run(seed)` starts the block from the beginning with a fresh `GenFxScope`. The scope evaluates
+each bound generator synchronously, so its exception is thrown at the `.bind()` call. A local
+`try`/`catch` around that call can recover and let the sample complete.
 
 `State.fx` and `Reader.fx` defer the block until the computation runs. Each run starts a fresh coroutine.
 `IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
