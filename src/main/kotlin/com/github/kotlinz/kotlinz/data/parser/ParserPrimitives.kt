@@ -59,54 +59,11 @@ private inline fun <A> withDeferredDepth(depth: Int, parse: () -> A): A {
   }
 }
 
-internal fun <A> manyParser(p: Parser<A>): Parser<List<A>> = Parser { input, position ->
-  val values = mutableListOf<A>()
-  val diagnostics = RepetitionDiagnostics()
-  var offset = position
-  while (true) {
-    when (val result = p.run(input, offset)) {
-      is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> return@Parser result
-      is ParseResult.Failure -> {
-        diagnostics.add(result.error)
-        break
-      }
-      is ParseResult.Success -> {
-        diagnostics.add(result.hint)
-        if (result.position <= offset) break
-        values.add(result.value)
-        offset = result.position
-      }
-    }
-  }
-  success(values, offset, diagnostics.hint())
-}
-
 internal fun <A> relabel(result: ParseResult<A>, start: Int, name: String): ParseResult<A> {
   val labelled = ParseError(start, setOfNotNull(name.ifEmpty { null }))
   return when (result) {
     is ParseResult.Failure -> if (result.error.position == start) ParseResult.Failure(labelled) else result
     is ParseResult.Success -> if (result.hint?.position == start) success(result.value, result.position, labelled) else result
     is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
-  }
-}
-
-private class RepetitionDiagnostics {
-  private var position = Int.MIN_VALUE
-  private val errors = mutableListOf<ParseError>()
-
-  fun add(error: ParseError?) {
-    if (error == null || error.position < position) return
-    if (error.position > position) {
-      position = error.position
-      errors.clear()
-    }
-    errors.add(error)
-  }
-
-  // Later attempts may mutate the expectation sets supplied by earlier attempts.
-  fun hint(): ParseError? = when (errors.size) {
-    0 -> null
-    1 -> errors.single()
-    else -> ParseError(position, errors.flatMapTo(linkedSetOf()) { it.expected })
   }
 }
