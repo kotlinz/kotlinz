@@ -72,7 +72,8 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
      */
     fun <A> elements(vararg values: A): Gen<A> {
       require(values.isNotEmpty()) { "At least one value is required." }
-      return choose(0, values.size - 1) fmap { values[it] }
+      val candidates = values.copyOf()
+      return choose(0, candidates.lastIndex) fmap { candidates[it] }
     }
     /**
      * Picks one of [gens] uniformly and runs it.
