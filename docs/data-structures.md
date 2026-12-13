@@ -68,6 +68,11 @@ A catenable sequence stored as a tree of appended segments, flattened only when 
 writer output. Iteration and `uncons` never recurse, so even very deeply nested chains are stack safe.
 `equals`, `hashCode` and `toString` depend only on the elements, not on the internal shape.
 
+`Chain.fromList()` and `List.toChain()` share the backing list without copying it. Keep the
+wrapped list unmodified for as long as any chain uses it. Mutating it can make the cached
+`size` disagree with the elements returned by iteration. If you plan to edit the original
+list, take a snapshot with `toList()` before converting it to a chain.
+
 ```kotlin
 import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.chain.chainOf
@@ -94,6 +99,12 @@ check(big.foldl(0L) { s, n -> s + n } == 5_000_050_000L)
 // Chain is a Monoid (concatenation); Chain.monoid() gives it as a first-class value.
 val monoid = Chain.monoid<Int>()
 check(monoid.combine(listOf(1).toChain(), monoid.empty) == chainOf(1))
+
+val editable = arrayListOf(1, 2)
+val snapshot = editable.toList().toChain()
+editable.add(3)
+check(snapshot.size == 2)
+check(snapshot.toList() == listOf(1, 2))
 ```
 
 ## Tree

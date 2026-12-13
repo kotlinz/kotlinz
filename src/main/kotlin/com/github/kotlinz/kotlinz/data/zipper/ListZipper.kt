@@ -30,8 +30,10 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * ```
  */
 class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZipper.T, A> {
-  val lefts: List<A> = snapshotSide(lefts)
-  val rights: List<A> = snapshotSide(rights)
+  private val leftSlice = snapshotSide(lefts)
+  private val rightSlice = snapshotSide(rights)
+  val lefts: List<A> get() = leftSlice
+  val rights: List<A> get() = rightSlice
 
   operator fun component1(): List<A> = lefts
   operator fun component2(): A = focus
@@ -110,9 +112,16 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
 
   // Foldable / Foldable1
   /** Folds all elements from the left. */
-  fun <B> foldl(initial: B, f: (B, A) -> B): B = traversable.foldl(initial, f, this)
+  fun <B> foldl(initial: B, f: (B, A) -> B): B {
+    val left = leftSlice.fold(initial, reversed = false, f)
+    return rightSlice.fold(f(left, focus), reversed = false, f)
+  }
   /** Folds all elements from the right. */
-  fun <B> foldr(initial: B, f: (A, B) -> B): B = traversable.foldr(initial, f, this)
+  fun <B> foldr(initial: B, f: (A, B) -> B): B {
+    val step = { acc: B, value: A -> f(value, acc) }
+    val right = rightSlice.fold(initial, reversed = true, step)
+    return leftSlice.fold(f(focus, right), reversed = true, step)
+  }
   /** Maps every element into the Monoid [M] and combines the results. */
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = traversable.foldMap(type, f, this)
 
@@ -140,11 +149,9 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse1(apply, f, this)
 
   private fun updatedElements(): ZipperElements<A>? {
-    val left = lefts as? ZipperSlice ?: return null
-    val right = rights as? ZipperSlice ?: return null
-    val elements = left.elements
-    if (right.elements !== elements || left.offset != 0 ||
-      right.offset != index + 1 || right.size != elements.size - right.offset
+    val elements = leftSlice.elements
+    if (rightSlice.elements !== elements || leftSlice.offset != 0 ||
+      rightSlice.offset != index + 1 || rightSlice.size != elements.size - rightSlice.offset
     ) return null
     return elements.updated(index, focus)
   }
@@ -153,7 +160,7 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
 /** Creates a [ListZipper] focused on the head of this [NonEmptyList]. */
 fun <A> NonEmptyList<A>.toListZipper(): ListZipper<A> = ListZipper.fromNonEmptyList(this)
 
-private fun <A> snapshotSide(side: List<A>): List<A> =
+private fun <A> snapshotSide(side: List<A>): ZipperSlice<A> =
   if (side is ZipperSlice) side else ZipperElements.from(side).let { ZipperSlice(it, 0, it.size) }
 
 private fun <A> focusedAt(index: Int, elements: ZipperElements<A>): ListZipper<A> =
@@ -168,6 +175,9 @@ private class ZipperSlice<A>(
   val offset: Int,
   override val size: Int
 ) : AbstractList<A>(), RandomAccess {
+  fun <B> fold(initial: B, reversed: Boolean, f: (B, A) -> B): B =
+    elements.fold(offset, offset + size, initial, reversed, f)
+
   override fun get(index: Int): A {
     if (index !in indices) throw IndexOutOfBoundsException("Index: $index, size: $size")
     return elements[offset + index]

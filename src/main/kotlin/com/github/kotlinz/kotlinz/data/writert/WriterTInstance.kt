@@ -7,7 +7,7 @@ import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadTrans
 import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 
-internal class WriterTInstance<F, W>(
+internal open class WriterTInstance<F, W>(
     private val monad: Monad<F>,
     private val logMonoid: MonoidOf<W>,
     private val type: Class<W>? = null

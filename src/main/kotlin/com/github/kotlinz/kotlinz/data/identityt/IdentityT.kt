@@ -5,6 +5,7 @@ import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
@@ -39,8 +40,18 @@ class IdentityT<F, A>(val monad: Monad<F>, val run: K1<F, A>) : K2<IdentityT.T, 
         fun <F, A> pure(monad: Monad<F>, v: A): IdentityT<F, A> = instance(monad).pure(v)
         /** Flattens a nested [IdentityT]. */
         fun <F, A> join(monad: Monad<F>, v: K1<K1<T, F>, K1<K1<T, F>, A>>): IdentityT<F, A> = instance(monad).join(v)
-        /** Runs a monad comprehension block in [IdentityT]. */
+        /**
+         * Builds a [IdentityT] comprehension over a single-shot base monad, whose bind callback runs at most once per bind.
+         * Use [fxReplay] for branching base monads.
+         */
         fun <F, A> fx(monad: Monad<F>, block: suspend MonadScope<K1<T, F>>.() -> A): IdentityT<F, A> = narrow(instance(monad).fx(block))
+
+        /**
+         * Builds a [IdentityT] comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, A> fxReplay(monad: Monad<F>, block: suspend MonadScope<K1<T, F>>.() -> A): IdentityT<F, A> =
+            narrow(instance(monad).fxReplay(block))
 
         // Transformer
         /** Lifts an `F<A>` into [IdentityT]. */

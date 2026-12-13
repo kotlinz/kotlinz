@@ -24,9 +24,11 @@ and `fx` on their companions. The `LogicT` companion helpers take a base monad. 
 Exceptions are surfaced through `MonadError<Throwable>` (`handleError`, `handleErrorWith`, `attempt`). See
 [Data types](data-types.md#io) for the basics.
 
-`MonadIO<T>` is the class of monads that can embed an `IO` with `liftIO`. `IOMonadIO` is the trivial instance, and
-every transformer gets one when its base monad has it, so `IO` can be lifted through a whole stack in one step (see
-[Monad transformers](transformers.md#monadtrans-mfunctor-and-monadio)).
+`MonadIO<T>` is the class of monads that can embed an `IO` with `liftIO`. `IOMonadIO` provides this instance for
+`IO`. Transformers with [`MonadIO` support](transformers.md#monadtrans-mfunctor-and-monadio) provide an instance
+when their base monad has one. Lifting an `IO` through a whole stack in one step requires `MonadIO` support at every
+layer, including the base. For a layer without `MonadIO` support, such as `SelectT`, use its generic `lift` to embed
+an action from its base monad.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
@@ -50,6 +52,7 @@ release function, and `use(f)` acquires the value, runs `f`, and **always** rele
 Resources composed with `bind` (or `fx`) are acquired in order and released in reverse order. If acquiring a later
 resource fails, the earlier ones are still released; if a release fails after another failure, its exception is
 attached to the original one as suppressed. `Resource.liftIO` embeds an `IO` that needs no release.
+Both `use` and `allocate` evaluate deep chains of `bind`, `fmap` and `ap` with bounded JVM stack use.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO
@@ -295,7 +298,7 @@ re-runs for every result.
 
 ## Limitations
 
-- `IO`, `Resource` and `LogicT` are not stack-safe for very deep `bind` chains.
+- `IO` and `LogicT` are not stack-safe for very deep `bind` chains.
 - `IO` has no concurrency, cancellation or asynchronous boundaries; it is a synchronous thunk.
 - `Ref` operations are atomic individually, but a sequence of them is not a transaction.
 - `Gen` has no shrinking; it is a generator, not a property-testing framework.
