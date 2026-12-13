@@ -142,8 +142,10 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
   /** Combines this chain with [m] by index using [f], truncating to the shorter one. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): Chain<C> = zip.zipWith(f, this, m)
 
-  override fun equals(other: Any?): Boolean =
-    other is Chain<*> && size == other.size && asSequence().zip(other.asSequence()).all { (a, b) -> a == b }
+  override fun equals(other: Any?): Boolean {
+    if (this === other) return true
+    return other is Chain<*> && size == other.size && asSequence().zip(other.asSequence()).all { (a, b) -> a == b }
+  }
   override fun hashCode(): Int = fold(1) { hash, element -> 31 * hash + (element?.hashCode() ?: 0) }
   override fun toString(): String = joinToString(", ", "Chain(", ")")
 }
