@@ -3,6 +3,8 @@ package com.github.kotlinz.kotlinz.data.freeap
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.const.Const
+import com.github.kotlinz.kotlinz.data.const.ConstApplicative
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
@@ -100,8 +102,11 @@ sealed class FreeAp<F, A>: K2<FreeAp.T, F, A> {
   fun retract(applicative: Applicative<F>): K1<F, A> = foldMap(NaturalTransformation.identity(), applicative)
 
   /** Statically folds every instruction into the monoid [type] via [nt], without running the program. */
-  fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M =
-    Const.narrow(foldMap(nt, Const.applicative(type))).value
+  fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M {
+    val monoid = type.getConstructor().newInstance()
+    val applicative = ConstApplicative.from(MonoidOf(monoid.mzero(), monoid::op))
+    return Const.narrow(foldMap(nt, applicative)).value
+  }
 
   private class Lift<F, A>(val instruction: K1<F, A>): FreeAp<F, A>()
   private class Mapped<F, X, A>(val source: FreeAp<F, X>, val transform: (X) -> A): FreeAp<F, A>()

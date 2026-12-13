@@ -27,8 +27,9 @@ internal fun <F, A> deferLogic(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F
 }
 
 internal fun <F, A> splitStep(v: LogicT<F, A>): K1<F, Step<F, A>> {
+    if (v is SplitRemainder) return v.next()
     val m = v.monad
-    return v.run({ a, next -> m.pure(Maybe.Just(Pair(a, reflect(m, next)))) }, { m.pure(Maybe.None()) })
+    return v.run({ a, next -> m.pure(Maybe.Just(Pair(a, SplitRemainder(m, next)))) }, { m.pure(Maybe.None()) })
 }
 
 internal fun <F, A> firstResult(v: LogicT<F, A>): K1<F, Maybe<A>> =
@@ -73,14 +74,14 @@ private fun <F, A> collectSteps(n: Int, m: Monad<F>, steps: K1<F, ObservationSte
         }
     }, steps)
 
-private fun <F, A> reflect(m: Monad<F>, next: () -> K1<F, Step<F, A>>): LogicT<F, A> = object : LogicT<F, A>(m) {
+private class SplitRemainder<F, A>(monad: Monad<F>, val next: () -> K1<F, Step<F, A>>) : LogicT<F, A>(monad) {
     override fun <R> run(success: (A, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> =
-        m.bind({ step: Step<F, A> -> fromStep(m, step).run(success, failure) }, next())
-}
-
-private fun <F, A> fromStep(m: Monad<F>, step: Step<F, A>): LogicT<F, A> = when (step) {
-    is Maybe.Just -> LogicT.pure(m, step.value.first) orElse step.value.second
-    is Maybe.None -> LogicT.empty(m)
+        monad.bind({ step ->
+            when (step) {
+                is Maybe.Just -> success(step.value.first) { step.value.second.run(success, failure) }
+                is Maybe.None -> failure()
+            }
+        }, next())
 }
 
 private class ObservationStep<F, A>(val value: A, val next: () -> K1<F, ObservationStep<F, A>?>)

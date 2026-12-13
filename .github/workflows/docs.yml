@@ -9,6 +9,8 @@ on:
       - Module.md
       - src/main/kotlin/**
       - build.gradle.kts
+      - lens-processor/build.gradle.kts
+      - lens-processor-test/build.gradle.kts
       - settings.gradle.kts
       - gradle.properties
       - gradle/wrapper/**

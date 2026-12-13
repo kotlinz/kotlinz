@@ -34,6 +34,7 @@ class Parser<A> private constructor(
   private val alternative: ParserOrElse<A>? = null,
   private val mapping: ParserMap? = null,
   private val application: ParserApply? = null,
+  private val lookahead: ParserLookahead? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
 
@@ -41,7 +42,7 @@ class Parser<A> private constructor(
   val run: (String, Int) -> ParseResult<A> = { input, position ->
     ParseWork.withDefaultLimit { work ->
       work.charge(position) ?: (evaluate?.invoke(input, position, work)
-        ?: runCombinators(this, input, position, work) as ParseResult<A>)
+        ?: runCombinators(this, input, position, work) as ParseResult<A>).materializeDiagnostics()
     }
   }
 
@@ -95,6 +96,7 @@ class Parser<A> private constructor(
               result.hint.prependTo(runNode(application.argument(result.value), input, result.position, work))
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> result
           }
+          parser.lookahead != null -> runLookahead(parser.lookahead, input, offset, work)
           else -> runOrElse(checkNotNull(parser.alternative), input, offset, work)
         }
       }(ParserInvocation(root, position))
@@ -107,6 +109,21 @@ class Parser<A> private constructor(
     ): ParseResult<Any?> {
       work.charge(position)?.let { return it }
       return parser.evaluate?.invoke(input, position, work) ?: callRecursive(ParserInvocation(parser, position))
+    }
+
+    private suspend fun EvaluationScope.runLookahead(
+      lookahead: ParserLookahead,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<Any?> {
+      val expected = lookahead.expected
+      return when (val result = runNode(lookahead.source, input, position, work)) {
+        is ParseResult.Success -> if (expected == null) ParseResult.Success(result.value, position)
+          else failure(position, expected)
+        is ParseResult.Failure -> if (expected == null) result else ParseResult.Success(Unit, position)
+        is ParseResult.WorkLimitExceeded -> result
+      }
     }
 
     private suspend fun EvaluationScope.runOrElse(
@@ -182,7 +199,7 @@ class Parser<A> private constructor(
               continue@evaluate
             }
             is BindScope -> {
-              result = diagnostics.finishBind(result, materialize = false)
+              result = diagnostics.finishBind(result)
               diagnostics = frame.diagnostics
               continuing = true
             }
@@ -317,26 +334,14 @@ class Parser<A> private constructor(
    * Returns this parser's value at the starting offset, discarding hints on success.
    * Preserves syntax failures and propagates [ParseResult.WorkLimitExceeded].
    */
-  fun lookAhead(): Parser<A> = Parser { input, position ->
-    when (val result = run(input, position)) {
-      is ParseResult.Success -> ParseResult.Success(result.value, position)
-      is ParseResult.Failure -> result
-      is ParseResult.WorkLimitExceeded -> result
-    }
-  }
+  fun lookAhead(): Parser<A> = Parser(null, null, lookahead = ParserLookahead(this, null))
 
   /**
    * Succeeds with [Unit] at the starting offset when this parser fails with a syntax error.
    * Success carries no hint. If this parser succeeds, reports [expected] at the starting offset.
    * Propagates [ParseResult.WorkLimitExceeded].
    */
-  fun notFollowedBy(expected: String): Parser<Unit> = Parser { input, position ->
-    when (val result = run(input, position)) {
-      is ParseResult.Success -> failure(position, expected)
-      is ParseResult.Failure -> ParseResult.Success(Unit, position)
-      is ParseResult.WorkLimitExceeded -> result
-    }
-  }
+  fun notFollowedBy(expected: String): Parser<Unit> = Parser(null, null, lookahead = ParserLookahead(this, expected))
 
   private val monad = object: ParserMonadPlus {}
 
@@ -385,6 +390,7 @@ private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
 
 private class ParserMap(val source: K1<Parser.T, *>, val transform: (Any?) -> Any?)
 private class ParserApply(val source: K1<Parser.T, *>, val argument: (Any?) -> Parser<*>)
+private class ParserLookahead(val source: Parser<*>, val expected: String?)
 
 private sealed interface BindFrame
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
@@ -392,8 +398,7 @@ private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
 
 private fun ParseDiagnostics.finishBind(
   result: ParseResult<Any?>,
-  materialize: Boolean = true,
 ): ParseResult<Any?> {
   if (result is ParseResult.Success) record(result.hint)
-  return finish(result, materialize)
+  return finish(result)
 }
