@@ -22,7 +22,7 @@ internal class ParserFx<A>(
 
   fun run(block: suspend MonadScope<Parser.T>.() -> A): ParseResult<A> {
     val depth = fxDepth.get() ?: 0
-    if (depth >= maxFxDepth) return failure(position, "maximum parser fx depth ($maxFxDepth)")
+    if (depth >= maxFxDepth) return ParseResult.DepthLimitExceeded(position, maxFxDepth)
     fxDepth.set(depth + 1)
     return try {
       evaluate(block)
@@ -58,7 +58,7 @@ internal class ParserFx<A>(
         return@evaluate
       }
       when (parsed) {
-        is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> {
+        is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> {
           result = parsed
           continuation.resumeWithException(BindAborted())
         }

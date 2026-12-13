@@ -10,7 +10,7 @@ interface ParserApplicative: Applicative<Parser.T>, ParserFunctor {
   override fun <A, B> ap(f: K1<Parser.T, (A) -> B>, v: K1<Parser.T, A>): Parser<B> = Parser { input, position ->
     when (val r = Parser.narrow(f).run(input, position)) {
       is ParseResult.Success -> r.hint.prependTo(fmap(r.value, v).run(input, r.position))
-      is ParseResult.Failure, is ParseResult.WorkLimitExceeded -> r
+      is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> r
     }
   }
 }

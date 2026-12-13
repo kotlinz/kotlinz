@@ -30,7 +30,7 @@ internal class ParseDiagnostics {
       record(result.error)
       ParseResult.Failure(checkNotNull(furthest))
     }
-    is ParseResult.WorkLimitExceeded -> result
+    is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
   }
 
   private fun Set<String>.snapshot(): Chain<List<String>> = when {
@@ -43,7 +43,7 @@ internal class ParseDiagnostics {
 internal fun <A> ParseResult<A>.materializeDiagnostics(): ParseResult<A> = when (this) {
   is ParseResult.Success -> hint?.materialize()?.let { copy(hint = it) } ?: this
   is ParseResult.Failure -> error.materialize()?.let { ParseResult.Failure(it) } ?: this
-  is ParseResult.WorkLimitExceeded -> this
+  is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> this
 }
 
 private fun ParseError.materialize(): ParseError? =
