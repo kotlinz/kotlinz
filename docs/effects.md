@@ -24,9 +24,11 @@ and `fx` on their companions. The `LogicT` companion helpers take a base monad. 
 Exceptions are surfaced through `MonadError<Throwable>` (`handleError`, `handleErrorWith`, `attempt`). See
 [Data types](data-types.md#io) for the basics.
 
-`MonadIO<T>` is the class of monads that can embed an `IO` with `liftIO`. `IOMonadIO` is the trivial instance, and
-every transformer gets one when its base monad has it, so `IO` can be lifted through a whole stack in one step (see
-[Monad transformers](transformers.md#monadtrans-mfunctor-and-monadio)).
+`MonadIO<T>` is the class of monads that can embed an `IO` with `liftIO`. `IOMonadIO` provides this instance for
+`IO`. Transformers with [`MonadIO` support](transformers.md#monadtrans-mfunctor-and-monadio) provide an instance
+when their base monad has one. Lifting an `IO` through a whole stack in one step requires `MonadIO` support at every
+layer, including the base. For a layer without `MonadIO` support, such as `SelectT`, use its generic `lift` to embed
+an action from its base monad.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
