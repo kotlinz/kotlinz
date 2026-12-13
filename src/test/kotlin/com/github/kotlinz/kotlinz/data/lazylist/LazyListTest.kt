@@ -48,6 +48,55 @@ class LazyListTest : DescribeSpec({
             it("should flatten with join") { LazyList.join(lazyListOf(xs, LazyList.empty(), xs)) shouldBe lazyListOf(1, 2, 3, 1, 2, 3) }
         }
 
+        context("deep transformations") {
+            it("should evaluate 100,000 maps and memoize intermediate cells") {
+                var calls = 0
+                val prefix = lazyListOf(0) fmap { calls++; it + 1 }
+                val mapped = (2..100_000).fold(prefix) { list, _ -> list fmap { calls++; it + 1 } }
+
+                calls shouldBe 0
+                mapped.head() shouldBe Maybe.Just(100_000)
+                prefix.head() shouldBe Maybe.Just(1)
+                mapped.toList() shouldBe listOf(100_000)
+                calls shouldBe 100_000
+            }
+
+            it("should evaluate 100,000 binds without forcing the source tail") {
+                var calls = 0
+                var tailCalls = 0
+                val source = LazyList.cons(0) { tailCalls++; lazyListOf(10) }
+                val bound = (1..100_000).fold(source) { list, _ -> list bind { calls++; lazyListOf(it + 1) } }
+
+                calls shouldBe 0
+                bound.head() shouldBe Maybe.Just(100_000)
+                bound.head() shouldBe Maybe.Just(100_000)
+                calls shouldBe 100_000
+                tailCalls shouldBe 0
+                bound.toList() shouldBe listOf(100_000, 100_010)
+                tailCalls shouldBe 1
+            }
+
+            it("should retry a failed mixed transformation while retaining successful cells") {
+                var mapCalls = 0
+                var bindCalls = 0
+                val mapped = lazyListOf(0, 1, 2) fmap { mapCalls++; it + 1 }
+                val bound = mapped bind {
+                    bindCalls++
+                    when {
+                        it == 1 -> LazyList.empty()
+                        bindCalls == 2 -> error("Bind failed")
+                        else -> lazyListOf(it, -it)
+                    }
+                }
+                val result = bound fmap { it * 10 }
+
+                shouldThrow<IllegalStateException> { result.head() }.message shouldBe "Bind failed"
+                mapCalls shouldBe 2
+                result.toList() shouldBe listOf(20, -20, 30, -30)
+                mapCalls shouldBe 3
+            }
+        }
+
         context("as Alternative") {
             it("should satisfy laws") { AlternativeLaw(object : LazyListAlternative {}).assertSatisfyingAlternativeLaw(xs, lazyListOf(4), LazyList.empty()) }
             it("should concatenate") { (xs orElse lazyListOf(4)) shouldBe lazyListOf(1, 2, 3, 4) }
