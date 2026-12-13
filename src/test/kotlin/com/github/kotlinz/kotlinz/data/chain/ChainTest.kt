@@ -270,6 +270,22 @@ class ChainTest : DescribeSpec({
                 wrapped.hashCode() shouldBe values.hashCode()
                 concatenated.hashCode() shouldBe values.hashCode()
             }
+            it("should compare a chain to itself without reading shared elements") {
+                val values = CountingList()
+                val leaf = Chain.fromList(values.subList(0, 2))
+                val shared = leaf + leaf
+
+                shared.equals(shared).shouldBeTrue()
+                values.reads shouldBe 0
+            }
+            it("should compare distinct chains by element order regardless of grouping") {
+                val leftGrouped = (Chain.one(1) + Chain.one(2)) + Chain.one(3)
+                val rightGrouped = Chain.one(1) + (Chain.one(2) + Chain.one(3))
+                val reordered = Chain.one(1) + (Chain.one(3) + Chain.one(2))
+
+                leftGrouped.equals(rightGrouped).shouldBeTrue()
+                leftGrouped.equals(reordered) shouldBe false
+            }
         }
     }
 })
