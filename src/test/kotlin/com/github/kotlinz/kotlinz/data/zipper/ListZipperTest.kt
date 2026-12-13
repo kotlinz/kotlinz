@@ -265,6 +265,28 @@ class ListZipperTest : DescribeSpec({
                     zipper.foldr(9) { x, acc -> acc * 10 + x } shouldBe 954321
                 }
             }
+            it("should fold edited values in order while retaining earlier snapshots") {
+                val size = 513
+                val values = List(size) { index -> if (index % 2 == 0) null else index }
+                val original = ListZipper.fromList(List<Int?>(size) { -1 })!!
+                val positions = values.runningFold(original) { zipper, value ->
+                    val edited = zipper.set(value)
+                    if (edited.index == size - 1) edited else (edited.right() as Maybe.Just).value
+                }
+                val middle = size / 2
+                val halfway = positions[middle]
+                val edited = positions.last()
+
+                fun assertFolds(zipper: ListZipper<Int?>, expected: List<Int?>) {
+                    zipper.foldl(mutableListOf<Int?>()) { acc, value -> acc.apply { add(value) } } shouldBe expected
+                    zipper.foldr(mutableListOf<Int?>()) { value, acc -> acc.apply { add(value) } } shouldBe expected.asReversed()
+                }
+
+                assertFolds(edited, values)
+                assertFolds(edited.moveTo(middle), values)
+                assertFolds(halfway, values.take(middle) + List(size - middle) { -1 })
+                assertFolds(original, List(size) { -1 })
+            }
             it("should fold without calling toList") {
                 val foldable = object : ListZipperFoldable {
                     override fun <A> toList(v: K1<ListZipper.T, A>): List<A> =
