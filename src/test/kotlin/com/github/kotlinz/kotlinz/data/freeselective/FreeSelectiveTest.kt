@@ -218,6 +218,20 @@ class FreeSelectiveTest : DescribeSpec({
                 Maybe.narrow(hoisted.retract(object : MaybeSelective {})) shouldBe Maybe.Just("on")
             }
 
+            it("should fold a deep map chain rebuilt from its public Select properties") {
+                fun <X, Y> rebuild(step: FreeSelective.Select<Read.T, X, Y, String>): FreeSelective<Read.T, String> =
+                    FreeSelective.Select(step.condition, step.effect, step.combine)
+
+                val count = 50_000
+                val deepProgram = (1..count).fold(read("start", String::toInt)) { program, _ ->
+                    program.fmap { it + 1 }
+                }.fmap { "result=${it * 2}" }
+                val rebuilt = rebuild(deepProgram as FreeSelective.Select<Read.T, *, *, String>)
+
+                rebuilt.foldMap(config(mapOf("start" to "3")), object : MaybeSelective {}) shouldBe
+                    Maybe.Just("result=${(3 + count) * 2}")
+            }
+
             it("should treat lifted instructions as necessary") {
                 read("a") { it }.necessaryEffects().size shouldBe 1
                 FreeSelective.pure<Read.T, Int>(1).effects() shouldBe listOf()

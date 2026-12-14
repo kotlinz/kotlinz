@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.freeselective
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
+import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.const.Const
 import com.github.kotlinz.kotlinz.data.const.ConstSelective
 import com.github.kotlinz.kotlinz.data.either.Either
@@ -219,7 +220,7 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
               is Either.Left -> result
               is Either.Right -> Either.Right(mapped.transform(result.value))
             }
-          }, source.effect) { y, x -> mapped.transform(source.combine(y, x)) }
+          }, source.effect, MappedCombine.append(source.combine, mapped.transform))
         }
         is Branch<F, *, *> -> {
           val branch = step as Branch<F, Any?, Any?>
@@ -251,6 +252,21 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
     return Instruction(pending.selectWith(nested) { it }, handler.effect) { y, (h, x) ->
       handler.combine(y, h)(x)
     }
+  }
+}
+
+private class MappedCombine(
+  private val combine: (Any?, Any?) -> Any?,
+  private val transforms: Chain<(Any?) -> Any?>
+): (Any?, Any?) -> Any? {
+  override fun invoke(y: Any?, x: Any?): Any? = transforms.foldl(combine(y, x)) { value, transform -> transform(value) }
+
+  companion object {
+    fun append(combine: (Any?, Any?) -> Any?, transform: (Any?) -> Any?): MappedCombine =
+      when (combine) {
+        is MappedCombine -> MappedCombine(combine.combine, combine.transforms append transform)
+        else -> MappedCombine(combine, Chain.one(transform))
+      }
   }
 }
 
