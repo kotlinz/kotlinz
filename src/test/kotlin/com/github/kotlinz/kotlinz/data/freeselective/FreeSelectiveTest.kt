@@ -45,6 +45,9 @@ private fun lowerMaybe(v: K1<*, *>): Maybe<*> {
     return Maybe.narrow((v as FreeSelective<Maybe.T, Any?>).retract(object : MaybeSelective {}))
 }
 
+private fun <F, X, Y, A> rebuild(step: FreeSelective.Select<F, X, Y, A>): FreeSelective<F, A> =
+    FreeSelective.Select(step.condition, step.effect, step.combine)
+
 private fun <L, R> left(v: L): Either<L, R> = Either.Left(v)
 private fun <L, R> right(v: R): Either<L, R> = Either.Right(v)
 
@@ -182,7 +185,12 @@ class FreeSelectiveTest : DescribeSpec({
                 }
                 val target = object : MaybeSelective {}
 
-                (deepProgram as FreeSelective.Select<Read.T, *, *, Int>).effect shouldBe start
+                val lastStep = deepProgram as FreeSelective.Select<Read.T, *, *, Int>
+                lastStep.effect shouldBe start
+                rebuild(lastStep).foldMap(translation, target) shouldBe Maybe.Just(count)
+                translated shouldBe expectedOrder.dropLast(1)
+                translated.clear()
+
                 branched.effects() shouldBe expectedOrder
                 branched.foldMap(translation, target) shouldBe Maybe.Just(count)
                 translated shouldBe expectedOrder
@@ -203,9 +211,6 @@ class FreeSelectiveTest : DescribeSpec({
                     is FreeSelective.Select<Read.T, *, *, *> -> program.effect
                 }
 
-                fun <X, Y> rebuild(step: FreeSelective.Select<Read.T, X, Y, Int>): FreeSelective<Read.T, Int> =
-                    FreeSelective.Select(step.condition, step.effect, step.combine)
-
                 lastEffect(FreeSelective.pure(0)) shouldBe null
                 lastEffect(composed) shouldBe handler
                 val rebuilt = rebuild(composed as FreeSelective.Select<Read.T, *, *, Int>)
@@ -219,9 +224,6 @@ class FreeSelectiveTest : DescribeSpec({
             }
 
             it("should fold a deep map chain rebuilt from its public Select properties") {
-                fun <X, Y> rebuild(step: FreeSelective.Select<Read.T, X, Y, String>): FreeSelective<Read.T, String> =
-                    FreeSelective.Select(step.condition, step.effect, step.combine)
-
                 val count = 50_000
                 val deepProgram = (1..count).fold(read("start", String::toInt)) { program, _ ->
                     program.fmap { it + 1 }

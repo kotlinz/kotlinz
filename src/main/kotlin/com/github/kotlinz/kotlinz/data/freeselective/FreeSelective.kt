@@ -2,7 +2,6 @@ package com.github.kotlinz.kotlinz.data.freeselective
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
-import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.const.Const
 import com.github.kotlinz.kotlinz.data.const.ConstSelective
 import com.github.kotlinz.kotlinz.data.either.Either
@@ -220,7 +219,7 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
               is Either.Left -> result
               is Either.Right -> Either.Right(mapped.transform(result.value))
             }
-          }, source.effect, MappedCombine.append(source.combine, mapped.transform))
+          }, source.effect, ProjectedCombine.Mapped(source.combine, mapped.transform))
         }
         is Branch<F, *, *> -> {
           val branch = step as Branch<F, Any?, Any?>
@@ -249,24 +248,35 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
         is Either.Right -> Either.Right(Either.Right(result.value))
       }
     }
-    return Instruction(pending.selectWith(nested) { it }, handler.effect) { y, (h, x) ->
-      handler.combine(y, h)(x)
-    }
+    return Instruction(pending.selectWith(nested) { it }, handler.effect, ProjectedCombine.Branched(handler.combine))
   }
 }
 
-private class MappedCombine(
-  private val combine: (Any?, Any?) -> Any?,
-  private val transforms: Chain<(Any?) -> Any?>
+private sealed class ProjectedCombine(
+  private val inner: (Any?, Any?) -> Any?
 ): (Any?, Any?) -> Any? {
-  override fun invoke(y: Any?, x: Any?): Any? = transforms.foldl(combine(y, x)) { value, transform -> transform(value) }
+  class Mapped(inner: (Any?, Any?) -> Any?, val transform: (Any?) -> Any?): ProjectedCombine(inner)
+  class Branched(inner: (Any?, Any?) -> Any?): ProjectedCombine(inner)
 
-  companion object {
-    fun append(combine: (Any?, Any?) -> Any?, transform: (Any?) -> Any?): MappedCombine =
+  override fun invoke(y: Any?, x: Any?): Any? {
+    val continuations = ArrayDeque<(Any?) -> Any?>()
+    var combine: (Any?, Any?) -> Any? = this
+    var input = x
+    while (combine is ProjectedCombine) {
       when (combine) {
-        is MappedCombine -> MappedCombine(combine.combine, combine.transforms append transform)
-        else -> MappedCombine(combine, Chain.one(transform))
+        is Mapped -> continuations.addLast(combine.transform)
+        is Branched -> {
+          val (handlerInput, argument) = input as Pair<*, *>
+          continuations.addLast { result ->
+            @Suppress("UNCHECKED_CAST")
+            (result as (Any?) -> Any?)(argument)
+          }
+          input = handlerInput
+        }
       }
+      combine = combine.inner
+    }
+    return continuations.asReversed().fold(combine(y, input)) { result, apply -> apply(result) }
   }
 }
 
