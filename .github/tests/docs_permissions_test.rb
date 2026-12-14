@@ -17,13 +17,9 @@ unless deploy_permissions == { 'pages' => 'write', 'id-token' => 'write' }
 end
 
 events = workflow.fetch('on') { workflow.fetch(true) }
-paths = events.fetch('pull_request').fetch('paths')
-dokka_paths = %w[
-  Module.md src/main/kotlin/** build.gradle.kts settings.gradle.kts gradle.properties
-  gradle/wrapper/** gradlew lens-processor/build.gradle.kts lens-processor-test/build.gradle.kts
-]
-missing_paths = dokka_paths - paths
-abort "Missing Dokka pull request paths: #{missing_paths.join(', ')}" unless missing_paths.empty?
+unless events.key?('pull_request') && events['pull_request'].nil?
+  abort 'The Docs workflow must run on all pull requests.'
+end
 
 dokka = build.fetch('steps').find { |step| step['run'] == './gradlew dokkaGeneratePublicationHtml' }
 unless dokka && !dokka.key?('if') && !build.key?('if')
