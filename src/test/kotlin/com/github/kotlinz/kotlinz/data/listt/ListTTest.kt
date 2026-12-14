@@ -262,7 +262,7 @@ class ListTTest : DescribeSpec({
     }
 })
 
-private object BranchingMonadRec : ListKMonad, MonadRec<ListK.T> {
+internal object BranchingMonadRec : ListKMonad, MonadRec<ListK.T> {
     override fun <A, B> tailRecM(a: A, f: (A) -> K1<ListK.T, Either<A, B>>): ListK<B> {
         val pending = ArrayDeque<Iterator<Either<A, B>>>()
         pending.addLast(ListK.narrow(f(a)).value.iterator())
