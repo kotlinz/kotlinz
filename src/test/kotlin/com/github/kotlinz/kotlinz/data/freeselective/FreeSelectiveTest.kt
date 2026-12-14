@@ -88,6 +88,25 @@ class FreeSelectiveTest : DescribeSpec({
                 Maybe.narrow(program.foldMap(config(mapOf("verbose" to "yes")), object : MaybeSelective {})) shouldBe Maybe.None<String>()
             }
 
+            it("should only run handler maps when the outer Maybe condition is Left") {
+                var calls = 0
+                val handler = lift(Maybe.Just(40)).fmap { value ->
+                    calls++
+                    { input: Int -> value + input }
+                }
+                val nestedHandler = selective.select(lift(Maybe.Just(left<Unit, (Int) -> Int>(Unit))),
+                    handler.fmap { function -> { _: Unit -> function } })
+
+                fun apply(condition: Maybe<Either<Int, Int>>) =
+                    lowerMaybe(selective.select(lift(condition), nestedHandler))
+
+                apply(Maybe.Just(right(42))) shouldBe Maybe.Just(42)
+                apply(Maybe.None()) shouldBe Maybe.None<Int>()
+                calls shouldBe 0
+                apply(Maybe.Just(left(2))) shouldBe Maybe.Just(42)
+                calls shouldBe 1
+            }
+
             it("should translate a discarded Maybe branch eagerly") {
                 val log = read<String>("log") { error("log was parsed") }
                 val failingProgram = FreeSelective.narrow(s.ifS(read("verbose") { it == "yes" }, log, FreeSelective.pure("quiet")))

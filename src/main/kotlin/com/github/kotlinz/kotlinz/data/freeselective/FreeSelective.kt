@@ -75,10 +75,29 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
    * Translates every instruction using [nt] during the fold. Each translation happens before the
    * corresponding `select` call, and [selective] determines how to combine or skip the translated effects.
    */
-  fun <G> foldMap(nt: NaturalTransformation<F, G>, selective: Selective<G>): K1<G, A> =
-    interpret(selective) { condition, effect, combine ->
-      selective.select(condition, selective.fmap({ y -> { x: Any? -> combine(y, x) } }, nt(effect)))
+  @Suppress("UNCHECKED_CAST")
+  fun <G> foldMap(nt: NaturalTransformation<F, G>, selective: Selective<G>): K1<G, A> {
+    var result = selective.pure(Evaluation())
+    visitPostOrder(necessaryOnly = false, beforeHandler = {
+      result = selective.fmap(Evaluation::enterHandler, result)
+    }) { node ->
+      result = when (node) {
+        is Pure -> selective.fmap({ it.push(node.value) }, result)
+        is Select<F, *, *, *> -> when (val step = node.node) {
+          is Instruction<F, *, *, *> -> {
+            step as Instruction<F, Any?, Any?, Any?>
+            selective.select(
+              selective.fmap(Evaluation::instructionCondition, result),
+              selective.fmap({ y -> { state: Evaluation -> state.combine(y, step.combine) } }, nt(step.effect))
+            )
+          }
+          is Map<F, *, *> -> selective.fmap({ it.map((step as Map<F, Any?, Any?>).transform) }, result)
+          is Branch<F, *, *> -> selective.fmap(Evaluation::exitHandler, result)
+        }
+      }
     }
+    return selective.fmap({ it.values!!.value as A }, result)
+  }
 
   /** Translates the instruction set from `F` to `G` without interpreting. */
   fun <G> hoist(nt: NaturalTransformation<F, G>): FreeSelective<G, A> =
@@ -148,11 +167,20 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
     }
   }
 
-  private fun visitPostOrder(necessaryOnly: Boolean, visit: (FreeSelective<F, *>) -> Unit) {
-    val pending = ArrayDeque<Pair<FreeSelective<F, *>, Boolean>>()
+  private fun visitPostOrder(
+    necessaryOnly: Boolean,
+    beforeHandler: () -> Unit = {},
+    visit: (FreeSelective<F, *>) -> Unit
+  ) {
+    val pending = ArrayDeque<Pair<FreeSelective<F, *>, Boolean>?>()
     pending.addLast(this to false)
     while (pending.isNotEmpty()) {
-      val (node, ready) = pending.removeLast()
+      val entry = pending.removeLast()
+      if (entry == null) {
+        beforeHandler()
+        continue
+      }
+      val (node, ready) = entry
       if (ready) {
         visit(node)
       } else {
@@ -163,7 +191,10 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
             is Instruction<F, *, *, *> -> pending.addLast(step.condition to false)
             is Map<F, *, *> -> pending.addLast(step.source to false)
             is Branch<F, *, *> -> {
-              if (!necessaryOnly || step.condition.isPureLeft()) pending.addLast(step.handler to false)
+              if (!necessaryOnly || step.condition.isPureLeft()) {
+                pending.addLast(step.handler to false)
+                pending.addLast(null)
+              }
               pending.addLast(step.condition to false)
             }
           }
@@ -221,4 +252,44 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
       handler.combine(y, h)(x)
     }
   }
+}
+
+// Immutable because a target may defer or replay evaluation of the same prefix.
+private class Value(val value: Any?, val previous: Value?)
+
+private class Evaluation(val values: Value? = null, private val skipped: Int = 0) {
+  fun push(value: Any?): Evaluation = if (skipped == 0) Evaluation(Value(value, values)) else this
+
+  fun map(transform: (Any?) -> Any?): Evaluation =
+    if (skipped == 0) replace(transform(values!!.value)) else this
+
+  fun enterHandler(): Evaluation = when {
+    skipped > 0 -> Evaluation(values, skipped + 1)
+    values!!.value is Either.Right<*, *> -> Evaluation(values, 1)
+    else -> this
+  }
+
+  @Suppress("UNCHECKED_CAST")
+  fun exitHandler(): Evaluation = when {
+    skipped > 1 -> Evaluation(values, skipped - 1)
+    skipped == 1 -> replace((values!!.value as Either.Right<*, *>).value)
+    else -> {
+      val handler = values!!.value as (Any?) -> Any?
+      val condition = values.previous!!
+      Evaluation(Value(handler((condition.value as Either.Left<*, *>).value), condition.previous))
+    }
+  }
+
+  fun instructionCondition(): Either<Evaluation, Evaluation> = when {
+    skipped > 0 -> Either.Right(this)
+    else -> when (val condition = values!!.value as Either<*, *>) {
+      is Either.Left -> Either.Left(this)
+      is Either.Right -> Either.Right(replace(condition.value))
+    }
+  }
+
+  fun combine(effect: Any?, combine: (Any?, Any?) -> Any?): Evaluation =
+    replace(combine(effect, (values!!.value as Either.Left<*, *>).value))
+
+  private fun replace(value: Any?): Evaluation = Evaluation(Value(value, values!!.previous))
 }
