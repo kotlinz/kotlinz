@@ -369,6 +369,20 @@ class ParserTest : DescribeSpec({
         }
 
         context("choice") {
+            it("should evaluate 100,000 nested choices with the default and exact work budgets") {
+                val depth = 100_000
+                val nested = (1..depth).fold(a) { child, _ -> Parser.choice(child, b) }
+                val success = ParseResult.Success('a', 1)
+                val failure = ParseResult.Failure(ParseError(0, setOf("'a'", "'b'")))
+
+                nested.parse("a") shouldBe success
+                nested.parse("c") shouldBe failure
+                nested.parse("a", workLimit = depth) shouldBe ParseResult.WorkLimitExceeded(0, depth)
+                nested.parse("a", workLimit = depth + 1) shouldBe success
+                nested.parse("c", workLimit = 2 * depth) shouldBe ParseResult.WorkLimitExceeded(0, 2 * depth)
+                nested.parse("c", workLimit = 2 * depth + 1) shouldBe failure
+            }
+
             it("should stop at the first success among 100,000 alternatives") {
                 val unused = Parser<Char> { _, _ -> error("Unexpected alternative") }
                 val alternatives = Array(100_000) { unused }
@@ -434,6 +448,15 @@ class ParserTest : DescribeSpec({
                 val result = p.run("xac", 1) as ParseResult.Success
                 result shouldBe ParseResult.Success(listOf('a'), 2, ParseError(2, setOf("'b'", "'a'")))
                 result.hint?.expected?.toList() shouldBe listOf("'b'", "'a'")
+            }
+
+            it("should merge hints from nested choices in branch order") {
+                val nested = Parser.choice(Parser.fail<Char>("inner"), Parser.pure('a'))
+                val parser = Parser.choice(Parser.fail<Char>("outer"), nested)
+
+                val result = parser.parse("") as ParseResult.Success
+                result.value shouldBe 'a'
+                result.hint?.expected?.toList() shouldBe listOf("outer", "inner")
             }
 
             it("should fail without expectations when there are no alternatives") {
