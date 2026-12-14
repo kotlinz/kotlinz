@@ -47,7 +47,14 @@ class MonusTest : DescribeSpec({
             Monus.monus(clazz, ac, aab) shouldBe listOf("c").toMultisetMonoid()
             Monus.monus(clazz, aab, ac).count("c") shouldBe 0
         }
-        it("should reject non-positive counts") { shouldThrow<IllegalArgumentException> { MultisetMonoid(mapOf("a" to 0)) } }
+        listOf(0, -1).forEach { count ->
+            it("should reject a count of $count without exposing keys") {
+                val error = shouldThrow<IllegalArgumentException> {
+                    MultisetMonoid(mapOf("valid-key" to 1, "invalid-key" to count))
+                }
+                error.message shouldBe "MultisetMonoid requires positive counts"
+            }
+        }
         it("should preserve counts and monoid operations after the source map changes") {
             val source = mutableMapOf("a" to 2, "b" to 1)
             val multiset = MultisetMonoid(counts = source)
