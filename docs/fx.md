@@ -44,12 +44,13 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Parser.fx` | Dedicated `ParserFx` runner | |
 | `Writer.fx` | `fx` | `MonoidOf<W>` dictionary or monoid class |
 | `Tuple2.fx` | `fx` | monoid class |
-| `RWS.fx` | Synchronous `runFx` | monoid class |
+| `RWS.fx` | Synchronous `runFx` | `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
 | `MaybeT.fxReplay`, `EitherT.fxReplay`, `ReaderT.fxReplay`, `StateT.fxReplay`, `IdentityT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
-| `AccumT.fx`, `RWST.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
+| `RWST.fx` | `fx` | inner monad followed by `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
+| `AccumT.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |
@@ -115,6 +116,9 @@ val rws = RWS.fx<Int, ListMonoid, Int, Int>(type) {
 }
 check(rws.run(2, 5) == Triple(10, 7, ListMonoid(listOf("r=2 s=5"))))
 ```
+
+Both `RWS.fx` and `RWST.fx` support plain log values such as `List<String>` through a
+`MonoidOf<W>` dictionary. See the [ordered list log example](transformers.md#rwst).
 
 ## Lazy monads
 
