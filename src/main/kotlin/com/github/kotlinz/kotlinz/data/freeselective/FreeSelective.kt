@@ -46,15 +46,29 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
   class Pure<F, A>(val value: A): FreeSelective<F, A>()
 
   /** Runs [condition]; on `Left(x)` runs [effect] and combines its result `y` into `combine(y, x)`, on `Right(a)` skips it. */
-  class Select<F, X, Y, A>(val condition: FreeSelective<F, Either<X, A>>, val effect: K1<F, Y>, val combine: (Y, X) -> A): FreeSelective<F, A>()
+  class Select<F, X, Y, A> internal constructor(internal val node: Node<F, A>): FreeSelective<F, A>() {
+    constructor(condition: FreeSelective<F, Either<X, A>>, effect: K1<F, Y>, combine: (Y, X) -> A):
+      this(Instruction(condition, effect, combine))
 
-  private class Map<F, X, A>(val source: FreeSelective<F, X>, val transform: (X) -> A): FreeSelective<F, A>()
-  private class Branch<F, X, A>(val condition: FreeSelective<F, Either<X, A>>, val handler: FreeSelective<F, (X) -> A>): FreeSelective<F, A>()
+    @Suppress("UNCHECKED_CAST")
+    private val instruction: Instruction<F, X, Y, A> by lazy { (this as FreeSelective<F, A>).project(node) as Instruction<F, X, Y, A> }
+
+    val condition: FreeSelective<F, Either<X, A>> get() = instruction.condition
+    val effect: K1<F, Y> get() = instruction.effect
+    val combine: (Y, X) -> A get() = instruction.combine
+  }
+
+  internal sealed interface Node<F, A>
+  private class Instruction<F, X, Y, A>(
+    val condition: FreeSelective<F, Either<X, A>>, val effect: K1<F, Y>, val combine: (Y, X) -> A
+  ): Node<F, A>
+  private class Map<F, X, A>(val source: FreeSelective<F, X>, val transform: (X) -> A): Node<F, A>
+  private class Branch<F, X, A>(val condition: FreeSelective<F, Either<X, A>>, val handler: FreeSelective<F, (X) -> A>): Node<F, A>
 
   /** Maps the result of this program without adding effects. */
   infix fun <B> fmap(f: (A) -> B): FreeSelective<F, B> = when (this) {
     is Pure -> Pure(f(value))
-    else -> Map(this, f)
+    is Select<*, *, *, *> -> Select<F, Any?, Any?, B>(Map(this, f))
   }
 
   /**
@@ -88,7 +102,7 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
         is Either.Right -> either.value
       }
     }
-    else -> Branch(condition, fmap(handler))
+    is Select<*, *, *, *> -> Select<F, Any?, Any?, B>(Branch(condition, fmap(handler)))
   }
 
   /** Interprets the program back into `F` itself when `F` is already a [Selective]. */
@@ -110,14 +124,16 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
     visitPostOrder(necessaryOnly = false) { node ->
       val result: K1<G, Any?> = when (node) {
         is Pure -> selective.pure(node.value)
-        is Map<F, *, *> -> selective.fmap((node as Map<F, Any?, Any?>).transform, results.removeLast())
-        is Select<F, *, *, *> -> {
-          val step = node as Select<F, Any?, Any?, Any?>
-          instruction(results.removeLast() as K1<G, Either<Any?, Any?>>, step.effect, step.combine)
-        }
-        is Branch<F, *, *> -> {
-          val handler = results.removeLast() as K1<G, (Any?) -> Any?>
-          selective.select(results.removeLast() as K1<G, Either<Any?, Any?>>, handler)
+        is Select<F, *, *, *> -> when (val step = node.node) {
+          is Instruction<F, *, *, *> -> {
+            step as Instruction<F, Any?, Any?, Any?>
+            instruction(results.removeLast() as K1<G, Either<Any?, Any?>>, step.effect, step.combine)
+          }
+          is Map<F, *, *> -> selective.fmap((step as Map<F, Any?, Any?>).transform, results.removeLast())
+          is Branch<F, *, *> -> {
+            val handler = results.removeLast() as K1<G, (Any?) -> Any?>
+            selective.select(results.removeLast() as K1<G, Either<Any?, Any?>>, handler)
+          }
         }
       }
       results.addLast(result)
@@ -127,7 +143,8 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
 
   private fun collectEffects(necessaryOnly: Boolean): List<K1<F, *>> = buildList {
     visitPostOrder(necessaryOnly) { node ->
-      if (node is Select<F, *, *, *> && (!necessaryOnly || node.condition.isPureLeft())) add(node.effect)
+      val step = (node as? Select<F, *, *, *>)?.node
+      if (step is Instruction<F, *, *, *> && (!necessaryOnly || step.condition.isPureLeft())) add(step.effect)
     }
   }
 
@@ -142,11 +159,13 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
         pending.addLast(node to true)
         when (node) {
           is Pure -> Unit
-          is Map<F, *, *> -> pending.addLast(node.source to false)
-          is Select<F, *, *, *> -> pending.addLast(node.condition to false)
-          is Branch<F, *, *> -> {
-            if (!necessaryOnly || node.condition.isPureLeft()) pending.addLast(node.handler to false)
-            pending.addLast(node.condition to false)
+          is Select<F, *, *, *> -> when (val step = node.node) {
+            is Instruction<F, *, *, *> -> pending.addLast(step.condition to false)
+            is Map<F, *, *> -> pending.addLast(step.source to false)
+            is Branch<F, *, *> -> {
+              if (!necessaryOnly || step.condition.isPureLeft()) pending.addLast(step.handler to false)
+              pending.addLast(step.condition to false)
+            }
           }
         }
       }
@@ -154,4 +173,52 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
   }
 
   private fun FreeSelective<F, *>.isPureLeft(): Boolean = this is Pure && value is Either.Left<*, *>
+
+  // Project one instruction for the public Select properties, leaving its condition deferred.
+  @Suppress("UNCHECKED_CAST")
+  private fun project(node: Node<F, A>): Instruction<F, Any?, Any?, Any?> {
+    val projectInstruction = DeepRecursiveFunction<Node<F, *>, Instruction<F, Any?, Any?, Any?>> { step ->
+      when (step) {
+        is Instruction<F, *, *, *> -> step as Instruction<F, Any?, Any?, Any?>
+        is Map<F, *, *> -> {
+          val mapped = step as Map<F, Any?, Any?>
+          val source = callRecursive((mapped.source as Select<F, *, *, *>).node)
+          Instruction(source.condition.fmap { result ->
+            when (result) {
+              is Either.Left -> result
+              is Either.Right -> Either.Right(mapped.transform(result.value))
+            }
+          }, source.effect) { y, x -> mapped.transform(source.combine(y, x)) }
+        }
+        is Branch<F, *, *> -> {
+          val branch = step as Branch<F, Any?, Any?>
+          val handler = callRecursive((branch.handler as Select<F, *, *, *>).node)
+          branch.project(handler as Instruction<F, Any?, Any?, (Any?) -> Any?>) as Instruction<F, Any?, Any?, Any?>
+        }
+      }
+    }
+    return projectInstruction(node)
+  }
+
+  private fun Branch<F, Any?, Any?>.project(
+    handler: Instruction<F, Any?, Any?, (Any?) -> Any?>
+  ): Instruction<F, Pair<Any?, Any?>, Any?, Any?> {
+    val pending = handler.condition.fmap<(Any?) -> Either<Pair<Any?, Any?>, Any?>> { result ->
+      { x: Any? ->
+        when (result) {
+          is Either.Left -> Either.Left(Pair(result.value, x))
+          is Either.Right -> Either.Right(result.value(x))
+        }
+      }
+    }
+    val nested = condition.fmap<Either<Any?, Either<Pair<Any?, Any?>, Any?>>> { result ->
+      when (result) {
+        is Either.Left -> Either.Left(result.value)
+        is Either.Right -> Either.Right(Either.Right(result.value))
+      }
+    }
+    return Instruction(pending.selectWith(nested) { it }, handler.effect) { y, (h, x) ->
+      handler.combine(y, h)(x)
+    }
+  }
 }

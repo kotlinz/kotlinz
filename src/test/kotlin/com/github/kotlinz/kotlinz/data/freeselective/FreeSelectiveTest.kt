@@ -163,6 +163,7 @@ class FreeSelectiveTest : DescribeSpec({
                 }
                 val target = object : MaybeSelective {}
 
+                (deepProgram as FreeSelective.Select<Read.T, *, *, Int>).effect shouldBe start
                 branched.effects() shouldBe expectedOrder
                 branched.foldMap(translation, target) shouldBe Maybe.Just(count)
                 translated shouldBe expectedOrder
@@ -171,6 +172,26 @@ class FreeSelectiveTest : DescribeSpec({
                 val hoisted = branched.hoist(translation)
                 translated shouldBe expectedOrder
                 hoisted.retract(target) shouldBe Maybe.Just(count)
+            }
+
+            it("should support exhaustive matching and expose the last instruction of a composed program") {
+                val condition = read("condition") { left<Unit, Int>(Unit) }
+                val handler = Read("handler") { { _: Unit -> 20 } }
+                val composed = s.select(condition, FreeSelective.lift(handler)).fmap { it + 2 }
+
+                fun lastEffect(program: FreeSelective<Read.T, Int>): K1<Read.T, *>? = when (program) {
+                    is FreeSelective.Pure -> null
+                    is FreeSelective.Select<Read.T, *, *, *> -> program.effect
+                }
+
+                fun <X, Y> rebuild(step: FreeSelective.Select<Read.T, X, Y, Int>): FreeSelective<Read.T, Int> =
+                    FreeSelective.Select(step.condition, step.effect, step.combine)
+
+                lastEffect(FreeSelective.pure(0)) shouldBe null
+                lastEffect(composed) shouldBe handler
+                val rebuilt = rebuild(composed as FreeSelective.Select<Read.T, *, *, Int>)
+                rebuilt.effects() shouldBe composed.effects()
+                rebuilt.foldMap(config(mapOf("condition" to "", "handler" to "")), object : MaybeSelective {}) shouldBe Maybe.Just(22)
             }
 
             it("should hoist into another functor") {
