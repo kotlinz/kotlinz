@@ -11,6 +11,7 @@ import com.github.kotlinz.kotlinz.data.state.StateMonad
 import com.github.kotlinz.kotlinz.law.ApplicativeLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
 import com.github.kotlinz.kotlinz.law.SelectiveLaw
+import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.MonadSelective
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
 import io.kotest.assertions.throwables.shouldThrow
@@ -110,6 +111,21 @@ class FreeSelectiveTest : DescribeSpec({
                 program.analyze(StringMonoid::class.java, keys).value shouldBe "verbose;log;"
             }
 
+            it("should construct one monoid and accumulate even skippable instructions in order") {
+                val summaries = listOf("verbose", "log", "fallback").associateWith { AnalysisMonoid("$it;") }
+                val analysis = object : NaturalTransformation<Read.T, K1<Const.T, AnalysisMonoid>> {
+                    override fun <A> invoke(fa: K1<Read.T, A>): Const<AnalysisMonoid, A> =
+                        Const(summaries.getValue((fa as Read<A>).key))
+                }
+                val branchingProgram = FreeSelective.narrow(
+                    s.ifS(read("verbose") { it == "yes" }, read("log") { it }, read("fallback") { it })
+                )
+                val before = AnalysisMonoid.constructions
+
+                branchingProgram.analyze(AnalysisMonoid::class.java, analysis).value shouldBe "verbose;log;fallback;"
+                AnalysisMonoid.constructions - before shouldBe 1
+            }
+
             listOf(left<Unit, Unit>(Unit), right<Unit, Unit>(Unit)).forEach { initial ->
                 it("should collect a deep chain in order with a pure ${initial::class.simpleName} condition") {
                     val instructions = List(50_000) { index -> Read(index.toString()) { Unit } }
@@ -169,3 +185,17 @@ class FreeSelectiveTest : DescribeSpec({
         }
     }
 })
+
+internal class AnalysisMonoid(val value: String) : Monoid<String, AnalysisMonoid> {
+    constructor() : this("") {
+        constructions++
+    }
+
+    override fun op(a: AnalysisMonoid, b: AnalysisMonoid) = AnalysisMonoid(a.value + b.value)
+    override fun mzero() = AnalysisMonoid("")
+
+    companion object {
+        var constructions = 0
+            private set
+    }
+}

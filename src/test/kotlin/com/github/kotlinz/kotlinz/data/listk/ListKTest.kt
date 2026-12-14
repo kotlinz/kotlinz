@@ -80,9 +80,31 @@ class ListKTest : DescribeSpec({
                 result shouldBe ListK.empty<Int>()
             }
 
-            it("should apply every function to every value") {
-                val fs = listKOf({ x: Int -> x + 1 }, { x: Int -> x * 2 })
-                listKOf(1, 2) ap fs shouldBe listKOf(2, 3, 2, 4)
+            it("should apply functions in function-major order and return a read-only result") {
+                val calls = mutableListOf<Pair<String, Int>>()
+                val functions = listKOf<(Int) -> Int>(
+                    { value ->
+                        calls.add("increment" to value)
+                        value + 1
+                    },
+                    { value ->
+                        calls.add("double" to value)
+                        value * 2
+                    },
+                )
+
+                val result = listKOf(1, 2) ap functions
+
+                calls shouldBe listOf("increment" to 1, "increment" to 2, "double" to 1, "double" to 2)
+                result shouldBe listKOf(2, 3, 2, 4)
+                shouldThrow<UnsupportedOperationException> { (result.value as MutableList<Int>).clear() }
+            }
+
+            it("should return an empty product without invoking callbacks when either operand is empty") {
+                val functions = listKOf<(Int) -> Int>({ error("Unexpected callback") })
+
+                (ListK.empty<Int>() ap functions) shouldBe ListK.empty<Int>()
+                (listKOf(1, 2) ap ListK.empty<(Int) -> Int>()) shouldBe ListK.empty<Int>()
             }
         }
 

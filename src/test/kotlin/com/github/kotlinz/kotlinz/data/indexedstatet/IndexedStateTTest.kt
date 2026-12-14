@@ -36,6 +36,12 @@ class IndexedStateTTest : DescribeSpec({
                 program.run(1) shouldBe Maybe.None<Pair<Unit, Int>>()
             }
 
+            it("should preserve the input state when lifting a base action") {
+                val lifted: IndexedStateT<Maybe.T, String, String, Int> = IndexedStateT.lift(maybe, Maybe.Just(5))
+                lifted.run("initial") shouldBe Maybe.Just(Pair(5, "initial"))
+                lifted.run("updated") shouldBe Maybe.Just(Pair(5, "updated"))
+            }
+
             it("should lift an inner value and modify the state type") {
                 val program = IndexedStateT.lift<Maybe.T, Int, Int>(maybe, Maybe.Just(5)) bind { x ->
                     IndexedStateT.modify<Maybe.T, Int, String>(maybe) { "$it+$x" } fmap { x }

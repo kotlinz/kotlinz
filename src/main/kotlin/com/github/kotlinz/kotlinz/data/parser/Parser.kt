@@ -36,6 +36,7 @@ class Parser<A> private constructor(
   private val application: ParserApply? = null,
   private val repetition: Parser<*>? = null,
   private val lookahead: ParserLookahead? = null,
+  private val choices: Array<out Parser<A>>? = null,
 ): K1<Parser.T, A> {
   constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
 
@@ -94,13 +95,18 @@ class Parser<A> private constructor(
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
           application != null -> when (val result = runNode(narrow(application.source), input, offset, work)) {
-            is ParseResult.Success ->
-              result.hint.prependTo(runNode(application.argument(result.value), input, result.position, work))
+            is ParseResult.Success -> {
+              val next = runNode(application.argument(result.value), input, result.position, work)
+              val diagnostics = ParseDiagnostics()
+              diagnostics.record(result.hint)
+              diagnostics.finishSequence(next)
+            }
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
           parser.labeling != null -> runLabel(parser.labeling, input, offset, work)
           parser.lookahead != null -> runLookahead(parser.lookahead, input, offset, work)
           parser.repetition != null -> runMany(parser.repetition, input, offset, work)
+          parser.choices != null -> runChoice(parser.choices, input, offset, work)
           else -> runOrElse(checkNotNull(parser.alternative), input, offset, work)
         }
       }(ParserInvocation(root, position))
@@ -155,6 +161,27 @@ class Parser<A> private constructor(
         is ParseResult.Failure -> if (expected == null) result else ParseResult.Success(Unit, position)
         is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
       }
+    }
+
+    private suspend fun EvaluationScope.runChoice(
+      alternatives: Array<out Parser<*>>,
+      input: String,
+      position: Int,
+      work: ParseWork,
+    ): ParseResult<Any?> {
+      val diagnostics = ParseDiagnostics()
+      diagnostics.record(ParseError(position, emptySet()))
+      for (alternative in alternatives) {
+        when (val result = runNode(alternative, input, position, work)) {
+          is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> return result
+          is ParseResult.Success -> {
+            diagnostics.record(result.hint)
+            return diagnostics.finish(result)
+          }
+          is ParseResult.Failure -> diagnostics.record(result.error)
+        }
+      }
+      return diagnostics.finish(ParseResult.Failure(ParseError(position, emptySet())))
     }
 
     private suspend fun EvaluationScope.runOrElse(
@@ -230,13 +257,13 @@ class Parser<A> private constructor(
               continue@evaluate
             }
             is BindScope -> {
-              result = diagnostics.finishBind(result)
+              result = diagnostics.finishSequence(result)
               diagnostics = frame.diagnostics
               continuing = true
             }
           }
         }
-        return diagnostics.finishBind(result)
+        return diagnostics.finishSequence(result)
       }
     }
 
@@ -284,36 +311,8 @@ class Parser<A> private constructor(
     /** Same as [empty]. */
     fun <A> mzero(): Parser<A> = monad.mzero()
     /** Tries each parser in order and returns the first success. */
-    fun <A> choice(vararg parsers: Parser<A>): Parser<A> {
-      val alternatives = parsers.copyOf()
-      return Parser { input, position ->
-        var furthest = ParseError(position, emptySet())
-        var mergedExpectations: LinkedHashSet<String>? = null
-        for (alternative in alternatives) {
-          when (val result = alternative.run(input, position)) {
-            is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> return@Parser result
-            is ParseResult.Success -> return@Parser furthest.prependTo(result)
-            is ParseResult.Failure -> {
-              val error = result.error
-              when {
-                error.position > furthest.position -> {
-                  furthest = error
-                  mergedExpectations = null
-                }
-                error.position == furthest.position -> {
-                  val expected = mergedExpectations ?: furthest.expected.toCollection(linkedSetOf()).also {
-                    mergedExpectations = it
-                    furthest = ParseError(error.position, it)
-                  }
-                  expected.addAll(error.expected)
-                }
-              }
-            }
-          }
-        }
-        ParseResult.Failure(furthest)
-      }
-    }
+    fun <A> choice(vararg parsers: Parser<A>): Parser<A> =
+      Parser(null, null, choices = parsers.copyOf())
 
     // Primitives
     /** Always fails, reporting [expected] at the current offset. */
@@ -428,7 +427,7 @@ private sealed interface BindFrame
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
 private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
 
-private fun ParseDiagnostics.finishBind(
+private fun ParseDiagnostics.finishSequence(
   result: ParseResult<Any?>,
 ): ParseResult<Any?> {
   if (result is ParseResult.Success) record(result.hint)

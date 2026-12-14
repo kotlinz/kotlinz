@@ -1,10 +1,10 @@
 plugins {
-    kotlin("jvm") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.15" apply false
     jacoco
     `maven-publish`
     id("pl.allegro.tech.build.axion-release") version "1.21.5"
-    id("org.jetbrains.dokka") version "2.3.0"
+    id("org.jetbrains.dokka") version "2.3.1"
     id("com.diffplug.spotless") version "8.12.0"
 }
 

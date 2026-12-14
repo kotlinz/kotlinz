@@ -5,6 +5,7 @@ import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.const.Const
 import com.github.kotlinz.kotlinz.data.const.ConstSelective
 import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.applicative.Selective
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
@@ -94,8 +95,11 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
   fun retract(selective: Selective<F>): K1<F, A> = foldMap(NaturalTransformation.identity(), selective)
 
   /** Statically folds every possible instruction into the monoid [type] via [nt], without running the program. */
-  fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M =
-    Const.narrow(foldMap(nt, object: ConstSelective<M> { override val type = type })).value
+  fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M {
+    val monoid = type.getConstructor().newInstance()
+    val selective = ConstSelective.from(MonoidOf(monoid.mzero(), monoid::op))
+    return Const.narrow(foldMap(nt, selective)).value
+  }
 
   @Suppress("UNCHECKED_CAST")
   private fun <G> interpret(

@@ -2,7 +2,8 @@
 
 A monad transformer adds one capability (optionality, errors, an environment, state, output, backtracking, ...) on
 top of an arbitrary inner monad `F`. Kotlinz has no implicit instances, so every transformer value carries the inner
-`Monad<F>` instance (and transformers with a log or warnings also the `Monoid` / `Semigroup` class).
+`Monad<F>` instance. Transformers with a log or warnings also carry the algebra used to combine them,
+such as a `MonoidOf<W>` dictionary or a `Monoid` / `Semigroup` class.
 
 | Transformer | Wraps | Adds | Own capability classes |
 |---|---|---|---|
@@ -35,7 +36,8 @@ with a `MonadIO` instance.
 | `FreeT` | `pure(functor, monad, v)`, `join(functor, monad, v)`, `fx(functor, monad) { ... }`, `lift(functor, monad, ma)` and `liftF(functor, monad, fa)` take the instruction `Functor<F>` before the base `Monad<M>`. `lift` embeds a base computation and `liftF` embeds an instruction. | Unavailable |
 | `SelectT` | `pure(monad, v)`, `join(monad, v)`, `fx(monad) { ... }` and `lift(monad, fa)` take the base `Monad<F>`. | Unavailable |
 | `WriterT` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `pure(monad, logMonoid, v)` and `pure(monad, type, v)`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
-| `AccumT`, `RWST`, `IorT` | The helpers take the monoid or semigroup class immediately after the base instance. | `liftIO(monadIO, type, io)` |
+| `RWST` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `fx(monad, logMonoid) { ... }` and `fx(monad, type) { ... }`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
+| `AccumT`, `IorT` | The helpers take the monoid or semigroup class immediately after the base instance. | `liftIO(monadIO, type, io)` |
 
 A one-shot `fx` requires each transformer computation bound in the block to call its continuation at most
 once. This rules out multiple results from a base such as `ListK` or `NonEmptyList`. The transformer itself
@@ -240,6 +242,29 @@ val program = RWST.fx<Identity.T, Int, StringMonoid, Int, Int>(identity, type) {
 
 check(Identity.narrow(program.run(2, 10)).value == Triple(20, 12, StringMonoid("r=2")))
 check(Identity.narrow(program.exec(2, 10)).value == Pair(12, StringMonoid("r=2")))
+```
+
+For a plain `List<String>` log, pass a `MonoidOf<List<String>>` to `RWST.fx`, `RWST.tell`
+and `RWST.liftIO`. The dictionary starts with an empty list and appends each entry in bind order.
+The lifted `IO` produces a value with an empty log.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.io.IO
+import com.github.kotlinz.kotlinz.data.io.IOMonadIO
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.rwst.RWST
+
+val io = object : IOMonadIO {}
+val logs = MonoidOf<List<String>>(emptyList()) { a, b -> a + b }
+
+val program = RWST.fx<IO.T, Unit, List<String>, Int, Int>(io, logs) {
+  RWST.tell<IO.T, Unit, List<String>, Int>(io, logs, listOf("start")).bind()
+  val value = RWST.liftIO<IO.T, Unit, List<String>, Int, Int>(io, logs, IO { 42 }).bind()
+  RWST.tell<IO.T, Unit, List<String>, Int>(io, logs, listOf("value=$value")).bind()
+  value
+}
+
+check(IO.narrow(program.run(Unit, 0)).unsafeRun() == Triple(42, 0, listOf("start", "value=42")))
 ```
 
 ## IdentityT

@@ -13,6 +13,19 @@ package layout under `src/test/kotlin/com/github/kotlinz/kotlinz/`.
 | `syntax/` | The coroutine-based implementation of monad comprehensions, including the replay used by multi-shot monads. |
 | `optics/` | Lenses, prisms, traversals and other optics built on the profunctor interfaces in `type/profunctor/`. |
 
+## Lens generation
+
+The root library defines `@GenerateLenses` and the `Lens` API in `optics/`.
+The `lens-processor` subproject runs at compile time through Kotlin Symbol Processing (KSP).
+Start with `LensProcessorProvider.kt` under `lens-processor/src/main/kotlin/`, which finds annotated
+data classes and generates Kotlin objects that use the library's `Lens` API. The root Gradle build
+publishes the processor JAR under the `lens-processor` classifier.
+
+The `lens-processor-test` subproject applies the processor to its test sources and uses the root
+library as a test dependency. Start with `GeneratedLensTest.kt` to see a generated field lens compose
+with a traversal and update nested values. See [Generate field lenses with KSP](optics.md#generate-field-lenses-with-ksp)
+for consumer setup and supported models.
+
 ## Trace a concrete operation
 
 Start with `data/maybe/Maybe.kt`. The `Maybe<A>` type implements `K1<Maybe.T, A>`, so generic
