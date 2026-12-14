@@ -4,7 +4,7 @@ plugins {
     jacoco
     `maven-publish`
     id("pl.allegro.tech.build.axion-release") version "1.21.5"
-    id("org.jetbrains.dokka") version "2.3.0"
+    id("org.jetbrains.dokka") version "2.3.1"
     id("com.diffplug.spotless") version "8.12.0"
 }
 
