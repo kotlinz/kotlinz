@@ -29,6 +29,34 @@ class RWSTest : DescribeSpec({
             }
         }
 
+        context("applicative lifting") {
+            val logMonoid = MonoidOf<List<String>>(emptyList()) { a, b -> a + b }
+
+            fun step(name: String) = RWS<Int, List<String>, Int, Int>(logMonoid) { environment, state ->
+                Triple(state, state + environment, listOf(name))
+            }
+
+            it("should map the result and preserve the state and log with liftA") {
+                val lift = RWS.liftA<Int, List<String>, Int, Int, String>(logMonoid) { "value=$it" }
+
+                lift(step("first")).run(2, 10) shouldBe Triple("value=10", 12, listOf("first"))
+            }
+
+            it("should thread state and combine logs left to right with liftA2") {
+                val lift = RWS.liftA2<Int, List<String>, Int, Int, Int, String>(logMonoid) { a, b -> "$a,$b" }
+
+                lift(step("first"), step("second")).run(2, 10) shouldBe
+                    Triple("10,12", 14, listOf("first", "second"))
+            }
+
+            it("should thread state and combine logs left to right with liftA3") {
+                val lift = RWS.liftA3<Int, List<String>, Int, Int, Int, Int, String>(logMonoid) { a, b, c -> "$a,$b,$c" }
+
+                lift(step("first"), step("second"), step("third")).run(2, 10) shouldBe
+                    Triple("10,12,14", 16, listOf("first", "second", "third"))
+            }
+        }
+
         context("with a log dictionary") {
             val logMonoid = MonoidOf<List<String>>(emptyList()) { a, b -> a + b }
 
