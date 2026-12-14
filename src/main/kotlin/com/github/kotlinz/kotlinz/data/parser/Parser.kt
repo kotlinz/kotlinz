@@ -95,8 +95,12 @@ class Parser<A> private constructor(
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
           application != null -> when (val result = runNode(narrow(application.source), input, offset, work)) {
-            is ParseResult.Success ->
-              result.hint.prependTo(runNode(application.argument(result.value), input, result.position, work))
+            is ParseResult.Success -> {
+              val next = runNode(application.argument(result.value), input, result.position, work)
+              val diagnostics = ParseDiagnostics()
+              diagnostics.record(result.hint)
+              diagnostics.finishSequence(next)
+            }
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
           parser.labeling != null -> runLabel(parser.labeling, input, offset, work)
@@ -253,13 +257,13 @@ class Parser<A> private constructor(
               continue@evaluate
             }
             is BindScope -> {
-              result = diagnostics.finishBind(result)
+              result = diagnostics.finishSequence(result)
               diagnostics = frame.diagnostics
               continuing = true
             }
           }
         }
-        return diagnostics.finishBind(result)
+        return diagnostics.finishSequence(result)
       }
     }
 
@@ -423,7 +427,7 @@ private sealed interface BindFrame
 private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
 private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
 
-private fun ParseDiagnostics.finishBind(
+private fun ParseDiagnostics.finishSequence(
   result: ParseResult<Any?>,
 ): ParseResult<Any?> {
   if (result is ParseResult.Success) record(result.hint)

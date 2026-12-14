@@ -80,7 +80,31 @@ class ParserTest : DescribeSpec({
             it("should merge a function parser hint into a failure at the same offset") {
                 val sign = negate orElse Parser.pure { value: Int -> value }
 
-                (digit ap sign).parse("x") shouldBe ParseResult.Failure(ParseError(0, setOf("'-'", "digit")))
+                val result = (digit ap sign).parse("x") as ParseResult.Failure
+                result.error.position shouldBe 0
+                result.error.expected.toList() shouldBe listOf("'-'", "digit")
+            }
+
+            it("should retain tied hints in encounter order throughout a deep application chain") {
+                val size = 20_000
+                val increment = Parser.pure { value: Int -> value + 1 }
+                val parser = (1..size).fold(Parser.pure(0)) { argument, index ->
+                    val function = Parser.fail<(Int) -> Int>("token $index") orElse increment
+                    argument ap function
+                }
+                val exactLimit = 5 * size + 1
+
+                val result = parser.parse("", workLimit = exactLimit) as ParseResult.Success
+                result.value shouldBe size
+                result.hint?.position shouldBe 0
+                result.hint?.expected?.toList() shouldBe (size downTo 1).map { "token $it" }
+                parser.parse("", workLimit = exactLimit - 1) shouldBe ParseResult.WorkLimitExceeded(0, exactLimit - 1)
+            }
+
+            it("should prune a function hint when the argument advances beyond it") {
+                val sign = negate orElse Parser.pure { value: Int -> value }
+
+                (digit ap sign).parse("7") shouldBe ParseResult.Success(7, 1)
             }
 
             it("should propagate work exhaustion from the function parser") {
