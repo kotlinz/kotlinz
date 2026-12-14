@@ -4,21 +4,6 @@ on:
   push:
     branches: [master]
   pull_request:
-    paths:
-      - docs/**
-      - Module.md
-      - src/main/kotlin/**
-      - build.gradle.kts
-      - lens-processor/build.gradle.kts
-      - lens-processor-test/build.gradle.kts
-      - settings.gradle.kts
-      - gradle.properties
-      - gradle/wrapper/**
-      - gradlew
-      - package.json
-      - package-lock.json
-      - .github/tests/docs_permissions_test.rb
-      - .github/workflows/docs.yml
   workflow_dispatch:
 
 permissions:
