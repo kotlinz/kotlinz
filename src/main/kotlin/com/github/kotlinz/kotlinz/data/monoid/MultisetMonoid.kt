@@ -20,7 +20,7 @@ class MultisetMonoid<A>(counts: Map<A, Int>) : Monus<Map<A, Int>, MultisetMonoid
     val counts: Map<A, Int> = Collections.unmodifiableMap(LinkedHashMap(counts))
 
     init {
-        require(this.counts.values.all { it > 0 }) { "MultisetMonoid requires positive counts but was ${this.counts}" }
+        require(this.counts.values.all { it > 0 }) { "MultisetMonoid requires positive counts" }
     }
 
     /** Creates the empty multiset; required by reflective lookups such as `Monoid.mzero(type)`. */

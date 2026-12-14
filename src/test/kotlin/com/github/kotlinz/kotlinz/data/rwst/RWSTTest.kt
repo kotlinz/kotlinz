@@ -106,6 +106,17 @@ class RWSTTest : DescribeSpec({
                 program.run(2, 10) shouldBe Identity(Triple(12, 12, listOf("environment=2", "state=12")))
             }
 
+            it("preserves list log order around a lifted IO action") {
+                val program = RWST.fx<IO.T, Unit, List<String>, Int, Int>(io, logMonoid) {
+                    RWST.tell<IO.T, Unit, List<String>, Int>(io, logMonoid, listOf("start")).bind()
+                    val value = RWST.liftIO<IO.T, Unit, List<String>, Int, Int>(io, logMonoid, IO { 42 }).bind()
+                    RWST.tell<IO.T, Unit, List<String>, Int>(io, logMonoid, listOf("value=$value")).bind()
+                    value
+                }
+
+                IO.narrow(program.run(Unit, 0)).unsafeRun() shouldBe Triple(42, 0, listOf("start", "value=42"))
+            }
+
             it("preserves the dictionary when changing the base monad") {
                 val first = RWST<Identity.T, Int, List<String>, Int, Int>(identity, logMonoid) { r, s ->
                     Identity(Triple(r, s + r, listOf("environment=$r")))
