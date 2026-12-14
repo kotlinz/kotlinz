@@ -134,8 +134,11 @@ See [Data structures](../data-structures.md), [Effects](../effects.md) and [Auto
 ### Monad transformers
 
 See [Monad transformers](../transformers.md) and, for the lifted MTL instances,
-[Lifting through transformers](mtl.md#lifting-through-transformers). Every transformer is `Functor`,
-`Applicative`, `Monad` and `MonadTrans`.
+[Lifting through transformers](mtl.md#lifting-through-transformers). Every transformer except
+`IndexedStateT` provides `Functor`, `Applicative`, `Monad` and `MonadTrans` instances.
+`IndexedStateT` provides `IxFunctor`, `IxApplicative` and `IxMonad` instances. To embed a base action,
+call `IndexedStateT.lift(monad, fa)` on the companion. It returns an `IndexedStateT<F, S, S, A>`
+and preserves the input state. Generic code that requires a `MonadTrans` instance cannot use this helper as a dictionary.
 
 | Transformer | `MFunctor` | `MonadIO` | Other |
 |---|---|---|---|
@@ -148,7 +151,7 @@ See [Monad transformers](../transformers.md) and, for the lifted MTL instances,
 | `LogicT<F, _>` | | ✓ | `Alternative`, `MonadPlus`, `MonadLogic` |
 | `FreeT<F, M, _>` | ✓ | | |
 | `SelectT<R, F, _>` | | | |
-| `IndexedStateT<F, I, O, _>` | | | `IxFunctor`, `IxApplicative`, `IxMonad` (not a `MonadTrans`) |
+| `IndexedStateT<F, I, O, _>` | | | `IxFunctor`, `IxApplicative`, `IxMonad`; state-preserving companion `lift`, no `MonadTrans` instance |
 
 ### Comonads and category-theory constructs
 
