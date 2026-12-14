@@ -71,7 +71,8 @@ Show
 
 Instances provided for each data type (✓). `F`/`A`/`M` = Functor / Applicative / Monad, `Fo`/`Tr` = Foldable /
 Traversable, `Co` = Comonad, `EOSH` = `Eq`, `Order`, `Show`, `Hash` factories. A * marks types with instances
-that require a class token such as `Class<M>` for a `Monoid` or `Semigroup` (see
+that take an algebra argument. That argument can be a class token such as `Class<M>` for a `Monoid` or
+`Semigroup`, or a dictionary where supported (see
 [Higher-kinded types](../hkt.md#passing-monoids-and-semigroups-classm)).
 
 ### Core data types
@@ -91,7 +92,7 @@ See [Data types](../data-types.md).
 | `Writer<W, _>` * | ✓ | ✓ | ✓ | | | | | `MonadWriter<W>` |
 | `State<S, _>` | ✓ | ✓ | ✓ | | | | | `MonadState<S>`, `MonadRec` |
 | `IndexedState<I, O, _>` | | | ✓ (`I = O`) | | | | | `IxFunctor`, `IxApplicative`, `IxMonad` |
-| `RWS<R, W, S, _>` * | ✓ | ✓ | ✓ | | | | | `MonadReader`, `MonadWriter`, `MonadState` |
+| `RWS<R, W, S, _>` * | ✓ | ✓ | ✓ | | | | | `MonadReader`, `MonadWriter`, `MonadState`. The log uses either a `MonoidOf<W>` dictionary or a `Class<W>` token for a log type implementing `Monoid`. |
 | `Cont<R, _>` | ✓ | ✓ | ✓ | | | | | `MonadCont` |
 | `Select<R, _>` | ✓ | ✓ | ✓ | | | | | |
 | `ListK` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `Alternative`, `MonadPlus`, `MonadZip`, `Align`, `Zip`, `Witherable` |
@@ -140,7 +141,7 @@ See [Monad transformers](../transformers.md) and, for the lifted MTL instances,
 | Transformer | `MFunctor` | `MonadIO` | Other |
 |---|---|---|---|
 | `MaybeT`, `EitherT`, `ReaderT`, `StateT`, `WriterT` *, `IdentityT` | ✓ | ✓ | native and lifted `MonadReader` / `MonadState` / `MonadWriter` / `MonadError` |
-| `RWST<F, R, W, S, _>` * | ✓ | ✓ | `MonadReader`, `MonadWriter`, `MonadState` |
+| `RWST<F, R, W, S, _>` * | ✓ | ✓ | `MonadReader`, `MonadWriter`, `MonadState`. The log uses either a `MonoidOf<W>` dictionary or a `Class<W>` token for a log type implementing `Monoid`. |
 | `IorT<F, A, _>` * | ✓ | ✓ | `MonadError<A>` |
 | `AccumT<F, W, _>` * | ✓ | ✓ | |
 | `ContT<R, F, _>` | | ✓ | `MonadCont` |
