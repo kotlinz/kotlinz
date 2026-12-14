@@ -126,6 +126,37 @@ class FreeSelectiveTest : DescribeSpec({
                 }
             }
 
+            it("should hoist and interpret deep left-associated applications in effect order") {
+                val count = 50_000
+                val start = Read("start") { 0 }
+                val increments = List(count) { index -> Read(index.toString()) { { n: Int -> n + 1 } } }
+                val deepProgram = increments.fold(FreeSelective.lift(start)) { accumulated, instruction ->
+                    s.ap(FreeSelective.lift(instruction), accumulated)
+                }
+                val skipped = Read("skipped") { { _: Unit -> -1 } }
+                val branched = s.select(deepProgram.fmap { right<Unit, Int>(it) }, FreeSelective.lift(skipped))
+                val expectedOrder = increments.asReversed() + listOf(start, skipped)
+
+                val translated = mutableListOf<Read<*>>()
+                val translation = object : NaturalTransformation<Read.T, Maybe.T> {
+                    override fun <A> invoke(fa: K1<Read.T, A>): Maybe<A> {
+                        val instruction = fa as Read<A>
+                        translated.add(instruction)
+                        return if (instruction === skipped) Maybe.None() else Maybe.Just(instruction.parse(""))
+                    }
+                }
+                val target = object : MaybeSelective {}
+
+                branched.effects() shouldBe expectedOrder
+                branched.foldMap(translation, target) shouldBe Maybe.Just(count)
+                translated shouldBe expectedOrder
+                translated.clear()
+
+                val hoisted = branched.hoist(translation)
+                translated shouldBe expectedOrder
+                hoisted.retract(target) shouldBe Maybe.Just(count)
+            }
+
             it("should hoist into another functor") {
                 val hoisted = program.hoist(config(mapOf("verbose" to "yes", "log" to "on")))
                 Maybe.narrow(hoisted.retract(object : MaybeSelective {})) shouldBe Maybe.Just("on")
