@@ -8,8 +8,10 @@ interface ListKApplicative: Applicative<ListK.T>, ListKFunctor {
   override fun <A> pure(v: A): ListK<A> = ListK(listOf(v))
 
   override fun <A, B> ap(f: K1<ListK.T, (A) -> B>, v: K1<ListK.T, A>): ListK<B> {
-    val list = ListK.narrow(v)
-    val listf = ListK.narrow(f)
-    return ListK(listf.value.flatMap { g -> list.value.map(g) })
+    val values = ListK.narrow(v).value
+    val functions = ListK.narrow(f).value
+    val product = ArrayList<B>()
+    functions.forEach { function -> values.mapTo(product, function) }
+    return ListK(product)
   }
 }
