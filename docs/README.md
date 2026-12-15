@@ -56,6 +56,9 @@ Contributing to the library? See [Architecture for contributors](architecture.md
 - `Alternative` omits `some` / `many`, which do not terminate under strict evaluation.
 - `ArrowLoop` feedback is lazy: `loop` takes an arrow over `Pair<A, () -> D>`, and its only instance is `Kleisli`
   over a `MonadFix` ([details](type-classes/bifunctor-profunctor-arrow.md)).
-- Recursion schemes and long `fx` blocks are not stack-safe; `MonadRec` (`Identity`, `Eval`, `State`) and
-  `Free.foldMap` into a `MonadRec` are.
+- Long chains of `bind()` calls can overflow the stack in [generic `Monad.fx`](fx.md#caveats).
+  For long loops, use [`MonadRec.tailRecM`](type-classes/functor-applicative-monad.md#monadrec) with
+  `Identity`, `Eval` or `State`. [`Parser.fx`](effects.md#parser) handles sequential binds in a loop with
+  constant stack usage. Nested `Parser.fx` calls still have a depth limit.
+- Recursion schemes are not stack-safe. `Free.foldMap` is stack-safe when the target monad implements `MonadRec`.
 - `IO` and `Eval` `bind` chains are not trampolined.
