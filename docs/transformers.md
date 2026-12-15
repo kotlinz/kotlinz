@@ -36,8 +36,8 @@ with a `MonadIO` instance.
 | `FreeT` | `pure(functor, monad, v)`, `join(functor, monad, v)`, `fx(functor, monad) { ... }`, `lift(functor, monad, ma)` and `liftF(functor, monad, fa)` take the instruction `Functor<F>` before the base `Monad<M>`. `lift` embeds a base computation and `liftF` embeds an instruction. | Unavailable |
 | `SelectT` | `pure(monad, v)`, `join(monad, v)`, `fx(monad) { ... }` and `lift(monad, fa)` take the base `Monad<F>`. | Unavailable |
 | `WriterT` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `pure(monad, logMonoid, v)` and `pure(monad, type, v)`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
-| `RWST` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `fx(monad, logMonoid) { ... }` and `fx(monad, type) { ... }`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
-| `AccumT`, `IorT` | The helpers take the monoid or semigroup class immediately after the base instance. | `liftIO(monadIO, type, io)` |
+| `RWST`, `AccumT` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `fx(monad, logMonoid) { ... }` and `fx(monad, type) { ... }`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
+| `IorT` | The helpers take the semigroup class immediately after the base instance. | `liftIO(monadIO, type, io)` |
 
 A one-shot `fx` requires each transformer computation bound in the block to call its continuation at most
 once. This rules out multiple results from a base such as `ListK` or `NonEmptyList`. The transformer itself
@@ -208,16 +208,16 @@ output. Unlike `WriterT`, the output can be read back with `look`; unlike `State
 import com.github.kotlinz.kotlinz.data.accumt.AccumT
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 
 val identity = object : IdentityMonad {}
-val type = StringMonoid::class.java
+val strings = MonoidOf("") { a, b -> a + b }
 
-val program = AccumT.add<Identity.T, StringMonoid>(identity, type, StringMonoid("a")) bind {
-  AccumT.look<Identity.T, StringMonoid>(identity, type)
+val program = AccumT.add(identity, strings, "a") bind {
+  AccumT.look(identity, strings)
 }
 
-check(Identity.narrow(program.run(StringMonoid(">"))).value == Pair(StringMonoid(">a"), StringMonoid("a")))
+check(Identity.narrow(program.run(">")).value == Pair(">a", "a"))
 ```
 
 ## RWST
