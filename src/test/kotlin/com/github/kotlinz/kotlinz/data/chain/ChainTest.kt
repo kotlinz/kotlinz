@@ -59,6 +59,37 @@ class ChainTest : DescribeSpec({
                 xs.foldr("") { x, acc -> acc + x } shouldBe "321"
                 xs.foldMap(SumMonoid::class.java) { SumMonoid(it) } shouldBe SumMonoid(6)
             }
+            it("should fold empty and singleton chains from the right") {
+                Chain.empty<Int>().foldr("end") { _, _ -> error("Unexpected reducer call") } shouldBe "end"
+                Chain.one(1).foldr("end") { x, acc -> "($x $acc)" } shouldBe "(1 end)"
+            }
+            it("should reduce each element as it is read from the right") {
+                val values = CountingList()
+                val wrapped = object : List<Int> by values, RandomAccess {}
+                val result = Chain.fromList(wrapped).foldr(0L) { x, acc ->
+                    check(values.reads == values.size - x)
+                    acc + x
+                }
+
+                values.reads shouldBe values.size
+                result shouldBe 499_999_500_000L
+            }
+            it("should fold only the remaining linked list elements between other segments") {
+                val values = TraversalCountingLinkedList(listOf(0, 1, 2, 3))
+                val (_, tail) = (Chain.fromList(values).uncons() as Maybe.Just).value
+                val (_, rest) = (tail.uncons() as Maybe.Just).value
+                val chain = Chain.one(1) + (rest + chainOf(4, 5))
+                val visited = mutableListOf<Int>()
+
+                chain.foldr("end") { x, acc ->
+                    visited.add(x)
+                    "($x $acc)"
+                } shouldBe "(1 (2 (3 (4 (5 end)))))"
+                visited shouldBe listOf(5, 4, 3, 2, 1)
+                values.reverseSteps shouldBe 2
+                values.indexedReads shouldBe 0
+                rest.uncons() shouldBe Maybe.Just(Pair(2, Chain.one(3)))
+            }
             it("should traverse and sequence") {
                 xs.traverse(maybe, positive) shouldBe Maybe.Just(xs)
                 chainOf(1, -1).traverse(maybe, positive) shouldBe Maybe.None()
@@ -250,6 +281,14 @@ class ChainTest : DescribeSpec({
                 val deepLeft = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc prepend i }
                 deep.size shouldBe 100_000
                 deep.foldl(0L) { acc, i -> acc + i } shouldBe 5_000_050_000L
+                deep.foldr(100_000) { i, expected ->
+                    check(i == expected)
+                    expected - 1
+                } shouldBe 0
+                deepLeft.foldr(1) { i, expected ->
+                    check(i == expected)
+                    expected + 1
+                } shouldBe 100_001
                 deepLeft.uncons().fmap { it.first } shouldBe Maybe.Just(100_000)
                 deep.uncons().fmap { it.second.size } shouldBe Maybe.Just(99_999)
             }
@@ -314,6 +353,8 @@ private class CountingList : AbstractList<Int>() {
 private class TraversalCountingLinkedList(values: Collection<Int>) : LinkedList<Int>(values) {
     var steps = 0
         private set
+    var reverseSteps = 0
+        private set
     var iteratorStarts = 0
         private set
     var indexedReads = 0
@@ -329,6 +370,7 @@ private class TraversalCountingLinkedList(values: Collection<Int>) : LinkedList<
         val cursor = super.listIterator(index)
         return object : MutableListIterator<Int> by cursor {
             override fun next(): Int = cursor.next().also { steps++ }
+            override fun previous(): Int = cursor.previous().also { reverseSteps++ }
         }
     }
 }

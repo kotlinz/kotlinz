@@ -23,6 +23,13 @@ internal sealed class ChainNode<A>(val size: Int) {
     }
 
     fun iterator(): Iterator<A> = if (offset == 0) values.iterator() else values.listIterator(offset)
+
+    fun <B> foldRight(initial: B, f: (A, B) -> B): B {
+      val iterator = values.listIterator(offset + size)
+      var acc = initial
+      repeat(size) { acc = f(iterator.previous(), acc) }
+      return acc
+    }
   }
   class Concat<A>(val left: ChainNode<A>, val right: ChainNode<A>): ChainNode<A>(Math.addExact(left.size, right.size))
 
