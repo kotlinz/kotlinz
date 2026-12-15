@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.nonemptylist
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
@@ -59,7 +60,20 @@ class NonEmptyListFoldableTest : DescribeSpec({
 
             it("should never be empty") {
                 foldable.isEmpty(nonEmptyListOf(1)) shouldBe false
+            }
+
+            it("should include the head in the length") {
+                foldable.length(nonEmptyListOf(1)) shouldBe 1
                 foldable.length(nonEmptyListOf(1, 2)) shouldBe 2
+            }
+
+            it("should read the length of each shared suffix without folding") {
+                val noFold = object : NonEmptyListFoldable {
+                    override fun <A, B> foldl(initial: B, f: (B, A) -> B, v: K1<NonEmptyList.T, A>): B =
+                        error("Unexpected foldl")
+                }
+
+                nonEmptyListOf(1, 2, 3, 4, 5).extend { noFold.length(it) } shouldBe nonEmptyListOf(5, 4, 3, 2, 1)
             }
         }
 

@@ -13,7 +13,7 @@ kotlin {
 
 dependencies {
     kspTest(project(":lens-processor"))
-    testImplementation(rootProject)
+    testImplementation(project(":"))
     testImplementation("io.kotest:kotest-runner-junit5:6.2.7")
 }
 

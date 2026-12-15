@@ -18,4 +18,5 @@ interface ListKFoldable: Foldable<ListK.T> {
   override fun <A, B> foldr(initial: B, f: (A, B) -> B, v: K1<ListK.T, A>): B = ListK.narrow(v).value.foldRight(initial, f)
   override fun <A> toList(v: K1<ListK.T, A>): List<A> = ListK.narrow(v).value
   override fun <A> length(v: K1<ListK.T, A>): Int = ListK.narrow(v).value.size
+  override fun <A> isEmpty(v: K1<ListK.T, A>): Boolean = ListK.narrow(v).value.isEmpty()
 }

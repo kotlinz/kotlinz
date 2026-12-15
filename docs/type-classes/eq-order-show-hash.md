@@ -157,5 +157,8 @@ check(Order.by(byAge.compare).eqv(User("a", 1), User("b", 1)))
 check(Order.by { a: User, b: User -> Int.order.compare(a.age, b.age) }.max(User("a", 1), User("b", 2)) == User("b", 2))
 ```
 
-`MinMonoid`, `MaxMonoid` and the lattices still rely on `Comparable`, because they are instantiated reflectively
-and cannot receive an `Order` value. Bridge the two with `Order.fromComparable()` and `toComparator()`.
+`MinMonoid<A>` and `MaxMonoid<A>` require `A : Comparable<A>` because they use the natural ordering of values.
+
+Neither built-in lattice requires an ordering. `SetLattice<A>` accepts any element type, including types that
+do not implement `Comparable`. Its join is set union and its meet is intersection. `BooleanLattice` uses
+`||` for join and `&&` for meet.
