@@ -3,26 +3,27 @@ package com.github.kotlinz.kotlinz.data.ior
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.group.Semigroup
+import com.github.kotlinz.kotlinz.type.monad.MonadOps
 
 /**
  * An inclusive-or: a [Left] value, a [Right] value, or [Both] at once.
  *
  * Like [com.github.kotlinz.kotlinz.data.either.Either] but able to carry warnings next to a
- * successful result. Left values are accumulated with a [Semigroup], and computation stops
+ * successful result. Left values are accumulated with a [SemigroupOf] or a [Semigroup] class, and computation stops
  * only on a pure [Left].
  *
- * Instances: [IorFunctor], [IorBifunctor], [IorBifoldable], [IorBitraversable], and — given a Semigroup class for the left
+ * Instances: [IorFunctor], [IorBifunctor], [IorBifoldable], [IorBitraversable], and — given a semigroup for the left
  * type — [IorApplicative], [IorApplicativeOps], [IorMonad], [IorMonadOps].
  *
  * ```kotlin
- * val type = StringMonoid::class.java
- * val f = { x: Int -> Ior.both<StringMonoid, Int>(StringMonoid("f"), x + 1) }
- * Ior.both<StringMonoid, Int>(StringMonoid("a"), 1).bind(type, f) // Both(StringMonoid("af"), 2)
+ * val warnings = SemigroupOf<String> { a, b -> a + b }
+ * Ior.both("a", 1).bind(warnings) { Ior.both("f", it + 1) } // Both("af", 2)
  * ```
  */
 sealed class Ior<A, B>: K2<Ior.T, A, B> {
@@ -53,30 +54,45 @@ sealed class Ior<A, B>: K2<Ior.T, A, B> {
 
     // Monad
     /** Wraps a value in [Right]. */
-    fun <A: Semigroup<*, A>, B> pure(type: Class<A>, v: B): Ior<A, B> = monad(type).pure(v)
+    fun <A: Semigroup<*, A>, B> pure(type: Class<A>, v: B): Ior<A, B> = pure(SemigroupOf.from(type), v)
+    /** Wraps a value in [Right]. */
+    fun <A, B> pure(semigroup: SemigroupOf<A>, v: B): Ior<A, B> = IorInstance(semigroup).pure(v)
     /** Flattens a nested [Ior], accumulating left values. */
-    fun <A: Semigroup<*, A>, B> join(type: Class<A>, v: K1<K1<T, A>, K1<K1<T, A>, B>>): Ior<A, B> = monad(type).join(v)
-    internal fun <A: Semigroup<*, A>> monad(type: Class<A>) = object: IorMonad<A> { override val type = type }
+    fun <A: Semigroup<*, A>, B> join(type: Class<A>, v: K1<K1<T, A>, K1<K1<T, A>, B>>): Ior<A, B> = join(SemigroupOf.from(type), v)
+    /** Flattens a nested [Ior], accumulating left values. */
+    fun <A, B> join(semigroup: SemigroupOf<A>, v: K1<K1<T, A>, K1<K1<T, A>, B>>): Ior<A, B> = IorInstance(semigroup).join(v)
     /** Builds an [Ior] with monad comprehension syntax, accumulating left values. */
-    fun <A: Semigroup<*, A>, B> fx(type: Class<A>, block: suspend MonadScope<K1<T, A>>.() -> B): Ior<A, B> = narrow(monad(type).fx(block))
+    fun <A: Semigroup<*, A>, B> fx(type: Class<A>, block: suspend MonadScope<K1<T, A>>.() -> B): Ior<A, B> = fx(SemigroupOf.from(type), block)
+    /** Builds an [Ior] with monad comprehension syntax, accumulating left values. */
+    fun <A, B> fx(semigroup: SemigroupOf<A>, block: suspend MonadScope<K1<T, A>>.() -> B): Ior<A, B> = narrow(IorInstance(semigroup).fx(block))
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [Ior] values. */
-    fun <S: Semigroup<*, S>, A, B> liftA(type: Class<S>, f: (A) -> B) = applicativeOps(type).liftA(f)
+    fun <S: Semigroup<*, S>, A, B> liftA(type: Class<S>, f: (A) -> B) = liftA(SemigroupOf.from(type), f)
+    /** Lifts a unary function to operate on [Ior] values. */
+    fun <S, A, B> liftA(semigroup: SemigroupOf<S>, f: (A) -> B) = IorInstance(semigroup).liftA(f)
     /** Lifts a binary function to operate on [Ior] values. */
-    fun <S: Semigroup<*, S>, A, B, C> liftA2(type: Class<S>, f: (A, B) -> C) = applicativeOps(type).liftA2(f)
+    fun <S: Semigroup<*, S>, A, B, C> liftA2(type: Class<S>, f: (A, B) -> C) = liftA2(SemigroupOf.from(type), f)
+    /** Lifts a binary function to operate on [Ior] values. */
+    fun <S, A, B, C> liftA2(semigroup: SemigroupOf<S>, f: (A, B) -> C) = IorInstance(semigroup).liftA2(f)
     /** Lifts a ternary function to operate on [Ior] values. */
-    fun <S: Semigroup<*, S>, A, B, C, D> liftA3(type: Class<S>, f: (A, B, C) -> D) = applicativeOps(type).liftA3(f)
-    private fun <S: Semigroup<*, S>> applicativeOps(type: Class<S>) = object: IorApplicativeOps<S> { override val type = type }
+    fun <S: Semigroup<*, S>, A, B, C, D> liftA3(type: Class<S>, f: (A, B, C) -> D) = liftA3(SemigroupOf.from(type), f)
+    /** Lifts a ternary function to operate on [Ior] values. */
+    fun <S, A, B, C, D> liftA3(semigroup: SemigroupOf<S>, f: (A, B, C) -> D) = IorInstance(semigroup).liftA3(f)
 
     // MonadOps
     /** Lifts a unary function using monadic bind. */
-    fun <S: Semigroup<*, S>, A, B> liftM(type: Class<S>, f: (A) -> B) = monadOps(type).liftM(f)
+    fun <S: Semigroup<*, S>, A, B> liftM(type: Class<S>, f: (A) -> B) = liftM(SemigroupOf.from(type), f)
+    /** Lifts a unary function using monadic bind. */
+    fun <S, A, B> liftM(semigroup: SemigroupOf<S>, f: (A) -> B) = IorInstance(semigroup).liftM(f)
     /** Lifts a binary function using monadic bind. */
-    fun <S: Semigroup<*, S>, A, B, C> liftM2(type: Class<S>, f: (A, B) -> C) = monadOps(type).liftM2(f)
+    fun <S: Semigroup<*, S>, A, B, C> liftM2(type: Class<S>, f: (A, B) -> C) = liftM2(SemigroupOf.from(type), f)
+    /** Lifts a binary function using monadic bind. */
+    fun <S, A, B, C> liftM2(semigroup: SemigroupOf<S>, f: (A, B) -> C) = IorInstance(semigroup).liftM2(f)
     /** Lifts a ternary function using monadic bind. */
-    fun <S: Semigroup<*, S>, A, B, C, D> liftM3(type: Class<S>, f: (A, B, C) -> D) = monadOps(type).liftM3(f)
-    private fun <S: Semigroup<*, S>> monadOps(type: Class<S>) = object: IorMonadOps<S> { override val type = type }
+    fun <S: Semigroup<*, S>, A, B, C, D> liftM3(type: Class<S>, f: (A, B, C) -> D) = liftM3(SemigroupOf.from(type), f)
+    /** Lifts a ternary function using monadic bind. */
+    fun <S, A, B, C, D> liftM3(semigroup: SemigroupOf<S>, f: (A, B, C) -> D) = IorInstance(semigroup).liftM3(f)
   }
 
   // Functor
@@ -112,6 +128,12 @@ sealed class Ior<A, B>: K2<Ior.T, A, B> {
 
 // Monad
 /** Applies the function in [f] to the right value, accumulating left values with [type]. */
-fun <A: Semigroup<*, A>, B, C> Ior<A, B>.ap(type: Class<A>, f: Ior<A, (B) -> C>): Ior<A, C> = Ior.monad(type).ap(f, this)
+fun <A: Semigroup<*, A>, B, C> Ior<A, B>.ap(type: Class<A>, f: Ior<A, (B) -> C>): Ior<A, C> = ap(SemigroupOf.from(type), f)
+/** Applies the function in [f] to the right value, accumulating left values with [semigroup]. */
+fun <A, B, C> Ior<A, B>.ap(semigroup: SemigroupOf<A>, f: Ior<A, (B) -> C>): Ior<A, C> = IorInstance(semigroup).ap(f, this)
 /** Sequences with [f], accumulating left values with [type]. */
-fun <A: Semigroup<*, A>, B, C> Ior<A, B>.bind(type: Class<A>, f: (B) -> Ior<A, C>): Ior<A, C> = Ior.monad(type).bind(f, this)
+fun <A: Semigroup<*, A>, B, C> Ior<A, B>.bind(type: Class<A>, f: (B) -> Ior<A, C>): Ior<A, C> = bind(SemigroupOf.from(type), f)
+/** Sequences with [f], accumulating left values with [semigroup]. */
+fun <A, B, C> Ior<A, B>.bind(semigroup: SemigroupOf<A>, f: (B) -> Ior<A, C>): Ior<A, C> = IorInstance(semigroup).bind(f, this)
+
+private class IorInstance<A>(override val semigroup: SemigroupOf<A>): IorApplicativeOpsOf<A>, MonadOps<K1<Ior.T, A>>
