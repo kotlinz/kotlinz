@@ -28,23 +28,17 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
  * @property run parses `input` starting at the given offset.
  */
 class Parser<A> private constructor(
-  private val evaluate: ((String, Int, ParseWork) -> ParseResult<A>)?,
-  private val binding: ParserBind?,
-  private val labeling: ParserLabel<A>? = null,
-  private val alternative: ParserOrElse<A>? = null,
-  private val mapping: ParserMap? = null,
-  private val application: ParserApply? = null,
-  private val repetition: Parser<*>? = null,
-  private val lookahead: ParserLookahead? = null,
-  private val choices: Array<out Parser<A>>? = null,
+  private val operation: ParserOperation<A>,
 ): K1<Parser.T, A> {
-  constructor(run: (String, Int) -> ParseResult<A>): this({ input, position, _ -> run(input, position) }, null)
+  constructor(run: (String, Int) -> ParseResult<A>): this(ParserPrimitive { input, position, _ -> run(input, position) })
 
   @Suppress("UNCHECKED_CAST")
   val run: (String, Int) -> ParseResult<A> = { input, position ->
     ParseWork.withDefaultLimit { work ->
-      work.charge(position) ?: (evaluate?.invoke(input, position, work)
-        ?: runCombinators(this, input, position, work) as ParseResult<A>).materializeDiagnostics()
+      work.charge(position) ?: when (operation) {
+        is ParserPrimitive -> operation.evaluate(input, position, work)
+        is ParserCombinator -> runCombinators(operation, input, position, work) as ParseResult<A>
+      }.materializeDiagnostics()
     }
   }
 
@@ -58,56 +52,51 @@ class Parser<A> private constructor(
     fun <A> narrow(v: K1<T, A>): Parser<A> = v as Parser<A>
 
     @Suppress("UNCHECKED_CAST")
-    internal fun <A, B> bound(source: K1<T, A>, next: (A) -> K1<T, B>): Parser<B> {
-      val binding = ParserBind(source) { value -> narrow(next(value as A)) }
-      return Parser(null, binding)
-    }
+    internal fun <A, B> bound(source: K1<T, A>, next: (A) -> K1<T, B>): Parser<B> =
+      Parser(ParserBind(source) { value -> narrow(next(value as A)) })
 
     internal fun <A> withWork(evaluate: (String, Int, ParseWork) -> ParseResult<A>): Parser<A> =
-      Parser(evaluate, null)
+      Parser(ParserPrimitive(evaluate))
 
     internal fun <A> alternative(left: Parser<A>, right: Parser<A>): Parser<A> =
-      Parser(null, null, alternative = ParserOrElse(left, right))
+      Parser(ParserOrElse(left, right))
 
     @Suppress("UNCHECKED_CAST")
     internal fun <A, B> mapped(source: K1<T, A>, transform: (A) -> B): Parser<B> =
-      Parser(null, null, mapping = ParserMap(source) { transform(it as A) })
+      Parser(ParserMap(source) { transform(it as A) })
 
     @Suppress("UNCHECKED_CAST")
     internal fun <A, B> applied(source: K1<T, A>, argument: (A) -> Parser<B>): Parser<B> =
-      Parser(null, null, application = ParserApply(source) { argument(it as A) })
+      Parser(ParserApply(source) { argument(it as A) })
 
     // Run built-in combinator loops on the same trampoline.
     private fun runCombinators(
-      root: Parser<*>,
+      root: ParserCombinator<*>,
       input: String,
       position: Int,
       work: ParseWork,
     ): ParseResult<Any?> =
-      DeepRecursiveFunction<ParserInvocation, ParseResult<Any?>> { (parser, offset) ->
-        val binding = parser.binding
-        val mapping = parser.mapping
-        val application = parser.application
-        when {
-          binding != null -> runBind(binding, input, offset, work)
-          mapping != null -> when (val result = runNode(narrow(mapping.source), input, offset, work)) {
-            is ParseResult.Success -> ParseResult.Success(mapping.transform(result.value), result.position, result.hint)
+      DeepRecursiveFunction<ParserInvocation, ParseResult<Any?>> { (operation, offset) ->
+        when (operation) {
+          is ParserBind<*> -> runBind(operation, input, offset, work)
+          is ParserMap<*> -> when (val result = runNode(narrow(operation.source), input, offset, work)) {
+            is ParseResult.Success -> ParseResult.Success(operation.transform(result.value), result.position, result.hint)
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
-          application != null -> when (val result = runNode(narrow(application.source), input, offset, work)) {
+          is ParserApply<*> -> when (val result = runNode(narrow(operation.source), input, offset, work)) {
             is ParseResult.Success -> {
-              val next = runNode(application.argument(result.value), input, result.position, work)
+              val next = runNode(operation.argument(result.value), input, result.position, work)
               val diagnostics = ParseDiagnostics()
               diagnostics.record(result.hint)
               diagnostics.finishSequence(next)
             }
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
-          parser.labeling != null -> runLabel(parser.labeling, input, offset, work)
-          parser.lookahead != null -> runLookahead(parser.lookahead, input, offset, work)
-          parser.repetition != null -> runMany(parser.repetition, input, offset, work)
-          parser.choices != null -> runChoice(parser.choices, input, offset, work)
-          else -> runOrElse(checkNotNull(parser.alternative), input, offset, work)
+          is ParserLabel<*> -> runLabel(operation, input, offset, work)
+          is ParserLookahead<*> -> runLookahead(operation, input, offset, work)
+          is ParserMany<*> -> runMany(operation.child, input, offset, work)
+          is ParserChoice<*> -> runChoice(operation.alternatives, input, offset, work)
+          is ParserOrElse<*> -> runOrElse(operation, input, offset, work)
         }
       }(ParserInvocation(root, position))
 
@@ -118,7 +107,10 @@ class Parser<A> private constructor(
       work: ParseWork,
     ): ParseResult<Any?> {
       work.charge(position)?.let { return it }
-      return parser.evaluate?.invoke(input, position, work) ?: callRecursive(ParserInvocation(parser, position))
+      return when (val operation = parser.operation) {
+        is ParserPrimitive -> operation.evaluate(input, position, work)
+        is ParserCombinator -> callRecursive(ParserInvocation(operation, position))
+      }
     }
 
     private suspend fun EvaluationScope.runMany(
@@ -149,7 +141,7 @@ class Parser<A> private constructor(
     }
 
     private suspend fun EvaluationScope.runLookahead(
-      lookahead: ParserLookahead,
+      lookahead: ParserLookahead<*>,
       input: String,
       position: Int,
       work: ParseWork,
@@ -196,8 +188,8 @@ class Parser<A> private constructor(
       var branch: Parser<*> = root.left
       var diagnostics: ParseDiagnostics? = null
       while (true) {
-        val alternative = branch.alternative
-        if (alternative != null) {
+        val alternative = branch.operation
+        if (alternative is ParserOrElse<*>) {
           work.charge(position)?.let { return it }
           pending.addLast(alternative.right)
           branch = alternative.left
@@ -216,7 +208,7 @@ class Parser<A> private constructor(
     }
 
     private suspend fun EvaluationScope.runBind(
-      root: ParserBind,
+      root: ParserBind<*>,
       input: String,
       position: Int,
       work: ParseWork,
@@ -230,8 +222,8 @@ class Parser<A> private constructor(
       var continuing = false
 
       evaluate@ while (true) {
-        val binding = source.binding
-        if (binding != null) {
+        val binding = source.operation
+        if (binding is ParserBind<*>) {
           work.charge(offset)?.let { return it }
           if (continuing) {
             // A bind returned by a continuation has its own hint scope.
@@ -248,7 +240,7 @@ class Parser<A> private constructor(
         if (result is ParseResult.WorkLimitExceeded || result is ParseResult.DepthLimitExceeded) return result
         while (pending.isNotEmpty()) {
           when (val frame = pending.removeLast()) {
-            is ParserBind -> if (result is ParseResult.Success) {
+            is ParserBind<*> -> if (result is ParseResult.Success) {
               diagnostics.record(result.hint)
               if (continuing) diagnostics.discardEclipsed(result.position)
               source = frame.next(result.value)
@@ -276,7 +268,7 @@ class Parser<A> private constructor(
       val names = mutableListOf(root.name)
       var source: Parser<*> = root.source
       while (true) {
-        val labeling = source.labeling ?: break
+        val labeling = source.operation as? ParserLabel<*> ?: break
         work.charge(position)?.let { return it }
         names.add(labeling.name)
         source = labeling.source
@@ -312,7 +304,7 @@ class Parser<A> private constructor(
     fun <A> mzero(): Parser<A> = monad.mzero()
     /** Tries each parser in order and returns the first success. */
     fun <A> choice(vararg parsers: Parser<A>): Parser<A> =
-      Parser(null, null, choices = parsers.copyOf())
+      Parser(ParserChoice(parsers.copyOf()))
 
     // Primitives
     /** Always fails, reporting [expected] at the current offset. */
@@ -337,7 +329,7 @@ class Parser<A> private constructor(
 
     // Repetition
     /** Applies [p] zero or more times; stops at the first failure or at a success that consumes nothing. */
-    fun <A> many(p: Parser<A>): Parser<List<A>> = Parser(null, null, repetition = p)
+    fun <A> many(p: Parser<A>): Parser<List<A>> = Parser(ParserMany(p))
     /** Applies [p] one or more times. */
     fun <A> some(p: Parser<A>): Parser<List<A>> = p bind { a -> many(p) fmap { listOf(a) + it } }
     /** Parses zero or more [p] separated by [sep]. */
@@ -369,14 +361,14 @@ class Parser<A> private constructor(
    * Returns this parser's value at the starting offset, discarding hints on success.
    * Preserves syntax failures and propagates work and depth limit outcomes.
    */
-  fun lookAhead(): Parser<A> = Parser(null, null, lookahead = ParserLookahead(this, null))
+  fun lookAhead(): Parser<A> = Parser(ParserLookahead(this, null))
 
   /**
    * Succeeds with [Unit] at the starting offset when this parser fails with a syntax error.
    * Success carries no hint. If this parser succeeds, reports [expected] at the starting offset.
    * Propagates work and depth limit outcomes.
    */
-  fun notFollowedBy(expected: String): Parser<Unit> = Parser(null, null, lookahead = ParserLookahead(this, expected))
+  fun notFollowedBy(expected: String): Parser<Unit> = Parser(ParserLookahead(this, expected))
 
   private val monad = object: ParserMonadPlus {}
 
@@ -387,7 +379,7 @@ class Parser<A> private constructor(
 
   /** Reports [name] instead of this parser's expectations when it fails without consuming input; an empty name hides them. */
   infix fun label(name: String): Parser<A> =
-    Parser(null, null, labeling = ParserLabel(this, name))
+    Parser(ParserLabel(this, name))
 
   /**
    * Runs the parser from the start of [input]; trailing input is allowed.
@@ -413,18 +405,22 @@ class Parser<A> private constructor(
 
 private typealias EvaluationScope = DeepRecursiveScope<ParserInvocation, ParseResult<Any?>>
 
-private data class ParserInvocation(val parser: Parser<*>, val position: Int)
+private data class ParserInvocation(val operation: ParserCombinator<*>, val position: Int)
 
-private class ParserLabel<A>(val source: Parser<A>, val name: String)
+private sealed interface ParserOperation<A>
+private class ParserPrimitive<A>(val evaluate: (String, Int, ParseWork) -> ParseResult<A>): ParserOperation<A>
 
-private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>)
-
-private class ParserMap(val source: K1<Parser.T, *>, val transform: (Any?) -> Any?)
-private class ParserApply(val source: K1<Parser.T, *>, val argument: (Any?) -> Parser<*>)
-private class ParserLookahead(val source: Parser<*>, val expected: String?)
+private sealed interface ParserCombinator<A>: ParserOperation<A>
+private class ParserLabel<A>(val source: Parser<A>, val name: String): ParserCombinator<A>
+private class ParserOrElse<A>(val left: Parser<A>, val right: Parser<A>): ParserCombinator<A>
+private class ParserMap<A>(val source: K1<Parser.T, *>, val transform: (Any?) -> A): ParserCombinator<A>
+private class ParserApply<A>(val source: K1<Parser.T, *>, val argument: (Any?) -> Parser<A>): ParserCombinator<A>
+private class ParserLookahead<A>(val source: Parser<*>, val expected: String?): ParserCombinator<A>
+private class ParserMany<A>(val child: Parser<A>): ParserCombinator<List<A>>
+private class ParserChoice<A>(val alternatives: Array<out Parser<A>>): ParserCombinator<A>
 
 private sealed interface BindFrame
-private class ParserBind(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<*>): BindFrame
+private class ParserBind<A>(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<A>): ParserCombinator<A>, BindFrame
 private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
 
 private fun ParseDiagnostics.finishSequence(
