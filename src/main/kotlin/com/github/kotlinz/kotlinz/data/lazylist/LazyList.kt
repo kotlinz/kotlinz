@@ -121,11 +121,23 @@ class LazyList<A> private constructor(
   /** Lazily concatenates [other] after this list. */
   operator fun plus(other: LazyList<A>): LazyList<A> = alternative.orElse(this, other)
   /** The first [n] elements. */
-  fun take(n: Int): LazyList<A> = of { if (n <= 0) Cell.Nil() else consOrNil { Cell.Cons(it.head, it.tail.take(n - 1)) } }
+  fun take(n: Int): LazyList<A> =
+    if (n <= 0) empty() else consOrNil { Cell.Cons(it.head, it.tail.take(n - 1)) }
   /** The list without its first [n] elements. */
-  fun drop(n: Int): LazyList<A> = of { dropStep(n) }
+  fun drop(n: Int): LazyList<A> = pending {
+    var current = this@LazyList
+    repeat(n) {
+      when (val cell = readCell(current)) {
+        is Cell.Cons -> current = cell.tail
+        is Cell.Nil -> return@pending cell
+      }
+    }
+    readCell(current)
+  }
   /** The longest prefix whose elements satisfy [p]. */
-  fun takeWhile(p: (A) -> Boolean): LazyList<A> = of { consOrNil { if (p(it.head)) Cell.Cons(it.head, it.tail.takeWhile(p)) else Cell.Nil() } }
+  fun takeWhile(p: (A) -> Boolean): LazyList<A> = consOrNil {
+    if (p(it.head)) Cell.Cons(it.head, it.tail.takeWhile(p)) else Cell.Nil()
+  }
   /** Forces every element into a [List]; only terminates for finite lists. */
   fun toList(): List<A> = asSequence().toList()
   /** Views this list as a Kotlin [Sequence] that forces cells as it is iterated. */
@@ -183,14 +195,12 @@ class LazyList<A> private constructor(
   /** Shows only evaluated cells, ending with `?` for an unevaluated tail or `<cycle>` for a repeated cell. */
   override fun toString(): String = "LazyList(" + evaluatedPrefix().joinToString(", ") + ")"
 
-  private fun consOrNil(f: (Cell.Cons<A>) -> Cell<A>): Cell<A> = when (val s = step) {
-    is Cell.Cons -> f(s)
-    is Cell.Nil -> s
+  private fun consOrNil(f: (Cell.Cons<A>) -> Cell<A>): LazyList<A> = pending {
+    when (val cell = readCell(this@LazyList)) {
+      is Cell.Cons -> f(cell)
+      is Cell.Nil -> cell
+    }
   }
-
-  private fun dropStep(n: Int): Cell<A> = generateSequence(Pair(this, n)) { (list, k) ->
-    if (k > 0) (list.step as? Cell.Cons)?.let { Pair(it.tail, k - 1) } else null
-  }.last().first.step
 
   private fun evaluatedPrefix(): List<String> = buildList {
     val visited = IdentityHashMap<Cell.Cons<A>, Unit>()
