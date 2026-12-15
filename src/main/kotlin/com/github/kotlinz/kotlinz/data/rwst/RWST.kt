@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
@@ -60,9 +61,25 @@ class RWST<F, R, W, S, A>(
         /** Flattens a nested [RWST]. */
         fun <F, R, W: Monoid<*, W>, S, A> join(monad: Monad<F>, type: Class<W>, v: K1<K4<T, F, R, W, S>, K1<K4<T, F, R, W, S>, A>>): RWST<F, R, W, S, A> = join<F, R, W, S, A>(monad, MonoidOf.fromClass(type), v)
         fun <F, R, W, S, A> join(monad: Monad<F>, logMonoid: MonoidOf<W>, v: K1<K4<T, F, R, W, S>, K1<K4<T, F, R, W, S>, A>>): RWST<F, R, W, S, A> = instance<F, R, W, S>(monad, logMonoid).join(v)
-        /** Runs a monad comprehension block in [RWST]. */
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, R, W: Monoid<*, W>, S, A> fx(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K4<T, F, R, W, S>>.() -> A): RWST<F, R, W, S, A> = fx<F, R, W, S, A>(monad, MonoidOf.fromClass(type), block)
+
+        /**
+         * Builds an RWST comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, R, W: Monoid<*, W>, S, A> fxReplay(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K4<T, F, R, W, S>>.() -> A): RWST<F, R, W, S, A> =
+            fxReplay<F, R, W, S, A>(monad, MonoidOf.fromClass(type), block)
+
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, R, W, S, A> fx(monad: Monad<F>, logMonoid: MonoidOf<W>, block: suspend MonadScope<K4<T, F, R, W, S>>.() -> A): RWST<F, R, W, S, A> = narrow(instance<F, R, W, S>(monad, logMonoid).fx(block))
+
+        /**
+         * Builds an RWST comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, R, W, S, A> fxReplay(monad: Monad<F>, logMonoid: MonoidOf<W>, block: suspend MonadScope<K4<T, F, R, W, S>>.() -> A): RWST<F, R, W, S, A> =
+            narrow(instance<F, R, W, S>(monad, logMonoid).fxReplay(block))
 
         // MonadReader
         /** Returns the environment. */

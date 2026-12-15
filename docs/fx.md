@@ -51,6 +51,8 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
 | `RWST.fx`, `AccumT.fx` | `fx` | inner monad followed by `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
 | `IorT.fx` | `fx` | inner monad and semigroup class |
+| `WriterT.fxReplay`, `RWST.fxReplay`, `AccumT.fxReplay` | `fxReplay` | inner monad and a `MonoidOf<W>` dictionary or monoid class |
+| `IorT.fxReplay` | `fxReplay` | inner monad and semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |
@@ -208,7 +210,9 @@ val pairs = ListK.fx {
 check(pairs == listKOf("1x", "1y", "2x", "2y"))
 ```
 
-Code *between* binds therefore runs more than once, so keep side effects out of `fxReplay` blocks:
+Replay can repeat code before and between binds. Keep the block deterministic so each replay reaches the
+same binds for the same history. Express effects through the monad, since external effects such as the
+counter update below can run multiple times:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.ListK
@@ -249,7 +253,8 @@ the transformer's monad instance.
 - **Pick the right variant.** Calling generic `Monad.fx` on a multi-shot monad (for example
   `object : ListKMonad {}.fx { ... }`) does not produce a meaningful result and can fail at runtime with a
   `ClassCastException`. Each companion helper uses the implementation listed above. For `MaybeT`, `EitherT`, `ReaderT`,
-  `StateT`, and `IdentityT`, use `fx` with a single-shot inner monad and `fxReplay` with a branching inner monad.
+  `StateT`, `IdentityT`, `WriterT`, `RWST`, `AccumT`, and `IorT`, use `fx` only when the inner monad calls its
+  callback at most once per bind. Use `fxReplay` with a branching inner monad such as `ListK`.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
 - **The generic `Monad.fx` extension can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block
   inside the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw

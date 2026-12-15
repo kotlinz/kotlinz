@@ -13,4 +13,5 @@ interface ListZipperFoldable: Foldable<ListZipper.T> {
 
   override fun <A> toList(v: K1<ListZipper.T, A>): List<A> = ListZipper.narrow(v).toList()
   override fun <A> length(v: K1<ListZipper.T, A>): Int = ListZipper.narrow(v).size
+  override fun <A> isEmpty(v: K1<ListZipper.T, A>): Boolean = false
 }

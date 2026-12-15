@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
@@ -55,9 +56,25 @@ class AccumT<F, W, A>(
         /** Flattens a nested [AccumT]. */
         fun <F, W: Monoid<*, W>, A> join(monad: Monad<F>, type: Class<W>, v: K1<K2<T, F, W>, K1<K2<T, F, W>, A>>): AccumT<F, W, A> = join(monad, MonoidOf.fromClass(type), v)
         fun <F, W, A> join(monad: Monad<F>, logMonoid: MonoidOf<W>, v: K1<K2<T, F, W>, K1<K2<T, F, W>, A>>): AccumT<F, W, A> = instance(monad, logMonoid).join(v)
-        /** Runs a monad comprehension block in [AccumT]. */
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, W: Monoid<*, W>, A> fx(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): AccumT<F, W, A> = fx(monad, MonoidOf.fromClass(type), block)
+
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, W, A> fx(monad: Monad<F>, logMonoid: MonoidOf<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): AccumT<F, W, A> = narrow(instance(monad, logMonoid).fx(block))
+
+        /**
+         * Builds an AccumT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, W: Monoid<*, W>, A> fxReplay(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): AccumT<F, W, A> =
+            fxReplay(monad, MonoidOf.fromClass(type), block)
+
+        /**
+         * Builds an AccumT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, W, A> fxReplay(monad: Monad<F>, logMonoid: MonoidOf<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): AccumT<F, W, A> =
+            narrow(instance(monad, logMonoid).fxReplay(block))
 
         // Primitives
         /** Returns everything accumulated so far. */

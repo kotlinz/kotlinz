@@ -32,6 +32,11 @@ data class User(val name: String, val active: Boolean) {
 }
 
 @GenerateLenses
+data class Item(val id: Int, val name: String) {
+  fun copy(name: String, id: Int): Item = error("Unexpected custom copy for $name ($id)")
+}
+
+@GenerateLenses
 data class Coordinates(val x: Int, @get:JvmName("getUppercaseX") val X: Int)
 
 class GeneratedLensTest : FunSpec({
@@ -49,6 +54,13 @@ class GeneratedLensTest : FunSpec({
 
     check(original.copy(name = "Bob") == User("Bob", false))
     check(UserLenses.name.set("Bob")(original) == User("Bob", true))
+  }
+
+  test("generated setters use the data class copy when an overload reorders parameters") {
+    val original = Item(1, "A")
+
+    check(ItemLenses.id.set(2)(original) == Item(2, "A"))
+    check(ItemLenses.name.set("B")(original) == Item(1, "B"))
   }
 
   test("generated lenses compose with a list traversal and preserve other fields") {

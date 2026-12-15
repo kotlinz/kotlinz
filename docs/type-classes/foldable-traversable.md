@@ -38,7 +38,11 @@ check(tupleFoldable.foldl(0, Int::plus, Tuple2("tag", 2)) == 2)
 ```
 
 Generic code can call `toList`, `length` and `isEmpty` through a `Foldable` instance, passing the
-value as an argument. The following types also provide direct members for these operations:
+value as an argument. The default `length` throws `ArithmeticException` if the count exceeds
+`Int.MAX_VALUE`. The default `isEmpty` visits every element without counting, so it also works
+for larger finite structures.
+
+The following types also provide direct members for these operations:
 
 | Concrete type | Direct members |
 | --- | --- |

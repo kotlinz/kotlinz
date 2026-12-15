@@ -49,6 +49,49 @@ class LazyListTest : DescribeSpec({
         }
 
         context("deep transformations") {
+            it("should evaluate 100,000 takes without forcing the source tail") {
+                val source = LazyList.cons(1) { error("Unexpected tail evaluation") }
+                val result = (1..100_000).fold(source) { list, _ -> list.take(1) }
+
+                result.head() shouldBe Maybe.Just(1)
+            }
+
+            it("should evaluate 100,000 takeWhile calls without forcing the source tail") {
+                val source = LazyList.cons(1) { error("Unexpected tail evaluation") }
+                val result = (1..100_000).fold(source) { list, _ -> list.takeWhile { true } }
+
+                result.head() shouldBe Maybe.Just(1)
+            }
+
+            it("should evaluate 100,000 zero drops without forcing the source tail") {
+                val source = LazyList.cons(1) { error("Unexpected tail evaluation") }
+                val result = (1..100_000).fold(source) { list, _ -> list.drop(0) }
+
+                result.head() shouldBe Maybe.Just(1)
+            }
+
+            it("should skip the source when taking zero elements") {
+                LazyList.defer<Int> { error("Unexpected source evaluation") }.take(0).isEmpty().shouldBeTrue()
+            }
+
+            it("should evaluate prefix predicates once in order and stop at the first rejection") {
+                val calls = mutableListOf<String>()
+                val prefix = xs.takeWhile {
+                    calls.add("inner $it")
+                    it < 2
+                }
+                val result = prefix.take(3).drop(0).takeWhile {
+                    calls.add("outer $it")
+                    true
+                }
+
+                calls shouldBe emptyList<String>()
+                result.toList() shouldBe listOf(1)
+                prefix.toList() shouldBe listOf(1)
+                result.head() shouldBe Maybe.Just(1)
+                calls shouldBe listOf("inner 1", "outer 1", "inner 2")
+            }
+
             it("should evaluate 100,000 maps and memoize intermediate cells") {
                 var calls = 0
                 val prefix = lazyListOf(0) fmap { calls++; it + 1 }
