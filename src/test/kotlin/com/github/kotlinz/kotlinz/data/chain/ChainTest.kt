@@ -49,15 +49,39 @@ class ChainTest : DescribeSpec({
         }
 
         context("as Foldable and Traversable") {
+            val foldable = object : ChainFoldable {}
             val maybe = object : MaybeApplicative {}
             val positive = { x: Int -> if (x > 0) Maybe.Just(x) else Maybe.None<Int>() }
 
-            it("should satisfy foldable laws") { FoldableLaw(object : ChainFoldable {}).assertSatisfyingFoldableLaw(xs) }
+            it("should satisfy foldable laws") { FoldableLaw(foldable).assertSatisfyingFoldableLaw(xs) }
             it("should satisfy traversable laws") { TraversableLaw(object : ChainTraversable {}).assertSatisfyingTraversableLaw(xs, positive) { listKOf(it, -it) } }
             it("should fold") {
                 xs.foldl("") { acc, x -> acc + x } shouldBe "123"
                 xs.foldr("") { x, acc -> acc + x } shouldBe "321"
                 xs.foldMap(SumMonoid::class.java) { SumMonoid(it) } shouldBe SumMonoid(6)
+            }
+            it("should read only the first element for firstOrNone") {
+                val values = CountingList()
+                val leaf = Chain.fromList(values)
+
+                foldable.firstOrNone(leaf + leaf) shouldBe Maybe.Just(0)
+                foldable.firstOrNone(chainOf(null, 1)) shouldBe Maybe.Just<Int?>(null)
+                values.reads shouldBe 1
+            }
+            it("should stop reading at the first Just even when it contains null") {
+                val values = CountingList()
+                val result = foldable.firstMap(Chain.fromList(values)) {
+                    if (it == 2) Maybe.Just<String?>(null) else Maybe.None()
+                }
+
+                result shouldBe Maybe.Just<String?>(null)
+                values.reads shouldBe 3
+            }
+            it("should return None for empty chains and unsuccessful searches") {
+                val empty = Chain.empty<Int>()
+                foldable.firstOrNone(empty) shouldBe Maybe.None()
+                foldable.firstMap(empty, positive) shouldBe Maybe.None()
+                foldable.firstMap(chainOf(-1, 0), positive) shouldBe Maybe.None()
             }
             it("should traverse and sequence") {
                 xs.traverse(maybe, positive) shouldBe Maybe.Just(xs)
