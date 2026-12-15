@@ -10,4 +10,5 @@ interface NonEmptyMapFoldable<K>: Foldable<K1<NonEmptyMap.T, K>> {
   override fun <A, B> foldr(initial: B, f: (A, B) -> B, v: K1<K1<NonEmptyMap.T, K>, A>): B = toList(v).foldRight(initial, f)
   override fun <A> toList(v: K1<K1<NonEmptyMap.T, K>, A>): List<A> = NonEmptyMap.narrow(v).toMap().values.toList()
   override fun <A> length(v: K1<K1<NonEmptyMap.T, K>, A>): Int = NonEmptyMap.narrow(v).size
+  override fun <A> isEmpty(v: K1<K1<NonEmptyMap.T, K>, A>): Boolean = false
 }
