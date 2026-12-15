@@ -38,7 +38,7 @@ data class ParseError(val position: Int, val expected: Set<String>) {
 
     val before = input.take(position)
     val line = before.count { it == '\n' } + 1
-    val column = position - (before.lastIndexOf('\n') + 1) + 1
+    val column = position.toLong() - before.lastIndexOf('\n')
     return "line $line, column $column: expected $expectations"
   }
 }

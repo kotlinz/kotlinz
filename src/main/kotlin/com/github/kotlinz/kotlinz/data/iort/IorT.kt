@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
@@ -46,8 +47,15 @@ class IorT<F, A: Semigroup<*, A>, B>(val monad: Monad<F>, val type: Class<A>, va
         fun <F, A: Semigroup<*, A>, B> pure(monad: Monad<F>, type: Class<A>, v: B): IorT<F, A, B> = instance(monad, type).pure(v)
         /** Flattens a nested [IorT], accumulating left values. */
         fun <F, A: Semigroup<*, A>, B> join(monad: Monad<F>, type: Class<A>, v: K1<K2<T, F, A>, K1<K2<T, F, A>, B>>): IorT<F, A, B> = instance(monad, type).join(v)
-        /** Runs a monad comprehension block in [IorT]. */
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, A: Semigroup<*, A>, B> fx(monad: Monad<F>, type: Class<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = narrow(instance(monad, type).fx(block))
+
+        /**
+         * Builds an IorT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, A: Semigroup<*, A>, B> fxReplay(monad: Monad<F>, type: Class<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> =
+            narrow(instance(monad, type).fxReplay(block))
 
         // MonadError
         /** Creates a stopped computation holding only the left value [e]. */

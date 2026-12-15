@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadError
@@ -101,8 +102,16 @@ class WriterT<F, W, A> internal constructor(
         fun <F, W, A> join(monad: Monad<F>, logMonoid: MonoidOf<W>, v: K1<K2<T, F, W>, K1<K2<T, F, W>, A>>): WriterT<F, W, A> =
             WriterTInstance(monad, logMonoid).join(v)
 
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, W, A> fx(monad: Monad<F>, logMonoid: MonoidOf<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): WriterT<F, W, A> =
             narrow(instance(monad, logMonoid).fx(block))
+
+        /**
+         * Builds a WriterT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, W, A> fxReplay(monad: Monad<F>, logMonoid: MonoidOf<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): WriterT<F, W, A> =
+            narrow(instance(monad, logMonoid).fxReplay(block))
 
         fun <F, W, A> writer(monad: Monad<F>, logMonoid: MonoidOf<W>, v: Pair<A, W>): WriterT<F, W, A> =
             WriterT(monad, logMonoid, monad.pure(v))
@@ -124,8 +133,15 @@ class WriterT<F, W, A> internal constructor(
         fun <F, W: Monoid<*, W>, A> pure(monad: Monad<F>, type: Class<W>, v: A): WriterT<F, W, A> = instance(monad, type).pure(v)
         /** Flattens a nested [WriterT], combining logs. */
         fun <F, W: Monoid<*, W>, A> join(monad: Monad<F>, type: Class<W>, v: K1<K2<T, F, W>, K1<K2<T, F, W>, A>>): WriterT<F, W, A> = instance(monad, type).join(v)
-        /** Runs a monad comprehension block in the [WriterT] monad. */
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, W: Monoid<*, W>, A> fx(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): WriterT<F, W, A> = narrow(instance(monad, type).fx(block))
+
+        /**
+         * Builds a WriterT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, W: Monoid<*, W>, A> fxReplay(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): WriterT<F, W, A> =
+            narrow(instance(monad, type).fxReplay(block))
 
         // MonadWriter
         /** Creates a [WriterT] from a `(value, log)` pair. */

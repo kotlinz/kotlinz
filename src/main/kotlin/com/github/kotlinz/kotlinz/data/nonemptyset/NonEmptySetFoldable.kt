@@ -9,4 +9,5 @@ interface NonEmptySetFoldable: Foldable<NonEmptySet.T> {
   override fun <A, B> foldr(initial: B, f: (A, B) -> B, v: K1<NonEmptySet.T, A>): B = toList(v).foldRight(initial, f)
   override fun <A> toList(v: K1<NonEmptySet.T, A>): List<A> = NonEmptySet.narrow(v).toSet().toList()
   override fun <A> length(v: K1<NonEmptySet.T, A>): Int = NonEmptySet.narrow(v).size
+  override fun <A> isEmpty(v: K1<NonEmptySet.T, A>): Boolean = false
 }
