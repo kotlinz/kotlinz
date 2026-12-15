@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
+import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
@@ -44,8 +45,15 @@ class AccumT<F, W: Monoid<*, W>, A>(val monad: Monad<F>, val type: Class<W>, val
         fun <F, W: Monoid<*, W>, A> pure(monad: Monad<F>, type: Class<W>, v: A): AccumT<F, W, A> = instance(monad, type).pure(v)
         /** Flattens a nested [AccumT]. */
         fun <F, W: Monoid<*, W>, A> join(monad: Monad<F>, type: Class<W>, v: K1<K2<T, F, W>, K1<K2<T, F, W>, A>>): AccumT<F, W, A> = instance(monad, type).join(v)
-        /** Runs a monad comprehension block in [AccumT]. */
+        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
         fun <F, W: Monoid<*, W>, A> fx(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): AccumT<F, W, A> = narrow(instance(monad, type).fx(block))
+
+        /**
+         * Builds an AccumT comprehension over a branching base monad.
+         * The block is replayed for each bound value, so keep it deterministic and free of side effects outside the monad.
+         */
+        fun <F, W: Monoid<*, W>, A> fxReplay(monad: Monad<F>, type: Class<W>, block: suspend MonadScope<K2<T, F, W>>.() -> A): AccumT<F, W, A> =
+            narrow(instance(monad, type).fxReplay(block))
 
         // Primitives
         /** Returns everything accumulated so far. */
