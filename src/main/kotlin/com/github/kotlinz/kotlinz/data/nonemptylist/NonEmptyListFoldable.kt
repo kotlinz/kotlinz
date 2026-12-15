@@ -21,5 +21,6 @@ interface NonEmptyListFoldable: Foldable<NonEmptyList.T> {
   }
 
   override fun <A> toList(v: K1<NonEmptyList.T, A>): List<A> = NonEmptyList.narrow(v).toList()
+  override fun <A> length(v: K1<NonEmptyList.T, A>): Int = 1 + NonEmptyList.narrow(v).tail.size
   override fun <A> isEmpty(v: K1<NonEmptyList.T, A>): Boolean = false
 }
