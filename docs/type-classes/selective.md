@@ -21,13 +21,14 @@ the function to `a`. `branch`, `ifS` and `whenS` are derived from `select`.
 | Instance | Behavior of a skipped effect |
 |---|---|
 | `MaybeSelective`, `EitherSelective<L>` | not run (via `MonadSelective`) |
-| `ValidatedSelective<E>` | not run, so its errors are **not** accumulated |
+| `ValidatedSelective<E>`, `ValidatedSelectiveOf<E>` | skipped errors are **not** accumulated |
 | `ConstSelective<S>` | always "run": every possible effect is collected into the monoid (static analysis) |
 | `FreeSelectiveSelective` | recorded in the program; see [Category theory](../category-theory.md) |
 | any monad | mix in `MonadSelective`, e.g. `object : MonadSelective<K1<State.T, Int>>, StateMonad<Int> {}` |
 
-`Maybe` and `Either` have `select` and `ifS` on their companions; `Validated.select` and `Const.select` take the
-(semi)group class first. The other combinators are on the instance interfaces.
+`Maybe` and `Either` have `select` and `ifS` on their companions. `Const.select` takes the monoid
+class first. `Validated.select` accepts either a class token or a semigroup dictionary as its first argument.
+The other combinators are available on the instances.
 
 ## Maybe and Either
 
@@ -52,7 +53,10 @@ check(Either.ifS(Either.Right<String, Boolean>(true), Either.Right(1), Either.Le
 ## Validated: skipped effects do not report errors
 
 With `Validated`, an `Invalid` condition or a `Valid(Right)` skips the function effect, so its errors are not
-accumulated. Only a `Valid(Left)` condition reaches (and reports) the second effect:
+accumulated. Only a `Valid(Left)` condition reaches the function effect.
+
+When `E` implements `Semigroup<*, E>`, pass a `Class<E>` token to `Validated.select(type, fab, fn)`.
+This overload uses `ValidatedSelective<E>`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
@@ -66,6 +70,35 @@ check(Validated.select(type, Validated.valid(Either.Right<Int, Int>(1)), failing
 check(Validated.select(type, Validated.valid(Either.Left<Int, Int>(1)), failing) == Validated.invalid<StringMonoid, Int>(StringMonoid("fn failed")))
 check(Validated.select(type, Validated.invalid<StringMonoid, Either<Int, Int>>(StringMonoid("cond failed")), failing) ==
   Validated.invalid<StringMonoid, Int>(StringMonoid("cond failed")))
+```
+
+For ordinary error types such as `List<String>`, pass a `SemigroupOf<E>` dictionary to
+`Validated.select(semigroup, fab, fn)`. This overload uses `ValidatedSelectiveOf<E>`, so `E` need not
+implement `Semigroup`. For `ifS`, pass the dictionary to the `ValidatedSelectiveOf` constructor.
+
+Here, pickup needs no delivery address. Both `select` and `ifS` skip the address error for pickup,
+while choosing delivery reports it.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
+import com.github.kotlinz.kotlinz.data.validated.Validated
+import com.github.kotlinz.kotlinz.data.validated.ValidatedSelectiveOf
+
+val errors = SemigroupOf<List<String>> { a, b -> a + b }
+val selective = ValidatedSelectiveOf(errors)
+val pickup = selective.pure("Pickup")
+val missing = listOf("Address required")
+val address = Validated.invalid<List<String>, String>(missing)
+val requireAddress = Validated.invalid<List<String>, (Unit) -> String>(missing)
+
+val collect = selective.pure<Either<Unit, String>>(Either.Right("Pickup"))
+val deliver = selective.pure<Either<Unit, String>>(Either.Left(Unit))
+check(Validated.select(errors, collect, requireAddress) == pickup)
+check(Validated.select(errors, deliver, requireAddress) == address)
+
+check(selective.ifS(selective.pure(false), address, pickup) == pickup)
+check(selective.ifS(selective.pure(true), address, pickup) == address)
 ```
 
 ## Const: inspecting every possible effect

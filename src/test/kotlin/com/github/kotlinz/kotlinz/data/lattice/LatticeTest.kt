@@ -29,6 +29,14 @@ class LatticeTest : DescribeSpec({
         val a = setOf(1, 2).toLattice()
         val b = setOf(2, 3).toLattice()
         it("should satisfy laws") { law.assertSatisfyingLatticeLaw(a, b, setOf(3, 4).toLattice()) }
+        it("should join and meet sets of non-comparable elements") {
+            data class Key(val id: Int)
+
+            val left = SetLattice(setOf(Key(1), Key(2)))
+            val right = SetLattice(setOf(Key(2), Key(3)))
+            left.join(left, right).value shouldBe setOf(Key(1), Key(2), Key(3))
+            left.meet(left, right).value shouldBe setOf(Key(2))
+        }
         it("should join with union") { JoinSemilattice.join(clazz, a, b) shouldBe setOf(1, 2, 3).toLattice() }
         it("should meet with intersection") { MeetSemilattice.meet(clazz, a, b) shouldBe setOf(2).toLattice() }
     }

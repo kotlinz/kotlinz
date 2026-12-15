@@ -46,8 +46,13 @@ interface Foldable<T> {
   fun <A> toList(v: K1<T, A>): List<A> = buildList {
     foldl(Unit, { _, a -> add(a) }, v)
   }
-  /** Counts the elements. */
-  fun <A> length(v: K1<T, A>): Int = foldl(0, { acc: Int, _: A -> acc + 1 }, v)
-  /** Returns true when there are no elements. */
-  fun <A> isEmpty(v: K1<T, A>): Boolean = length(v) == 0
+
+  /**
+   * Counts the elements.
+   * @throws ArithmeticException if the count exceeds [Int.MAX_VALUE].
+   */
+  fun <A> length(v: K1<T, A>): Int = foldl(0, { acc, _ -> Math.incrementExact(acc) }, v)
+
+  /** Returns true when there are no elements. The default visits every element without counting. */
+  fun <A> isEmpty(v: K1<T, A>): Boolean = foldl(true, { _, _ -> false }, v)
 }

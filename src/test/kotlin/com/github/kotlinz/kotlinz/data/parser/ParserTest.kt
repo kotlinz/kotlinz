@@ -285,6 +285,21 @@ class ParserTest : DescribeSpec({
         }
 
         context("many") {
+            it("should charge a custom parser once per attempt inside a repeated choice") {
+                val offsets = mutableListOf<Int>()
+                val custom = Parser<Char> { _, position ->
+                    offsets.add(position)
+                    ParseResult.Failure(ParseError(position, setOf("custom")))
+                }
+                val parser = Parser.many(Parser.choice(a, custom))
+
+                parser.parse("a", workLimit = 5) shouldBe ParseResult.WorkLimitExceeded(1, 5)
+                offsets shouldBe emptyList<Int>()
+                parser.parse("a", workLimit = 6) shouldBe
+                    ParseResult.Success(listOf('a'), 1, ParseError(1, setOf("'a'", "custom")))
+                offsets shouldBe listOf(1)
+            }
+
             it("should parse deeply nested repetition constructed by a bind continuation") {
                 val open = Parser.char('(')
                 val close = Parser.char(')')
@@ -714,6 +729,12 @@ class ParserTest : DescribeSpec({
 
             it("should describe errors with line and column") {
                 ParseError(4, setOf("'a'", "'b'")).describe("xy\nzw") shouldBe "line 2, column 2: expected 'a' or 'b'"
+            }
+
+            it("should describe a failure at the maximum starting offset without overflowing the column") {
+                val result = Parser.anyChar().run("", Int.MAX_VALUE) as ParseResult.Failure
+
+                result.error.describe("") shouldBe "line 1, column 2147483648: expected any character"
             }
 
             it("should describe a failure at a negative starting offset") {

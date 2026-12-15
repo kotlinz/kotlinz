@@ -54,11 +54,12 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
       return
     }
 
-    val constructorNames = constructor.parameters.mapNotNull { it.name?.asString() }.toSet()
-    val properties = model.declarations.filterIsInstance<KSPropertyDeclaration>()
-      .filter { it.simpleName.asString() in constructorNames && it.isAccessible() }.toList()
+    val propertiesByName = model.declarations.filterIsInstance<KSPropertyDeclaration>()
+      .filter { it.isAccessible() }.associateBy { it.simpleName.asString() }
+    val properties = constructor.parameters.mapNotNull { propertiesByName[it.name?.asString()] }
+    val useNamedArguments = properties.size != constructor.parameters.size
     val suppliedNames = properties.map { it.simpleName.asString() }.toSet()
-    if (suppliedNames.isNotEmpty() && suppliedNames != constructorNames && model.hasCopyOverload(suppliedNames)) {
+    if (useNamedArguments && suppliedNames.isNotEmpty() && model.hasCopyOverload(suppliedNames)) {
       environment.logger.error(
         "@GenerateLenses cannot disambiguate a copy overload with inaccessible constructor properties.",
         model,
@@ -68,7 +69,9 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     val visibility = if ((scopes + constructor).any { it.getVisibility() == Visibility.INTERNAL }) "internal" else "public"
     val sourceType = (packageName.split('.').filter { it.isNotEmpty() } + names).joinToString(".") { it.escaped() }
     environment.codeGenerator.createNewFile(Dependencies(false, file), packageName, objectName)
-      .bufferedWriter().use { it.write(renderLenses(packageName, objectName, sourceType, visibility, properties)) }
+      .bufferedWriter().use {
+        it.write(renderLenses(packageName, objectName, sourceType, visibility, properties, useNamedArguments))
+      }
   }
 
   private val generatedNames = mutableSetOf<String>()
@@ -88,6 +91,7 @@ private fun renderLenses(
   sourceType: String,
   visibility: String,
   properties: List<KSPropertyDeclaration>,
+  useNamedArguments: Boolean,
 ): String = buildString {
   if (packageName.isNotEmpty()) {
     appendLine("package " + packageName.split('.').joinToString(".") { it.escaped() })
@@ -111,7 +115,8 @@ private fun renderLenses(
     appendLine("      source.copy(")
     members.forEach { argument ->
       val value = if (argument == member) "value" else "source.$argument"
-      appendLine("        $argument = $value,")
+      val prefix = if (useNamedArguments) "$argument = " else ""
+      appendLine("        $prefix$value,")
     }
     appendLine("      )")
     appendLine("    },")

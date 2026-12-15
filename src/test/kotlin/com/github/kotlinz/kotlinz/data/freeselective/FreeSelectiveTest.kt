@@ -45,6 +45,9 @@ private fun lowerMaybe(v: K1<*, *>): Maybe<*> {
     return Maybe.narrow((v as FreeSelective<Maybe.T, Any?>).retract(object : MaybeSelective {}))
 }
 
+private fun <F, X, Y, A> rebuild(step: FreeSelective.Select<F, X, Y, A>): FreeSelective<F, A> =
+    FreeSelective.Select(step.condition, step.effect, step.combine)
+
 private fun <L, R> left(v: L): Either<L, R> = Either.Left(v)
 private fun <L, R> right(v: R): Either<L, R> = Either.Right(v)
 
@@ -86,6 +89,25 @@ class FreeSelectiveTest : DescribeSpec({
                 Maybe.narrow(program.foldMap(config(mapOf("verbose" to "no")), object : MaybeSelective {})) shouldBe Maybe.Just("quiet")
                 Maybe.narrow(program.foldMap(config(mapOf("verbose" to "yes", "log" to "on")), object : MaybeSelective {})) shouldBe Maybe.Just("on")
                 Maybe.narrow(program.foldMap(config(mapOf("verbose" to "yes")), object : MaybeSelective {})) shouldBe Maybe.None<String>()
+            }
+
+            it("should only run handler maps when the outer Maybe condition is Left") {
+                var calls = 0
+                val handler = lift(Maybe.Just(40)).fmap { value ->
+                    calls++
+                    { input: Int -> value + input }
+                }
+                val nestedHandler = selective.select(lift(Maybe.Just(left<Unit, (Int) -> Int>(Unit))),
+                    handler.fmap { function -> { _: Unit -> function } })
+
+                fun apply(condition: Maybe<Either<Int, Int>>) =
+                    lowerMaybe(selective.select(lift(condition), nestedHandler))
+
+                apply(Maybe.Just(right(42))) shouldBe Maybe.Just(42)
+                apply(Maybe.None()) shouldBe Maybe.None<Int>()
+                calls shouldBe 0
+                apply(Maybe.Just(left(2))) shouldBe Maybe.Just(42)
+                calls shouldBe 1
             }
 
             it("should translate a discarded Maybe branch eagerly") {
@@ -142,9 +164,74 @@ class FreeSelectiveTest : DescribeSpec({
                 }
             }
 
+            it("should hoist and interpret deep left-associated applications in effect order") {
+                val count = 50_000
+                val start = Read("start") { 0 }
+                val increments = List(count) { index -> Read(index.toString()) { { n: Int -> n + 1 } } }
+                val deepProgram = increments.fold(FreeSelective.lift(start)) { accumulated, instruction ->
+                    s.ap(FreeSelective.lift(instruction), accumulated)
+                }
+                val skipped = Read("skipped") { { _: Unit -> -1 } }
+                val branched = s.select(deepProgram.fmap { right<Unit, Int>(it) }, FreeSelective.lift(skipped))
+                val expectedOrder = increments.asReversed() + listOf(start, skipped)
+
+                val translated = mutableListOf<Read<*>>()
+                val translation = object : NaturalTransformation<Read.T, Maybe.T> {
+                    override fun <A> invoke(fa: K1<Read.T, A>): Maybe<A> {
+                        val instruction = fa as Read<A>
+                        translated.add(instruction)
+                        return if (instruction === skipped) Maybe.None() else Maybe.Just(instruction.parse(""))
+                    }
+                }
+                val target = object : MaybeSelective {}
+
+                val lastStep = deepProgram as FreeSelective.Select<Read.T, *, *, Int>
+                lastStep.effect shouldBe start
+                rebuild(lastStep).foldMap(translation, target) shouldBe Maybe.Just(count)
+                translated shouldBe expectedOrder.dropLast(1)
+                translated.clear()
+
+                branched.effects() shouldBe expectedOrder
+                branched.foldMap(translation, target) shouldBe Maybe.Just(count)
+                translated shouldBe expectedOrder
+                translated.clear()
+
+                val hoisted = branched.hoist(translation)
+                translated shouldBe expectedOrder
+                hoisted.retract(target) shouldBe Maybe.Just(count)
+            }
+
+            it("should support exhaustive matching and expose the last instruction of a composed program") {
+                val condition = read("condition") { left<Unit, Int>(Unit) }
+                val handler = Read("handler") { { _: Unit -> 20 } }
+                val composed = s.select(condition, FreeSelective.lift(handler)).fmap { it + 2 }
+
+                fun lastEffect(program: FreeSelective<Read.T, Int>): K1<Read.T, *>? = when (program) {
+                    is FreeSelective.Pure -> null
+                    is FreeSelective.Select<Read.T, *, *, *> -> program.effect
+                }
+
+                lastEffect(FreeSelective.pure(0)) shouldBe null
+                lastEffect(composed) shouldBe handler
+                val rebuilt = rebuild(composed as FreeSelective.Select<Read.T, *, *, Int>)
+                rebuilt.effects() shouldBe composed.effects()
+                rebuilt.foldMap(config(mapOf("condition" to "", "handler" to "")), object : MaybeSelective {}) shouldBe Maybe.Just(22)
+            }
+
             it("should hoist into another functor") {
                 val hoisted = program.hoist(config(mapOf("verbose" to "yes", "log" to "on")))
                 Maybe.narrow(hoisted.retract(object : MaybeSelective {})) shouldBe Maybe.Just("on")
+            }
+
+            it("should fold a deep map chain rebuilt from its public Select properties") {
+                val count = 50_000
+                val deepProgram = (1..count).fold(read("start", String::toInt)) { program, _ ->
+                    program.fmap { it + 1 }
+                }.fmap { "result=${it * 2}" }
+                val rebuilt = rebuild(deepProgram as FreeSelective.Select<Read.T, *, *, String>)
+
+                rebuilt.foldMap(config(mapOf("start" to "3")), object : MaybeSelective {}) shouldBe
+                    Maybe.Just("result=${(3 + count) * 2}")
             }
 
             it("should treat lifted instructions as necessary") {
