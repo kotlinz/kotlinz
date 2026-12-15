@@ -85,7 +85,7 @@ See [Data types](../data-types.md).
 | `Maybe` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `Alternative`, `MonadPlus`, `MonadFix`, `Selective`, `Align`, `Zip`, `Witherable` |
 | `Either<L, _>` | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `MonadError<L>`, `Selective`, `Bifunctor`, `Bitraversable`, `Witherable` (monoidal `L`) |
 | `Try` | ✓ | ✓ | ✓ | ✓ | ✓ | | `Eq`, `Show`, `Hash` | `MonadError<Throwable>` |
-| `Validated<E, _>` * | ✓ | ✓ | | | | | ✓ | `ValidatedApplicative` and `ValidatedSelective` require a `Class<E>` token for an error type implementing `Semigroup`. `ValidatedApplicativeOf` accumulates errors with a `SemigroupOf<E>` dictionary, such as `SemigroupOf<List<String>>` for `List<String>` errors (see the [example](../data-types.md#validated)). Also provides `Bifunctor` and `Bitraversable`. |
+| `Validated<E, _>` * | ✓ | ✓ | | | | | ✓ | `ValidatedApplicative` and `ValidatedSelective` require a `Class<E>` token for an error type implementing `Semigroup`. `ValidatedApplicativeOf` and [`ValidatedSelectiveOf`](selective.md#validated-skipped-effects-do-not-report-errors) accept a `SemigroupOf<E>` dictionary, such as `SemigroupOf<List<String>>` for `List<String>` errors (see the [example](../data-types.md#validated)). Also provides `Bifunctor` and `Bitraversable`. |
 | `Ior<A, _>` * | ✓ | ✓ | ✓ | | | | ✓ | `Bifunctor`, `Bitraversable` |
 | `Eval` | ✓ | ✓ | ✓ | | | ✓ | | `MonadRec`, `MonadFix` |
 | `Reader<R, _>` | ✓ | ✓ | ✓ | | | | | `MonadReader<R>`, `MonadFix`, `Distributive`, `Representable<R>` |
