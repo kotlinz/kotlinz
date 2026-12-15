@@ -716,6 +716,12 @@ class ParserTest : DescribeSpec({
                 ParseError(4, setOf("'a'", "'b'")).describe("xy\nzw") shouldBe "line 2, column 2: expected 'a' or 'b'"
             }
 
+            it("should describe a failure at the maximum starting offset without overflowing the column") {
+                val result = Parser.anyChar().run("", Int.MAX_VALUE) as ParseResult.Failure
+
+                result.error.describe("") shouldBe "line 1, column 2147483648: expected any character"
+            }
+
             it("should describe a failure at a negative starting offset") {
                 val input = "a"
                 val result = Parser.char('a').run(input, -2) as ParseResult.Failure
