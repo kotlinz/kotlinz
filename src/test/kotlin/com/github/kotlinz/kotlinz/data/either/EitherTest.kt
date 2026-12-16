@@ -23,6 +23,50 @@ class EitherTest : DescribeSpec({
             }
         }
 
+        context("pure and join") {
+            it("should wrap a value in Right and flatten nested successes") {
+                val success = Either.pure<String, Int>(42)
+
+                success shouldBe Either.Right<String, Int>(42)
+                Either.join<String, Int>(Either.Right(success)) shouldBe success
+            }
+
+            it("should preserve errors from either layer") {
+                val inner = Either.Left<String, Int>("inner")
+
+                Either.join<String, Int>(Either.Right(inner)) shouldBe inner
+                Either.join<String, Int>(Either.Left("outer")) shouldBe Either.Left<String, Int>("outer")
+            }
+        }
+
+        context("monadic lifting") {
+            val first = Either.pure<String, Int>(1)
+            val second = Either.pure<String, Int>(2)
+            val third = Either.pure<String, Int>(3)
+
+            it("should apply lifted functions to Right values in argument order") {
+                Either.liftM<String, Int, String> { "value=$it" }(first) shouldBe Either.Right<String, String>("value=1")
+                Either.liftM2<String, Int, Int, Int> { a, b -> a - b }(first, second) shouldBe Either.Right<String, Int>(-1)
+                Either.liftM3<String, Int, Int, Int, String> { a, b, c -> "$a$b$c" }(first, second, third) shouldBe
+                    Either.Right<String, String>("123")
+            }
+
+            it("should return the first Left without applying the lifted function") {
+                val invalid = Either.Left<String, Int>("invalid value")
+                val missing = Either.Left<String, Int>("missing value")
+                val liftOne = Either.liftM<String, Int, Int> { error("unexpected application") }
+                val liftTwo = Either.liftM2<String, Int, Int, Int> { _, _ -> error("unexpected application") }
+                val liftThree = Either.liftM3<String, Int, Int, Int, Int> { _, _, _ -> error("unexpected application") }
+
+                liftOne(invalid) shouldBe invalid
+                liftTwo(invalid, missing) shouldBe invalid
+                liftTwo(first, missing) shouldBe missing
+                liftThree(invalid, missing, third) shouldBe invalid
+                liftThree(first, invalid, missing) shouldBe invalid
+                liftThree(first, second, missing) shouldBe missing
+            }
+        }
+
         context("bind") {
             it("should return the continuation's result after a Right") {
                 val input = Either.Right<String, Int>(21)
