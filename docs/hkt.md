@@ -218,9 +218,30 @@ for the full list of instances.
 ## Known limitations of the encoding
 
 - `narrow` is an unchecked cast. It is safe only as long as each tag has exactly one implementing class.
-- Type parameters of `K1` are invariant, so `Maybe.Just<Int>` is not a `K1<Maybe.T, Int>` in every position where
-  Kotlin cannot infer the expected type. Annotate the type argument (`listKOf<K1<Maybe.T, Int>>(...)`) or widen with
-  `as Maybe<Int>` when inference fails.
 - Generic signatures get verbose (`K1<K1<Either.T, L>, R>`); prefer the narrowed member and companion helpers in
   application code.
 - Monoid lookup through `Class<M>` uses reflection and requires a public no-argument constructor.
+
+### Invariant containers
+
+A `Maybe.Just<Int>` is a `Maybe<Int>`, which implements `K1<Maybe.T, Int>`. You can assign it directly.
+But `ListK<A>` is invariant in `A`, so an existing `ListK<Maybe.Just<Int>>` cannot be assigned to
+`ListK<K1<Maybe.T, Int>>`. The same restriction applies to `ListK<Maybe<Int>>`.
+Specify the desired element type when constructing the list:
+
+```kotlin
+import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.listKOf
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
+
+fun main() {
+    val direct: K1<Maybe.T, Int> = Maybe.Just(1)
+
+    val inferred = listKOf(Maybe.Just(1)) // ListK<Maybe.Just<Int>>
+    // val invalid: ListK<K1<Maybe.T, Int>> = inferred // Type mismatch
+
+    val values = listKOf<K1<Maybe.T, Int>>(Maybe.Just(1))
+    check(values.value.single() == direct)
+}
+```

@@ -1,5 +1,7 @@
 package com.github.kotlinz.kotlinz.data.listk
 
+import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.MonadLaw
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -7,6 +9,13 @@ import io.kotest.matchers.shouldBe
 
 class ListKTest : DescribeSpec({
     describe("ListK") {
+        it("should accept Just as a K1 element when constructing a ListK") {
+            val direct: K1<Maybe.T, Int> = Maybe.Just(1)
+            val values = listKOf<K1<Maybe.T, Int>>(Maybe.Just(1))
+
+            values.value.single() shouldBe direct
+        }
+
         context("as a read-only snapshot") {
             val constructors: Map<String, (List<Int?>) -> ListK<Int?>> = mapOf(
                 "construction" to { ListK(value = it) },
