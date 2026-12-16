@@ -37,8 +37,12 @@ class MonoidOf<A> private constructor(
 
     // The legacy JVM constructors erased the self-bound on the log type.
     @Suppress("UNCHECKED_CAST")
-    internal fun <A> fromLegacyClass(type: Class<A>): MonoidOf<A> =
-      fromClass(type as Class<LegacyMonoid>) as MonoidOf<A>
+    internal fun <A> fromLegacyClass(type: Class<A>): MonoidOf<A> {
+      require(Monoid::class.java.isAssignableFrom(type)) {
+        "Log class ${type.name} must implement Monoid. Supply a MonoidOf dictionary for plain log types."
+      }
+      return fromClass(type as Class<LegacyMonoid>) as MonoidOf<A>
+    }
   }
 
   // Invariant
