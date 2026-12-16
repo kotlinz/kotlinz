@@ -73,6 +73,12 @@ class FoldTest : DescribeSpec({
 
     context("running") {
       it("should scan every prefix") { Fold.list<Int>().scan(listOf(1, 2)) shouldBe listOf(emptyList(), listOf(1), listOf(1, 2)) }
+
+      it("should extract each prefix before the next in-place update") {
+        val sizes = Fold.of(mutableListOf<Int>(), { s, a: Int -> s.apply { add(a) } }) { it.size }
+        sizes.scan(listOf(1, 2)) shouldBe listOf(0, 1, 2)
+      }
+
       it("should fold of a custom state") { Fold.of("", { s, a: Int -> s + a }) { it.length }.run(listOf(12, 3)) shouldBe 3 }
       it("should handle long inputs") { Fold.list<Int>().run(List(100_000) { it }).size shouldBe 100_000 }
     }
