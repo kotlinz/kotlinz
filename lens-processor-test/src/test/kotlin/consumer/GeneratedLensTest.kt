@@ -32,6 +32,11 @@ data class User(val name: String, val active: Boolean) {
 }
 
 @GenerateLenses
+data class Account(val id: Int, private val secret: String) {
+  fun copy(id: String): Account = Account(id.toInt(), secret)
+}
+
+@GenerateLenses
 data class Item(val id: Int, val name: String) {
   fun copy(name: String, id: Int): Item = error("Unexpected custom copy for $name ($id)")
 }
@@ -54,6 +59,12 @@ class GeneratedLensTest : FunSpec({
 
     check(original.copy(name = "Bob") == User("Bob", false))
     check(UserLenses.name.set("Bob")(original) == User("Bob", true))
+  }
+
+  test("generated setters ignore incompatible copy overloads and preserve private fields") {
+    val original = Account(1, "secret")
+
+    check(AccountLenses.id.set(2)(original) == Account(2, "secret"))
   }
 
   test("generated setters use the data class copy when an overload reorders parameters") {
