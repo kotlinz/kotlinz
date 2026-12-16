@@ -27,7 +27,7 @@ interface Bifoldable<T> {
    * @param type the monoid class; it must have a no-arg constructor.
    */
   fun <A, B, M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (A) -> M, g: (B) -> M, v: K2<T, A, B>): M =
-    bifoldMap(MonoidOf.from(type), f, g, v)
+    bifoldMap(MonoidOf.forReduction(type), f, g, v)
 
   /** Maps each side with [f] or [g] and combines the results in left-fold order using [monoid]. */
   fun <A, B, M> bifoldMap(monoid: MonoidOf<M>, f: (A) -> M, g: (B) -> M, v: K2<T, A, B>): M =

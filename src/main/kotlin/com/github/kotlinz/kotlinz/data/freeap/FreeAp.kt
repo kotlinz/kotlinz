@@ -103,8 +103,7 @@ sealed class FreeAp<F, A>: K2<FreeAp.T, F, A> {
 
   /** Statically folds every instruction into the monoid [type] via [nt], without running the program. */
   fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M {
-    val monoid = type.getConstructor().newInstance()
-    val applicative = ConstApplicative.from(MonoidOf(monoid.mzero(), monoid::op))
+    val applicative = ConstApplicative.from(MonoidOf.forReduction(type))
     return Const.narrow(foldMap(nt, applicative)).value
   }
 
