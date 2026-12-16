@@ -212,9 +212,52 @@ class ListTTest : DescribeSpec({
                 ListK.narrow(branchingStream(base).toList()).value shouldBe listOf(listOf(1, 2), listOf(1, 3, 4), emptyList())
             }
 
+            it("should keep pending transformations independent across base branches") {
+                val base = BranchingMonadRec
+                val stream = (branchingStream(base) bind { ListT.fromList(base, listOf(it, -it)) }) fmap { it * 10 }
+
+                ListK.narrow(stream.toList()).value shouldBe listOf(
+                    listOf(10, -10, 20, -20), listOf(10, -10, 30, -30, 40, -40), emptyList()
+                )
+            }
+
             it("should collect independent branches with MonadRec") {
                 ListK.narrow(branchingStream(BranchingMonadRec).toList()).value shouldBe
                     listOf(listOf(1, 2), listOf(1, 3, 4), emptyList())
+            }
+        }
+
+        context("deep transformations with MonadRec") {
+            val base = object : IdentityMonadRec {}
+
+            it("should collect a singleton after 100,000 mappings") {
+                val stream = (1..100_000).fold(ListT.pure(base, 0)) { xs, _ -> xs fmap { it + 1 } }
+
+                observe(stream) shouldBe listOf(100_000)
+            }
+
+            it("should collect a singleton after 100,000 nonempty binds") {
+                val stream = (1..100_000).fold(ListT.pure(base, 0)) { xs, _ ->
+                    xs bind { ListT.pure(base, it + 1) }
+                }
+
+                observe(stream) shouldBe listOf(100_000)
+            }
+
+            it("should run only the effects needed for the first transformed result") {
+                val log = mutableListOf<Int>()
+                val eval = object : EvalMonadRec {}
+                fun tick(n: Int) = ListT.defer(eval) { ListT.lift(eval, Eval.later { log += n; n }) }
+                val source = (tick(1) concat tick(2)) fmap { it.toString() }
+                val stream = (source bind { tick(it.toInt() * 10) concat tick(-1) }) fmap { it + 1 }
+
+                log shouldBe emptyList<Int>()
+                val first = Eval.narrow(stream.take(1).toList())
+                log shouldBe emptyList<Int>()
+                first.value shouldBe listOf(11)
+                log shouldBe listOf(1, 10)
+                Eval.narrow(stream.toList()).value shouldBe listOf(11, 0, 21, 0)
+                log shouldBe listOf(1, 10, 1, 10, -1, 2, 20, -1)
             }
         }
 
