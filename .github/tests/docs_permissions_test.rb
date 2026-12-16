@@ -1,4 +1,5 @@
 require 'yaml'
+require_relative 'checkout_credentials'
 
 workflow_path = ARGV.fetch(0, File.expand_path('../workflows/docs.yml', __dir__))
 workflow = YAML.safe_load_file(workflow_path)
@@ -7,6 +8,8 @@ build = jobs.fetch('build')
 deploy = jobs.fetch('deploy')
 build_permissions = build.fetch('permissions', workflow['permissions'])
 deploy_permissions = deploy['permissions']
+
+check_checkout_credentials(build.fetch('steps'))
 
 unless build_permissions == { 'contents' => 'read' }
   abort 'The docs build must have only contents: read.'
