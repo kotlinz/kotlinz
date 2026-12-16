@@ -2,24 +2,19 @@ package com.github.kotlinz.kotlinz.data.trying
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.coroutines.startCoroutine
+import com.github.kotlinz.kotlinz.syntax.runFx
 
 internal fun <A> tryFx(block: suspend MonadScope<Try.T>.() -> A): Try<A> =
-  TryFxCoroutine<A>().run(block)
+  TryFxScope().run(block)
 
-private class TryFxCoroutine<A> : MonadScope<Try.T>, Continuation<A> {
-  private var result: Result<A>? = null
+private class TryFxScope : MonadScope<Try.T> {
   private var firstFailure: Throwable? = null
   private val shortCircuit = FailedTryBind()
-  override val context = EmptyCoroutineContext
 
-  fun run(block: suspend MonadScope<Try.T>.() -> A): Try<A> =
+  fun <A> run(block: suspend MonadScope<Try.T>.() -> A): Try<A> =
     try {
       Try.of {
-        block.startCoroutine(this, this)
-        checkNotNull(result).getOrThrow().also {
+        runFx(block).also {
           if (firstFailure != null) throw shortCircuit
         }
       }
@@ -27,10 +22,6 @@ private class TryFxCoroutine<A> : MonadScope<Try.T>, Continuation<A> {
       if (signal !== shortCircuit) throw signal
       Try.Failure(checkNotNull(firstFailure))
     }
-
-  override fun resumeWith(result: Result<A>) {
-    this.result = result
-  }
 
   override suspend fun <B> K1<Try.T, B>.bind(): B = when (val value = Try.narrow(this)) {
     is Try.Success -> value.value
