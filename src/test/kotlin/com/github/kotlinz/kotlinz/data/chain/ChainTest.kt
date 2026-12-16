@@ -36,6 +36,13 @@ class ChainTest : DescribeSpec({
                 (xs fmap { it * 2 }) shouldBe chainOf(2, 4, 6)
                 (chainOf(1, 2) ap chainOf({ x: Int -> x + 1 }, { x: Int -> x * 2 })) shouldBe chainOf(2, 3, 2, 4)
             }
+            it("should skip the function source when applying to an empty chain") {
+                val functions = TraversalCountingLinkedList(listOf({ x: Int -> x + 1 }))
+
+                (Chain.empty<Int>() ap functions.toChain()) shouldBe Chain.empty<Int>()
+                functions.iteratorStarts shouldBe 0
+                functions.indexedReads shouldBe 0
+            }
         }
 
         context("as Monad") {
@@ -350,7 +357,7 @@ private class CountingList : AbstractList<Int>() {
     }
 }
 
-private class TraversalCountingLinkedList(values: Collection<Int>) : LinkedList<Int>(values) {
+private class TraversalCountingLinkedList<A>(values: Collection<A>) : LinkedList<A>(values) {
     var steps = 0
         private set
     var reverseSteps = 0
@@ -360,17 +367,17 @@ private class TraversalCountingLinkedList(values: Collection<Int>) : LinkedList<
     var indexedReads = 0
         private set
 
-    override fun get(index: Int): Int {
+    override fun get(index: Int): A {
         indexedReads++
         return super.get(index)
     }
 
-    override fun listIterator(index: Int): MutableListIterator<Int> {
+    override fun listIterator(index: Int): MutableListIterator<A> {
         iteratorStarts++
         val cursor = super.listIterator(index)
-        return object : MutableListIterator<Int> by cursor {
-            override fun next(): Int = cursor.next().also { steps++ }
-            override fun previous(): Int = cursor.previous().also { reverseSteps++ }
+        return object : MutableListIterator<A> by cursor {
+            override fun next(): A = cursor.next().also { steps++ }
+            override fun previous(): A = cursor.previous().also { reverseSteps++ }
         }
     }
 }
