@@ -36,7 +36,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Eval.fx`, `Function0.fx` | Synchronous `runFx` | |
 | `Maybe.fx` | Maybe-specific | |
 | `Either.fx` | Either-specific | |
-| `Try.fx` | Dedicated `TryFx` runner (`tryFx`) | |
+| `Try.fx` | Shared synchronous `runFx` with `TryFxScope` | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | Synchronous `runFx` | |
 | `Gen.fx` | Synchronous `runFx` | |
@@ -61,10 +61,15 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 respectively. Broad catch clauses around a bind can intercept the internal signal. If the block returns
 normally after catching it, the result is still `None` or the first `Left`.
 
-On a failed bind, the `Try.fx` runner throws an internal `Throwable` at `.bind()` and records the original
-error. A surrounding `finally` runs during unwinding. A `catch (e: Throwable)` can intercept the internal
-signal and execute recovery code, but if the block returns a value, `Try.fx` still returns the recorded
-`Failure`. The generic `Monad.fx` extension suspends at `.bind()` and resumes through the monad's success
+`Try.fx` runs the block immediately inside `Try.of`. An uncaught `Exception` becomes a `Failure`, while
+an `Error` thrown by the block propagates. Binding an existing `Try.Failure` preserves its cause even
+when that cause is an `Error`.
+
+On the first failed bind, `TryFxScope` records the cause and throws an internal `Throwable` to unwind
+the block. A surrounding `finally` runs. If a `catch (e: Throwable)` intercepts the signal and returns
+a value, or another bind fails in `catch` or `finally`, `Try.fx` still returns the first `Failure`.
+
+The generic `Monad.fx` extension suspends at `.bind()` and resumes through the monad's success
 callback. With a `TryMonad` instance, a failed bind skips that callback, leaving the block suspended and its
 surrounding `finally` unexecuted.
 
@@ -124,7 +129,7 @@ Both `RWS.fx` and `RWST.fx` support plain log values such as `List<String>` thro
 
 ## Lazy monads
 
-The companion helpers marked synchronous `runFx` evaluate each bound computation directly at its
+The lazy companion helpers marked synchronous `runFx` evaluate each bound computation directly at its
 `.bind()` call when the enclosing computation runs. An exception from that evaluation is thrown at
 the call, so a surrounding `catch` can recover and `finally` runs whether the exception is caught or
 propagates.
