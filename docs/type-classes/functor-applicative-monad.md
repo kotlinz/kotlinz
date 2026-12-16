@@ -1,9 +1,11 @@
 # Functor, Applicative, Monad (and Comonad)
 
-This page covers the core chain `Invariant → Functor → Apply → Applicative → FlatMap → Monad`, its extensions
-(`Alternative`, `MonadPlus`, `MonadZip`, `MonadRec`, `MonadFix`, `ApplicativeOps`, `MonadOps`), indexed monads
-(`IxFunctor`, `IxApplicative`, `IxMonad`) and the dual `Copointed → Comonad`. `Selective`, which sits between
-`Applicative` and `Monad`, has its own page: [Selective](selective.md).
+The hierarchy starts with `Invariant → Functor → Apply`. Both `Applicative` and `FlatMap` extend `Apply`.
+`Applicative` also extends `Pointed`, which declares `pure`. `Monad` extends both `Applicative` and `FlatMap`.
+
+This page also covers extensions (`Alternative`, `MonadPlus`, `MonadZip`, `MonadRec`, `MonadFix`, `ApplicativeOps`,
+`MonadOps`), indexed monads (`IxFunctor`, `IxApplicative`, `IxMonad`) and the dual `Copointed → Comonad`.
+[Selective](selective.md) extends `Applicative` with conditional execution and has its own page.
 
 ## Invariant and Functor
 
@@ -86,8 +88,20 @@ interface FlatMap<T>: Apply<T> {
 interface Monad<T>: FlatMap<T>, Applicative<T>
 ```
 
-`bind` sequences dependent computations. Instances implement `join` (and usually override `bind`). `MonadOps`
-adds `liftM`, `liftM2`, `liftM3`. For longer chains, use [`fx`](../fx.md).
+To implement these interfaces directly, provide the following methods:
+
+| Interface | Required methods |
+| --- | --- |
+| `Apply<T>` | `fmap`, `ap` |
+| `Applicative<T>` | `fmap`, `ap`, `pure` |
+| `FlatMap<T>` | `fmap`, `ap`, `join` |
+| `Monad<T>` | `fmap`, `ap`, `pure`, `join` |
+
+Once the `Apply` operations are in place, `FlatMap` needs only `join` to derive `bind`.
+The default `bind` sequences dependent computations by mapping `f` over `v` and flattening the result.
+`Monad` inherits this implementation. You can override it for efficiency or stack safety.
+
+`MonadOps` adds `liftM`, `liftM2`, `liftM3`. For longer chains, use [`fx`](../fx.md).
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.maybe.Maybe

@@ -7,8 +7,8 @@ import com.github.kotlinz.kotlinz.type.applicative.Apply
  * An [Apply] whose next computation may depend on the result of the previous one. It is a [Monad]
  * without `pure`.
  *
- * Minimal definition is [join]; [bind] is derived from it but may be overridden for efficiency
- * or stack safety.
+ * Implement the [Apply] operations `fmap` and `ap`, then provide [join] to flatten nested values.
+ * The default [bind] calls `join(fmap(f, v))` and may be overridden for efficiency or stack safety.
  *
  * Laws:
  * - Associativity: `bind(g, bind(f, m)) == bind({ a -> bind(g, f(a)) }, m)`
