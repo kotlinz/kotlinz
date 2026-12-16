@@ -43,7 +43,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
 | `Parser.fx` | Dedicated `ParserFx` runner | |
 | `Writer.fx` | `fx` | `MonoidOf<W>` dictionary or monoid class |
-| `Tuple2.fx` | `fx` | monoid class |
+| `Tuple2.fx` | `fx` | `MonoidOf<S>` dictionary or monoid class |
 | `RWS.fx` | Synchronous `runFx` | `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
 | `Ior.fx` | `fx` | semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |

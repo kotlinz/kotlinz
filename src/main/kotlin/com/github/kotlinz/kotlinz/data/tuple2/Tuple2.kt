@@ -7,12 +7,13 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
+import com.github.kotlinz.kotlinz.type.monad.Monad
 
 /**
  * A pair of values `(first, second)` encoded as a higher-kinded type.
  *
  * `Tuple2<S, A>` is a functor and comonad in its second component; the first component acts as an
- * environment. When `S` is a [com.github.kotlinz.kotlinz.type.group.Monoid] it is also a writer-like
+ * environment. Given a [MonoidOf] dictionary or a [Monoid] class it is also a writer-like
  * monad that accumulates `first`. Use it when you need a pair that participates in type class code.
  *
  * Instances: [Tuple2Functor], [Tuple2Copointed], [Tuple2Comonad], [Tuple2Bifunctor], [Tuple2Bifoldable], [Tuple2Bitraversable] and, for a
@@ -40,6 +41,15 @@ data class Tuple2<A, B>(val first: A, val second: B): K2<Tuple2.T, A, B> {
     private val bitraversable = object: Tuple2Bitraversable {}
 
     // Monad
+    /** Builds a writer-like monad that combines first components using [monoid]. */
+    fun <S> instance(monoid: MonoidOf<S>): Monad<K1<T, S>> = Tuple2Instance(monoid)
+    /** Pairs [v] with the identity of [monoid]. */
+    fun <S, A> pure(monoid: MonoidOf<S>, v: A): Tuple2<S, A> = Tuple2Instance(monoid).pure(v)
+    /** Combines the outer first component with the inner one using [monoid]. */
+    fun <S, A> join(monoid: MonoidOf<S>, v: K1<K1<T, S>, K1<K1<T, S>, A>>): Tuple2<S, A> = Tuple2Instance(monoid).join(v)
+    /** Accumulates first components in binding order using [monoid]. */
+    fun <S, A> fx(monoid: MonoidOf<S>, block: suspend MonadScope<K1<T, S>>.() -> A): Tuple2<S, A> = narrow(instance(monoid).fx(block))
+
     /** Wraps [v] with the empty monoid value as first component. */
     fun <S: Monoid<*, S>, A> pure(type: Class<S>, v: A): Tuple2<S, A> = monad(type).pure(v)
     /** Flattens a nested tuple, combining both first components. */
@@ -106,6 +116,11 @@ data class Tuple2<A, B>(val first: A, val second: B): K2<Tuple2.T, A, B> {
 }
 
 // Monad
+/** Applies [f], combining its first component before the receiver's using [monoid]. */
+fun <S, A, B> Tuple2<S, A>.ap(monoid: MonoidOf<S>, f: Tuple2<S, (A) -> B>): Tuple2<S, B> = Tuple2Instance(monoid).ap(f, this)
+/** Sequences [f], combining the receiver's first component before the result's using [monoid]. */
+fun <S, A, B> Tuple2<S, A>.bind(monoid: MonoidOf<S>, f: (A) -> Tuple2<S, B>): Tuple2<S, B> = Tuple2Instance(monoid).bind(f, this)
+
 /** Applies the function in [f], combining first components. */
 fun <S: Monoid<*, S>, A, B> Tuple2<S, A>.ap(type: Class<S>, f: Tuple2<S, (A) -> B>): Tuple2<S, B> = Tuple2.monad(type).ap(f, this)
 /** Sequences [f], combining first components. */
