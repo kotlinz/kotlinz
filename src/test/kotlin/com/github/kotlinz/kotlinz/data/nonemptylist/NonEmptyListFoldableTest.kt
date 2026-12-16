@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.nonemptylist
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoid.toStringMonoid
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
@@ -15,6 +16,10 @@ class NonEmptyListFoldableTest : DescribeSpec({
         context("as Foldable") {
             val foldable = object : NonEmptyListFoldable {}
             val law = FoldableLaw(foldable)
+            val noFold = object : NonEmptyListFoldable {
+                override fun <A, B> foldl(initial: B, f: (B, A) -> B, v: K1<NonEmptyList.T, A>): B =
+                    error("Unexpected foldl")
+            }
 
             it("should satisfy laws with multiple elements") { law.assertSatisfyingFoldableLaw(nonEmptyListOf(1, 2, 3)) }
             it("should satisfy laws with single element") { law.assertSatisfyingFoldableLaw(nonEmptyListOf(1)) }
@@ -67,12 +72,39 @@ class NonEmptyListFoldableTest : DescribeSpec({
                 foldable.length(nonEmptyListOf(1, 2)) shouldBe 2
             }
 
-            it("should read the length of each shared suffix without folding") {
-                val noFold = object : NonEmptyListFoldable {
-                    override fun <A, B> foldl(initial: B, f: (B, A) -> B, v: K1<NonEmptyList.T, A>): B =
-                        error("Unexpected foldl")
+            it("should read every suffix head without folding, including a null head") {
+                val heads = nonEmptyListOf(1, null, 3).extend { noFold.firstOrNone(it) }
+                heads shouldBe nonEmptyListOf<Maybe<Int?>>(Maybe.Just(1), Maybe.Just(null), Maybe.Just(3))
+            }
+
+            it("should stop at a successful head without folding") {
+                noFold.firstMap(nonEmptyListOf(1, 2)) {
+                    if (it != 1) error("Unexpected tail element")
+                    Maybe.Just(it)
+                } shouldBe Maybe.Just(1)
+            }
+
+            it("should map in order until the first Just, even when it contains null") {
+                val visits = mutableListOf<Int?>()
+                val result = noFold.firstMap(nonEmptyListOf(1, 2, null, 4)) {
+                    visits.add(it)
+                    if (it == null) Maybe.Just<String?>(null) else Maybe.None()
                 }
 
+                result shouldBe Maybe.Just<String?>(null)
+                visits shouldBe listOf(1, 2, null)
+            }
+
+            it("should visit all elements in order when none match") {
+                val visits = mutableListOf<Int>()
+                noFold.firstMap(nonEmptyListOf(1, 2, 3)) {
+                    visits.add(it)
+                    Maybe.None<Int>()
+                } shouldBe Maybe.None<Int>()
+                visits shouldBe listOf(1, 2, 3)
+            }
+
+            it("should read the length of each shared suffix without folding") {
                 nonEmptyListOf(1, 2, 3, 4, 5).extend { noFold.length(it) } shouldBe nonEmptyListOf(5, 4, 3, 2, 1)
             }
         }
