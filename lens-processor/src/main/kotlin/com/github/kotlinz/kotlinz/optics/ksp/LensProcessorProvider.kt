@@ -55,7 +55,8 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     }
 
     val propertiesByName = model.declarations.filterIsInstance<KSPropertyDeclaration>()
-      .filter { it.isAccessible() }.associateBy { it.simpleName.asString() }
+      .filter { it.extensionReceiver == null && it.isAccessible() }
+      .associateBy { it.simpleName.asString() }
     val properties = constructor.parameters.mapNotNull { propertiesByName[it.name?.asString()] }
     val useNamedArguments = properties.size != constructor.parameters.size
     val suppliedNames = properties.map { it.simpleName.asString() }.toSet()
