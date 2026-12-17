@@ -16,6 +16,19 @@ class FlatMapTest : DescribeSpec({
     describe("FlatMap") {
         val half = { n: Int -> if (n % 2 == 0) Maybe.Just(n / 2) else Maybe.None() }
 
+        it("should derive bind from fmap and join without pure") {
+            val flatMap = MinimalFlatMap()
+            flatMap.bind(half, Maybe.Just(8)) shouldBe Maybe.Just(4)
+            flatMap.bind(half, Maybe.None<Int>()) shouldBe Maybe.None<Int>()
+        }
+
+        it("should inherit bind when a Monad adds pure to FlatMap") {
+            val monad = object : MinimalFlatMap(), Monad<Maybe.T> {
+                override fun <A> pure(v: A) = Maybe.Just(v)
+            }
+            monad.bind(half, monad.pure(8)) shouldBe Maybe.Just(4)
+        }
+
         it("should be a supertype of Monad usable without pure") {
             val flatMap: FlatMap<Maybe.T> = object : MaybeMonad {}
             halveTwice(flatMap, half, Maybe.Just(8)) shouldBe Maybe.Just(2)
@@ -35,3 +48,11 @@ class FlatMapTest : DescribeSpec({
         }
     }
 })
+
+private open class MinimalFlatMap : FlatMap<Maybe.T> {
+    private val maybe = object : MaybeMonad {}
+
+    override fun <A, B> fmap(f: (A) -> B, v: K1<Maybe.T, A>) = maybe.fmap(f, v)
+    override fun <A, B> ap(f: K1<Maybe.T, (A) -> B>, v: K1<Maybe.T, A>) = maybe.ap(f, v)
+    override fun <A> join(v: K1<Maybe.T, K1<Maybe.T, A>>) = maybe.join(v)
+}
