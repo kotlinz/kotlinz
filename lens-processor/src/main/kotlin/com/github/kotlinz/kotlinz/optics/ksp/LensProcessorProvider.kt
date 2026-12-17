@@ -10,6 +10,8 @@ import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
+import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
 import com.google.devtools.ksp.symbol.Visibility
@@ -58,8 +60,7 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
       .filter { it.isAccessible() }.associateBy { it.simpleName.asString() }
     val properties = constructor.parameters.mapNotNull { propertiesByName[it.name?.asString()] }
     val useNamedArguments = properties.size != constructor.parameters.size
-    val suppliedNames = properties.map { it.simpleName.asString() }.toSet()
-    if (useNamedArguments && suppliedNames.isNotEmpty() && model.hasCopyOverload(suppliedNames)) {
+    if (useNamedArguments && properties.isNotEmpty() && model.hasCopyOverload(properties)) {
       environment.logger.error(
         "@GenerateLenses cannot disambiguate a copy overload with inaccessible constructor properties.",
         model,
@@ -77,13 +78,25 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
   private val generatedNames = mutableSetOf<String>()
 }
 
-private fun KSClassDeclaration.hasCopyOverload(suppliedNames: Set<String>): Boolean =
-  getAllFunctions().any { function ->
+private fun KSClassDeclaration.hasCopyOverload(properties: List<KSPropertyDeclaration>): Boolean {
+  val arguments = properties.associateBy { it.simpleName.asString() }
+  return getAllFunctions().any { function ->
     function.simpleName.asString() == "copy" && function.origin != Origin.SYNTHETIC &&
       function.extensionReceiver == null && function.isAccessible() &&
-      function.parameters.mapNotNull { it.name?.asString() }.containsAll(suppliedNames) &&
-      function.parameters.all { it.name?.asString() in suppliedNames || it.hasDefault || it.isVararg }
+      function.parameters.mapNotNull { it.name?.asString() }.containsAll(arguments.keys) &&
+      function.parameters.all { parameter ->
+        val argument = arguments[parameter.name?.asString()]
+        if (argument == null) parameter.hasDefault || parameter.isVararg
+        else parameter.type.resolve().accepts(argument.type.resolve())
+      }
   }
+}
+
+private fun KSType.accepts(argument: KSType): Boolean =
+  isError || argument.isError || isAssignableFrom(argument) || containsTypeParameter()
+
+private fun KSType.containsTypeParameter(): Boolean =
+  declaration is KSTypeParameter || arguments.any { it.type?.resolve()?.containsTypeParameter() == true }
 
 private fun renderLenses(
   packageName: String,
