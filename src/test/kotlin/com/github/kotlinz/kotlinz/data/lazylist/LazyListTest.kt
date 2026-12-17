@@ -34,8 +34,29 @@ class LazyListTest : DescribeSpec({
             it("should satisfy laws") {
                 law.assertSatisfyingApplicativeLaw(xs, 1, lazyListOf({ x: Int -> x + 1 }), lazyListOf({ x: Int -> x * 2 }, { x: Int -> x - 1 }), { x: Int -> x * 3 })
             }
-            it("should apply every function to every value") {
+            it("should apply each function to all values in order") {
                 (lazyListOf(1, 2) ap lazyListOf({ x: Int -> x + 1 }, { x: Int -> x * 2 })) shouldBe lazyListOf(2, 3, 2, 4)
+            }
+            it("should stop at the first function when values are empty") {
+                val calls = mutableListOf<String>()
+                val functions = LazyList.defer {
+                    calls.add("functions")
+                    LazyList.iterate<(Int) -> Int>({ it + 1 }) { error("Unexpected function tail evaluation") }
+                }
+                val values = LazyList.defer {
+                    calls.add("values")
+                    LazyList.empty<Int>()
+                }
+
+                val result = values ap functions
+                calls shouldBe emptyList<String>()
+                result.isEmpty().shouldBeTrue()
+                calls shouldBe listOf("functions", "values")
+            }
+            it("should leave values unevaluated when functions are empty") {
+                val values = LazyList.defer<Int> { error("Unexpected value evaluation") }
+
+                (values ap LazyList.empty<(Int) -> Int>()).isEmpty().shouldBeTrue()
             }
         }
 
