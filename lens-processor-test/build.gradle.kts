@@ -11,6 +11,10 @@ kotlin {
     jvmToolchain(17)
 }
 
+tasks.compileTestKotlin {
+    compilerOptions.allWarningsAsErrors.set(true)
+}
+
 dependencies {
     kspTest(project(":lens-processor"))
     testImplementation(project(":"))
