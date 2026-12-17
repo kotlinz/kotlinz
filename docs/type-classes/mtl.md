@@ -264,7 +264,7 @@ the input state).
 | `LogicT` | | | | | lifted | `MonadLogic` |
 | `FreeT`, `SelectT` | | | | | | |
 
-No companion helpers exist for the lifted instances; build them with an anonymous object. The same
+You can implement a lifted interface with an anonymous object. The same
 `increment` function from [above](#writing-code-against-the-capability) runs inside `MaybeT` over `State`:
 
 ```kotlin
@@ -281,6 +281,24 @@ fun <T> increment(m: MonadState<T, Int>): K1<T, Int> = m.bind({ n -> m.fmap({ _:
 val maybeOverState = object : MaybeTMonadState<K1<State.T, Int>, Int> { override val monad = object : StateMonadState<Int> {} }
 val program = MaybeT.narrow(increment(maybeOverState))
 check(State.narrow(program.run).run(1) == Pair(Maybe.Just(1), 2))
+```
+
+For `WriterT`, the class-backed interfaces require `W : Monoid<*, W>` and `type: Class<W>`.
+For a [dictionary-backed log](../transformers.md#lifting-through-writert-with-a-log-dictionary),
+call `WriterT.monadState`, `WriterT.monadReader`, `WriterT.monadError` or `WriterT.monadIO`.
+Pass the matching base instance (`MonadState`, `MonadReader`, `MonadError` or `MonadIO`, respectively)
+followed by a `MonoidOf<W>`. For example, this state transition leaves the list log empty.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.state.State
+import com.github.kotlinz.kotlinz.data.state.StateMonadState
+import com.github.kotlinz.kotlinz.data.writert.WriterT
+
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+val state = WriterT.monadState(object : StateMonadState<Int> {}, logs)
+val program = WriterT.narrow(state.state { n -> Pair(n, n + 1) })
+check(State.narrow(program.run).run(1) == Pair(Pair(1, emptyList<String>()), 2))
 ```
 
 ## MonadIO
