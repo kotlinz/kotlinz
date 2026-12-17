@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.ApplicativeLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
 import com.github.kotlinz.kotlinz.law.ProfunctorLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -56,6 +57,11 @@ class FoldTest : DescribeSpec({
       }
 
       it("should count") { length.run(inputs) shouldBe 5 }
+
+      it("should count up to Int.MAX_VALUE and throw on the next input") {
+        length.step(Int.MAX_VALUE - 1, 0) shouldBe Int.MAX_VALUE
+        shouldThrow<ArithmeticException> { length.step(Int.MAX_VALUE, 0) }
+      }
 
       it("should find the extremes") {
         Fold.maximum<Int>().run(inputs) shouldBe Maybe.Just(5)
