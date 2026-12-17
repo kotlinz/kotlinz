@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.ApplicativeLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
 import com.github.kotlinz.kotlinz.law.ProfunctorLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -57,6 +58,11 @@ class FoldTest : DescribeSpec({
 
       it("should count") { length.run(inputs) shouldBe 5 }
 
+      it("should count up to Int.MAX_VALUE and throw on the next input") {
+        length.step(Int.MAX_VALUE - 1, 0) shouldBe Int.MAX_VALUE
+        shouldThrow<ArithmeticException> { length.step(Int.MAX_VALUE, 0) }
+      }
+
       it("should find the extremes") {
         Fold.maximum<Int>().run(inputs) shouldBe Maybe.Just(5)
         Fold.minimum<Int>().run(inputs) shouldBe Maybe.Just(1)
@@ -73,6 +79,12 @@ class FoldTest : DescribeSpec({
 
     context("running") {
       it("should scan every prefix") { Fold.list<Int>().scan(listOf(1, 2)) shouldBe listOf(emptyList(), listOf(1), listOf(1, 2)) }
+
+      it("should extract each prefix before the next in-place update") {
+        val sizes = Fold.of(mutableListOf<Int>(), { s, a: Int -> s.apply { add(a) } }) { it.size }
+        sizes.scan(listOf(1, 2)) shouldBe listOf(0, 1, 2)
+      }
+
       it("should fold of a custom state") { Fold.of("", { s, a: Int -> s + a }) { it.length }.run(listOf(12, 3)) shouldBe 3 }
       it("should handle long inputs") { Fold.list<Int>().run(List(100_000) { it }).size shouldBe 100_000 }
     }

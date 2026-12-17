@@ -33,10 +33,8 @@ interface Foldable<T> {
    * Maps every element to the monoid `M` and combines the results.
    * @param type the monoid class; it must have a no-arg constructor.
    */
-  fun <A, M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M, v: K1<T, A>): M {
-    val monoid = type.getConstructor().newInstance()
-    return foldl(monoid.mzero(), { acc, a -> monoid.op(acc, f(a)) }, v)
-  }
+  fun <A, M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M, v: K1<T, A>): M =
+    foldMap(MonoidOf.forReduction(type), f, v)
 
   /** Maps every element and combines the results left to right, starting with [MonoidOf.empty]. */
   fun <A, R> foldMap(monoid: MonoidOf<R>, f: (A) -> R, v: K1<T, A>): R =

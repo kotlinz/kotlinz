@@ -8,8 +8,11 @@ fun Fold.Companion.sum(): Fold<Int, Int> = of(0, { s, a: Int -> s + a }) { it }
 /** Multiplies the inputs. */
 fun Fold.Companion.product(): Fold<Int, Int> = of(1, { s, a: Int -> s * a }) { it }
 
-/** Counts the inputs. */
-fun <A> Fold.Companion.length(): Fold<A, Int> = of(0, { s, _: A -> s + 1 }) { it }
+/**
+ * Counts the inputs.
+ * @throws ArithmeticException if the count exceeds [Int.MAX_VALUE].
+ */
+fun <A> Fold.Companion.length(): Fold<A, Int> = of(0, { s, _: A -> Math.incrementExact(s) }) { it }
 
 /** Returns the largest input, or `None` when there are no inputs. */
 fun <A: Comparable<A>> Fold.Companion.maximum(): Fold<A, Maybe<A>> = best { a, b -> a >= b }

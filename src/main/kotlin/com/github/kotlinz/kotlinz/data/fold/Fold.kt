@@ -43,7 +43,14 @@ class Fold<A, B> private constructor(
   /** Folds every input and returns the result. */
   fun run(inputs: Iterable<A>): B = done(inputs.fold(initial, step))
   /** Returns the result after each prefix of the inputs, starting with the empty prefix. */
-  fun scan(inputs: Iterable<A>): List<B> = inputs.runningFold(initial, step).map(done)
+  fun scan(inputs: Iterable<A>): List<B> = buildList {
+    var state = initial
+    add(done(state))
+    inputs.forEach { input ->
+      state = step(state, input)
+      add(done(state))
+    }
+  }
 
   // Applicative
   /** Maps the result of the fold. */

@@ -10,7 +10,7 @@ interface LazyListSemialign: Semialign<LazyList.T>, LazyListFunctor {
   override fun <A, B, C> alignWith(f: (Ior<A, B>) -> C, a: K1<LazyList.T, A>, b: K1<LazyList.T, B>): LazyList<C> {
     val xs = LazyList.narrow(a)
     val ys = LazyList.narrow(b)
-    return LazyList.of { alignStep(f, xs.step, ys.step) }
+    return LazyList.pending { alignStep(f, readCell(xs), readCell(ys)) }
   }
 
   override fun <A, B> align(a: K1<LazyList.T, A>, b: K1<LazyList.T, B>): LazyList<Ior<A, B>> = LazyList.narrow(super.align(a, b))

@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.LensLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.IdentityHashMap
 import java.util.SortedMap
 
 class MapEntryLensTest : DescribeSpec({
@@ -33,6 +34,39 @@ class MapEntryLensTest : DescribeSpec({
       theme.set(Maybe.None())(source) shouldBe missing
       theme.set(Maybe.None())(missing) shouldBe missing
       source shouldBe present
+    }
+
+    describe("with equal but distinct keys in an IdentityHashMap") {
+      val a = String(charArrayOf('x'))
+      val b = String(charArrayOf('x'))
+      val entry = Lens.at<String, Int>(a)
+      val source = IdentityHashMap<String, Int>().apply {
+        put(a, 1)
+        put(b, 2)
+      }
+
+      it("should replace only the focused entry") {
+        val replaced = entry.set(Maybe.Just(3))(source)
+        replaced.size shouldBe 2
+        replaced[a] shouldBe 3
+        replaced[b] shouldBe 2
+        source[a] shouldBe 1
+      }
+
+      it("should remove only the focused entry") {
+        val removed = entry.set(Maybe.None())(source)
+        removed.size shouldBe 1
+        removed.containsKey(a) shouldBe false
+        removed[b] shouldBe 2
+        source[a] shouldBe 1
+      }
+
+      it("should preserve both entries when setting the value just read") {
+        val updated = entry.set(entry.get(source))(source)
+        updated.size shouldBe 2
+        updated[a] shouldBe 1
+        updated[b] shouldBe 2
+      }
     }
 
     it("should satisfy lens laws for comparator-equivalent keys") {

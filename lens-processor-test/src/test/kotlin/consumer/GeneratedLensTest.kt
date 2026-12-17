@@ -12,6 +12,11 @@ import com.github.kotlinz.kotlinz.optics.set
 import io.kotest.core.spec.style.FunSpec
 
 @GenerateLenses
+data class Account(val id: Int, private val token: String) {
+  val String.token: String get() = this
+}
+
+@GenerateLenses
 data class Order(val items: List<LineItem>, private val reference: String)
 
 private typealias Price = Int?
@@ -32,6 +37,11 @@ data class User(val name: String, val active: Boolean) {
 }
 
 @GenerateLenses
+data class Account(val id: Int, private val secret: String) {
+  fun copy(id: String): Account = Account(id.toInt(), secret)
+}
+
+@GenerateLenses
 data class Item(val id: Int, val name: String) {
   fun copy(name: String, id: Int): Item = error("Unexpected custom copy for $name ($id)")
 }
@@ -40,6 +50,14 @@ data class Item(val id: Int, val name: String) {
 data class Coordinates(val x: Int, @get:JvmName("getUppercaseX") val X: Int)
 
 class GeneratedLensTest : FunSpec({
+  test("a member extension cannot expose a private constructor property") {
+    val original = Account(1, "secret")
+
+    check(AccountLenses::class.java.declaredMethods.none { it.name == "getToken" })
+    check(AccountLenses.id.get(original) == 1)
+    check(AccountLenses.id.set(2)(original) == Account(2, "secret"))
+  }
+
   test("generated lenses work for properties with colliding JVM getter names") {
     val original = Coordinates(1, 2)
 
@@ -54,6 +72,12 @@ class GeneratedLensTest : FunSpec({
 
     check(original.copy(name = "Bob") == User("Bob", false))
     check(UserLenses.name.set("Bob")(original) == User("Bob", true))
+  }
+
+  test("generated setters ignore incompatible copy overloads and preserve private fields") {
+    val original = Account(1, "secret")
+
+    check(AccountLenses.id.set(2)(original) == Account(2, "secret"))
   }
 
   test("generated setters use the data class copy when an overload reorders parameters") {

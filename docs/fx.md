@@ -36,23 +36,25 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Eval.fx`, `Function0.fx` | Synchronous `runFx` | |
 | `Maybe.fx` | Maybe-specific | |
 | `Either.fx` | Either-specific | |
-| `Try.fx` | Dedicated `TryFx` runner (`tryFx`) | |
+| `Try.fx` | Shared synchronous `runFx` with `TryFxScope` | |
 | `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | Synchronous `runFx` | |
 | `Gen.fx` | Synchronous `runFx` | |
 | `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
 | `Parser.fx` | Dedicated `ParserFx` runner | |
 | `Writer.fx` | `fx` | `MonoidOf<W>` dictionary or monoid class |
-| `Tuple2.fx` | `fx` | monoid class |
+| `Tuple2.fx` | `fx` | `MonoidOf<S>` dictionary or monoid class |
 | `RWS.fx` | Synchronous `runFx` | `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
-| `Ior.fx` | `fx` | semigroup class |
+| `Ior.fx` | `fx` | `SemigroupOf` dictionary or semigroup class |
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
 | `MaybeT.fxReplay`, `EitherT.fxReplay`, `ReaderT.fxReplay`, `StateT.fxReplay`, `IdentityT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
 | `RWST.fx` | `fx` | inner monad followed by `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
-| `AccumT.fx`, `IorT.fx` | `fx` | inner monad and monoid / semigroup class |
+| `AccumT.fx` | `fx` | inner monad and monoid class |
+| `IorT.fx` | `fx` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `WriterT.fxReplay`, `RWST.fxReplay` | `fxReplay` | inner monad and a `MonoidOf<W>` dictionary or monoid class |
-| `AccumT.fxReplay`, `IorT.fxReplay` | `fxReplay` | inner monad and monoid class for `AccumT` or semigroup class for `IorT` |
+| `AccumT.fxReplay` | `fxReplay` | inner monad and monoid class |
+| `IorT.fxReplay` | `fxReplay` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |
@@ -61,10 +63,15 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 respectively. Broad catch clauses around a bind can intercept the internal signal. If the block returns
 normally after catching it, the result is still `None` or the first `Left`.
 
-On a failed bind, the `Try.fx` runner throws an internal `Throwable` at `.bind()` and records the original
-error. A surrounding `finally` runs during unwinding. A `catch (e: Throwable)` can intercept the internal
-signal and execute recovery code, but if the block returns a value, `Try.fx` still returns the recorded
-`Failure`. The generic `Monad.fx` extension suspends at `.bind()` and resumes through the monad's success
+`Try.fx` runs the block immediately inside `Try.of`. An uncaught `Exception` becomes a `Failure`, while
+an `Error` thrown by the block propagates. Binding an existing `Try.Failure` preserves its cause even
+when that cause is an `Error`.
+
+On the first failed bind, `TryFxScope` records the cause and throws an internal `Throwable` to unwind
+the block. A surrounding `finally` runs. If a `catch (e: Throwable)` intercepts the signal and returns
+a value, or another bind fails in `catch` or `finally`, `Try.fx` still returns the first `Failure`.
+
+The generic `Monad.fx` extension suspends at `.bind()` and resumes through the monad's success
 callback. With a `TryMonad` instance, a failed bind skips that callback, leaving the block suspended and its
 surrounding `finally` unexecuted.
 
@@ -124,7 +131,7 @@ Both `RWS.fx` and `RWST.fx` support plain log values such as `List<String>` thro
 
 ## Lazy monads
 
-The companion helpers marked synchronous `runFx` evaluate each bound computation directly at its
+The lazy companion helpers marked synchronous `runFx` evaluate each bound computation directly at its
 `.bind()` call when the enclosing computation runs. An exception from that evaluation is thrown at
 the call, so a surrounding `catch` can recover and `finally` runs whether the exception is caught or
 propagates.
