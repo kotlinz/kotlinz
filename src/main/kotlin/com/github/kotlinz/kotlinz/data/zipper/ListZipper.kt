@@ -111,6 +111,11 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
   fun <B> extend(f: (K1<T, A>) -> B): ListZipper<B> = comonad.extend(f, this)
 
   // Foldable / Foldable1
+  internal fun <B> firstMap(f: (A) -> Maybe<B>): Maybe<B> {
+    val match = { value: A -> f(value) as? Maybe.Just }
+    return leftSlice.firstNotNullOfOrNull(match) ?: match(focus) ?: rightSlice.firstNotNullOfOrNull(match) ?: Maybe.None()
+  }
+
   /** Folds all elements from the left. */
   fun <B> foldl(initial: B, f: (B, A) -> B): B {
     val left = leftSlice.fold(initial, reversed = false, f)
@@ -175,6 +180,9 @@ private class ZipperSlice<A>(
   val offset: Int,
   override val size: Int
 ) : AbstractList<A>(), RandomAccess {
+  fun <B : Any> firstNotNullOfOrNull(f: (A) -> B?): B? =
+    elements.firstNotNullOfOrNull(offset, offset + size, f)
+
   fun <B> fold(initial: B, reversed: Boolean, f: (B, A) -> B): B =
     elements.fold(offset, offset + size, initial, reversed, f)
 
