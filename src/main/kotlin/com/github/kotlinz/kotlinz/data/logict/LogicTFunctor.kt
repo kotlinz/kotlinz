@@ -9,8 +9,8 @@ interface LogicTFunctor<F> : Functor<K1<LogicT.T, F>> {
     /** The underlying monad. */
     val monad: Monad<F>
 
-    override fun <A, B> fmap(f: (A) -> B, v: K1<K1<LogicT.T, F>, A>): LogicT<F, B> = object : LogicT<F, B>(monad) {
-        override fun <R> run(success: (B, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> =
-            LogicT.narrow(v).run({ a, next -> success(f(a), next) }, failure)
+    override fun <A, B> fmap(f: (A) -> B, v: K1<K1<LogicT.T, F>, A>): LogicT<F, B> = object : LogicTFold<F, B>(monad) {
+        override fun <R> fold(success: Success<F, B, R>, failure: Failure<F, R>): FoldStep<F, R> =
+            LogicT.narrow(v).fold({ a, next -> success(f(a), next) }, failure)
     }
 }
