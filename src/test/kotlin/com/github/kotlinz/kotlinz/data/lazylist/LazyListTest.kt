@@ -204,6 +204,35 @@ class LazyListTest : DescribeSpec({
                 (LazyList.iterate(0) { it + 1 } zip lazyListOf("a", "b")) shouldBe lazyListOf(Pair(0, "a"), Pair(1, "b"))
                 LazyList.nil<Int>() shouldBe LazyList.empty()
             }
+            it("should evaluate 100,000 nested zipWith calls and memoize the result") {
+                val one = lazyListOf(1)
+                var calls = 0
+                val result = (1..100_000).fold(one) { list, _ ->
+                    list.zipWith(one) { x, y -> calls++; x + y }
+                }
+
+                calls shouldBe 0
+                result.head() shouldBe Maybe.Just(100_001)
+                result.head() shouldBe Maybe.Just(100_001)
+                calls shouldBe 100_000
+            }
+            it("should evaluate 100,000 nested alignWith calls and memoize the result") {
+                val semialign = object : LazyListSemialign {}
+                val one = lazyListOf(1)
+                var calls = 0
+                val result = (1..100_000).fold(one) { list, _ ->
+                    semialign.alignWith({ calls++; it.bifoldLeft(0, Int::plus, Int::plus) }, list, one)
+                }
+
+                calls shouldBe 0
+                result.head() shouldBe Maybe.Just(100_001)
+                result.head() shouldBe Maybe.Just(100_001)
+                calls shouldBe 100_000
+            }
+            it("should skip the right operand of zipWith when the left is empty") {
+                val right = LazyList.defer<Int> { error("Unexpected evaluation") }
+                LazyList.empty<Int>().zipWith(right, Int::plus).isEmpty().shouldBeTrue()
+            }
         }
 
         context("fromList") {
