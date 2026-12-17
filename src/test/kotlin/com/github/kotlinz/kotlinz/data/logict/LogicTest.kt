@@ -33,6 +33,34 @@ class LogicTest : DescribeSpec({
                 search.observeMany(expected.size) shouldBe expected
             }
 
+            it("should skip 99,999 empty branches before the first result") {
+                val source = LogicT.fromList(Logic.monad, (0 until 100_000).toList())
+                val search = source bind { n -> if (n == 99_999) Logic.pure(n) else Logic.empty() }
+
+                search.observe() shouldBe Maybe.Just(99_999)
+            }
+
+            it("should exhaust 100,000 empty branches") {
+                val source = LogicT.fromList(Logic.monad, (0 until 100_000).toList())
+                val search = source bind { Logic.empty<Int>() }
+
+                search.observe() shouldBe Maybe.None()
+                search.observeAll() shouldBe emptyList<Int>()
+            }
+
+            it("should resume after empty branches in depth-first order and stop at the limit") {
+                val source = LogicT.fromList(Logic.monad, (0..100_001).toList())
+                val search = source bind { n ->
+                    when (n) {
+                        0, 100_000 -> Logic.of(n, n + 1)
+                        100_001 -> error("Evaluated a candidate beyond the limit")
+                        else -> Logic.defer { Logic.empty() }
+                    }
+                }
+
+                search.observeMany(4) shouldBe listOf(0, 1, 100_000, 100_001)
+            }
+
             it("should leave deferred branches beyond the limit unevaluated") {
                 var runs = 0
                 val deferred = Logic.defer {
