@@ -12,7 +12,7 @@ import com.github.kotlinz.kotlinz.optics.set
 import io.kotest.core.spec.style.FunSpec
 
 @GenerateLenses
-data class Account(val id: Int, private val token: String) {
+data class TokenAccount(val id: Int, private val token: String) {
   val String.token: String get() = this
 }
 
@@ -51,11 +51,11 @@ data class Coordinates(val x: Int, @get:JvmName("getUppercaseX") val X: Int)
 
 class GeneratedLensTest : FunSpec({
   test("a member extension cannot expose a private constructor property") {
-    val original = Account(1, "secret")
+    val original = TokenAccount(1, "secret")
 
-    check(AccountLenses::class.java.declaredMethods.none { it.name == "getToken" })
-    check(AccountLenses.id.get(original) == 1)
-    check(AccountLenses.id.set(2)(original) == Account(2, "secret"))
+    check(TokenAccountLenses::class.java.declaredMethods.none { it.name == "getToken" })
+    check(TokenAccountLenses.id.get(original) == 1)
+    check(TokenAccountLenses.id.set(2)(original) == TokenAccount(2, "secret"))
   }
 
   test("generated lenses work for properties with colliding JVM getter names") {
