@@ -7,6 +7,8 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonadIO
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.state.State
+import com.github.kotlinz.kotlinz.data.state.StateMonadState
 import com.github.kotlinz.kotlinz.law.TransformerBases
 import com.github.kotlinz.kotlinz.syntax.fx
 import io.kotest.assertions.throwables.shouldThrow
@@ -85,6 +87,14 @@ class WriterTDictionaryTest : DescribeSpec({
 
             TransformerBases.runReader(scoped.run) shouldBe Identity(Pair(4, listOf("environment=4")))
             scoped.logMonoid shouldBe logs
+        }
+
+        it("lifts a State transition with the dictionary's empty list") {
+            val base = object : StateMonadState<Int> {}
+            val state = WriterT.monadState(base, logs)
+            val program = WriterT.narrow(state.state { n -> Pair(n, n + 1) })
+
+            State.narrow(program.run).run(1) shouldBe Pair(Pair(1, emptyList<String>()), 2)
         }
 
         it("sequences state changes with logs") {

@@ -264,23 +264,37 @@ the input state).
 | `LogicT` | | | | | lifted | `MonadLogic` |
 | `FreeT`, `SelectT` | | | | | | |
 
-No companion helpers exist for the lifted instances; build them with an anonymous object. The same
-`increment` function from [above](#writing-code-against-the-capability) runs inside `MaybeT` over `State`:
+The [`increment` function](#writing-code-against-the-capability) works with both `MaybeT` and `WriterT` over
+`State`. For `MaybeT`, implement `MaybeTMonadState` with an anonymous object. The corresponding
+`WriterTMonadState` interface requires `W : Monoid<*, W>` and a `type: Class<W>`.
+
+For a plain `List<String>` log, use `WriterT.monadState(monad, logMonoid)` with a base `MonadState<F, S>`
+and a `MonoidOf<List<String>>` dictionary. The other [`WriterT` factories](../transformers.md#lifting-through-writert-with-a-log-dictionary)
+take the same `MonoidOf<W>` second argument. Pass a `MonadReader<F, R>` to `WriterT.monadReader`,
+a `MonadError<F, E>` to `WriterT.monadError` or a `MonadIO<F>` to `WriterT.monadIO`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybet.MaybeT
 import com.github.kotlinz.kotlinz.data.maybet.MaybeTMonadState
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.state.State
 import com.github.kotlinz.kotlinz.data.state.StateMonadState
+import com.github.kotlinz.kotlinz.data.writert.WriterT
 import com.github.kotlinz.kotlinz.type.monad.MonadState
 
 fun <T> increment(m: MonadState<T, Int>): K1<T, Int> = m.bind({ n -> m.fmap({ _: Unit -> n }, m.put(n + 1)) }, m.get())
 
-val maybeOverState = object : MaybeTMonadState<K1<State.T, Int>, Int> { override val monad = object : StateMonadState<Int> {} }
+val base = object : StateMonadState<Int> {}
+val maybeOverState = object : MaybeTMonadState<K1<State.T, Int>, Int> { override val monad = base }
 val program = MaybeT.narrow(increment(maybeOverState))
 check(State.narrow(program.run).run(1) == Pair(Maybe.Just(1), 2))
+
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+val writerOverState = WriterT.monadState(base, logs)
+val logged = WriterT.narrow(increment(writerOverState))
+check(State.narrow(logged.run).run(1) == Pair(Pair(1, emptyList<String>()), 2))
 ```
 
 ## MonadIO
