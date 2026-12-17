@@ -5,7 +5,10 @@ import com.github.kotlinz.kotlinz.type.applicative.ApplicativeOps
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 
 /** Derived applicative helpers (liftA..liftA3) for [Ior]. */
-interface IorApplicativeOps<S: Semigroup<*, S>>: ApplicativeOps<K1<Ior.T, S>>, IorMonad<S> {
+interface IorApplicativeOps<S: Semigroup<*, S>>: IorApplicativeOpsOf<S>, IorMonad<S>
+
+/** Dictionary-backed ApplicativeOps for [Ior]. */
+interface IorApplicativeOpsOf<S>: ApplicativeOps<K1<Ior.T, S>>, IorMonadOf<S> {
   override fun <A, B> liftA(f: (A) -> B): (K1<K1<Ior.T, S>, A>) -> Ior<S, B> {
     val lifted = super.liftA(f)
     return { a -> Ior.narrow(lifted(a)) }

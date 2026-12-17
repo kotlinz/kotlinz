@@ -37,7 +37,8 @@ with a `MonadIO` instance.
 | `SelectT` | `pure(monad, v)`, `join(monad, v)`, `fx(monad) { ... }` and `lift(monad, fa)` take the base `Monad<F>`. | Unavailable |
 | `WriterT` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `pure(monad, logMonoid, v)` and `pure(monad, type, v)`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
 | `RWST` | The helpers take either `logMonoid: MonoidOf<W>` or `type: Class<W>` immediately after the base instance, as in `fx(monad, logMonoid) { ... }` and `fx(monad, type) { ... }`. | `liftIO(monadIO, logMonoid, io)` or `liftIO(monadIO, type, io)` |
-| `AccumT`, `IorT` | The helpers take the monoid or semigroup class immediately after the base instance. | `liftIO(monadIO, type, io)` |
+| `IorT` | Pass a `SemigroupOf<A>` dictionary or a `Semigroup` class after the base instance. | `liftIO(monadIO, semigroup, io)` or `liftIO(monadIO, type, io)` |
+| `AccumT` | The helpers take the monoid class immediately after the base instance. | `liftIO(monadIO, type, io)` |
 
 A one-shot `fx` requires each transformer computation bound in the block to call its continuation at most
 once. This rules out multiple results from a base such as `ListK` or `NonEmptyList`. The transformer itself
@@ -93,7 +94,9 @@ check(IO.narrow(recovered.run).unsafeRun() == Either.Right<String, Int>(0))
 
 ## IorT
 
-`IorT` keeps going on `Ior.Both` (accumulating the left side with its semigroup) and stops on a pure `Ior.Left`:
+`IorT` keeps going on `Ior.Both` (accumulating the left side with its semigroup) and stops on a pure `Ior.Left`.
+For plain strings, pass `SemigroupOf<String> { a, b -> a + b }` in place of the class and use strings directly.
+The following example uses the class-based API.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.identity.Identity

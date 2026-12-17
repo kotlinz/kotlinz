@@ -3,12 +3,16 @@ package com.github.kotlinz.kotlinz.data.iort
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.ior.prependLeft
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 
 /** Applicative instance for [IorT]; effects run function first and left values accumulate. */
-interface IorTApplicative<F, A: Semigroup<*, A>> : Applicative<K2<IorT.T, F, A>>, IorTFunctor<F, A> {
-    override fun <B> pure(v: B): IorT<F, A, B> = IorT(monad, type, monad.pure(Ior.Right(v)))
+interface IorTApplicative<F, A: Semigroup<*, A>> : IorTApplicativeOf<F, A>, IorTFunctor<F, A>
+
+/** Dictionary-backed Applicative for [IorT]. */
+interface IorTApplicativeOf<F, A> : Applicative<K2<IorT.T, F, A>>, IorTFunctorOf<F, A> {
+    override fun <B> pure(v: B): IorT<F, A, B> = IorT(monad, semigroup, type, monad.pure(Ior.Right(v)))
 
     override fun <B, C> ap(f: K1<K2<IorT.T, F, A>, (B) -> C>, v: K1<K2<IorT.T, F, A>, B>): IorT<F, A, C> {
         return chain(IorT.narrow(f)) { g -> fmap(g, v) }
@@ -23,13 +27,9 @@ interface IorTApplicative<F, A: Semigroup<*, A>> : Applicative<K2<IorT.T, F, A>>
                 is Ior.Both -> monad.fmap({ next: Ior<A, C> -> prependLeft(ior.left, next) }, f(ior.right).run)
             }
         }, v.run)
-        return IorT(monad, type, run)
+        return IorT(monad, semigroup, type, run)
     }
 
     /** Combines [a] in front of the left value of [v], turning a [Ior.Right] into [Ior.Both]. */
-    fun <C> prependLeft(a: A, v: Ior<A, C>): Ior<A, C> = when (v) {
-        is Ior.Left -> Ior.Left(Semigroup.op(type, a, v.value))
-        is Ior.Right -> Ior.Both(a, v.value)
-        is Ior.Both -> Ior.Both(Semigroup.op(type, a, v.left), v.right)
-    }
+    fun <C> prependLeft(a: A, v: Ior<A, C>): Ior<A, C> = v.prependLeft(semigroup, a)
 }
