@@ -383,18 +383,19 @@ check((nel fmap { it * 10 }) == nonEmptyListOf(10, 20, 30))
 ### Tuple2
 
 A pair `Tuple2(first, second)`. It is a `Comonad`, `Foldable1` / `Traversable1` and `Bifunctor` / `Bifoldable` /
-`Bitraversable`, and a `Monad` in `second` when `first` is a monoid (the "writer" monad). As with `Ior`, `ap` / `bind` are extension functions taking the monoid class. Convert
-with `toPair()` / `Pair.toTuple2()`.
+`Bitraversable`. For writer-like accumulation, pass a `MonoidOf<S>` dictionary or a monoid class to
+`pure`, `join`, `fx` and the `ap` / `bind` extensions. Use `Tuple2.instance(monoid)` for generic monad code.
+Convert with `toPair()` / `Pair.toTuple2()`.
 
 ```kotlin
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.tuple2.Tuple2
 import com.github.kotlinz.kotlinz.data.tuple2.bind
 
-val type = StringMonoid::class.java
-val result = Tuple2(StringMonoid("a"), 1).bind(type) { Tuple2(StringMonoid("b"), it + 1) }
-check(result == Tuple2(StringMonoid("ab"), 2))
-check(result.toPair() == Pair(StringMonoid("ab"), 2))
+val concat = MonoidOf("") { a, b -> a + b }
+val result = Tuple2("a", 1).bind(concat) { Tuple2("b", it + 1) }
+check(result == Tuple2("ab", 2))
+check(result.toPair() == Pair("ab", 2))
 ```
 
 ### Twin
