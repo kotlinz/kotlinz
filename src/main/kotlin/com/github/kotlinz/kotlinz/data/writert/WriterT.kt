@@ -9,6 +9,7 @@ import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.group.Monoid
+import com.github.kotlinz.kotlinz.type.monad.MFunctor
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadError
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
@@ -59,6 +60,13 @@ class WriterT<F, W, A> internal constructor(
 
         fun <F, W> instance(monad: Monad<F>, logMonoid: MonoidOf<W>): MonadWriter<K2<T, F, W>, W> =
             WriterTInstance(monad, logMonoid)
+
+        /** Changes the base monad while preserving each source transformer's log dictionary and class. */
+        fun <F, G, W> mFunctor(target: Monad<G>): MFunctor<F, G, K2<T, F, W>, K2<T, G, W>> =
+            object : MFunctor<F, G, K2<T, F, W>, K2<T, G, W>> {
+                override fun <A> hoist(nt: NaturalTransformation<F, G>, v: K1<K2<T, F, W>, A>): WriterT<G, W, A> =
+                    narrow(v).hoist(target, nt)
+            }
 
         /** Lifts base computations with the dictionary's empty log. */
         fun <F, W> monadTrans(monad: Monad<F>, logMonoid: MonoidOf<W>): MonadTrans<F, K2<T, F, W>> =
