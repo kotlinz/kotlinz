@@ -129,8 +129,7 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
 
   /** Statically folds every possible instruction into the monoid [type] via [nt], without running the program. */
   fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M {
-    val monoid = type.getConstructor().newInstance()
-    val selective = ConstSelective.from(MonoidOf(monoid.mzero(), monoid::op))
+    val selective = ConstSelective.from(MonoidOf.forReduction(type))
     return Const.narrow(foldMap(nt, selective)).value
   }
 
