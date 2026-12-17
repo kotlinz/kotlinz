@@ -189,8 +189,8 @@ class LazyList<A> private constructor(
   /** Combines this list with [m] by index lazily using [f], truncating to the shorter one. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): LazyList<C> = zip.zipWith(f, this, m)
 
-  /** Returns true for the same instance without forcing cells. Otherwise compares element by element. */
-  override fun equals(other: Any?): Boolean = this === other || (other is LazyList<*> && sameElements(this, other))
+  /** Compares elements until a mismatch, the end of a list, or a shared tail. */
+  override fun equals(other: Any?): Boolean = other is LazyList<*> && sameElements(this, other)
   override fun hashCode(): Int = asSequence().fold(1) { hash, element -> 31 * hash + (element?.hashCode() ?: 0) }
   /** Shows only evaluated cells, ending with `?` for an unevaluated tail or `<cycle>` for a repeated cell. */
   override fun toString(): String = "LazyList(" + evaluatedPrefix().joinToString(", ") + ")"
@@ -294,9 +294,13 @@ fun <A> lazyListOf(vararg values: A): LazyList<A> = LazyList.fromList(values.toL
 /** Converts this [List] to a [LazyList]. */
 fun <A> List<A>.toLazyList(): LazyList<A> = LazyList.fromList(this)
 
-private fun sameElements(a: LazyList<*>, b: LazyList<*>): Boolean =
-  generateSequence(Pair(a, b)) { (x, y) ->
-    val sx = x.step
-    val sy = y.step
-    if (sx is LazyList.Cell.Cons && sy is LazyList.Cell.Cons && sx.head == sy.head) Pair(sx.tail, sy.tail) else null
-  }.last().let { (x, y) -> x.step is LazyList.Cell.Nil && y.step is LazyList.Cell.Nil }
+private tailrec fun sameElements(a: LazyList<*>, b: LazyList<*>): Boolean {
+  if (a === b) return true
+  val left = a.step
+  val right = b.step
+  return when {
+    left is LazyList.Cell.Cons && right is LazyList.Cell.Cons && left.head == right.head ->
+      sameElements(left.tail, right.tail)
+    else -> left is LazyList.Cell.Nil && right is LazyList.Cell.Nil
+  }
+}
