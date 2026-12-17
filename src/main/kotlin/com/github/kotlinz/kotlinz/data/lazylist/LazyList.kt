@@ -67,7 +67,7 @@ class LazyList<A> private constructor(
     /** A list with [head] followed by the lazily computed [tail]. */
     fun <A> cons(head: A, tail: () -> LazyList<A>): LazyList<A> = of { Cell.Cons(head, defer(tail)) }
     /** Defers building a list until it is first inspected. */
-    fun <A> defer(f: () -> LazyList<A>): LazyList<A> = of { f().step }
+    fun <A> defer(f: () -> LazyList<A>): LazyList<A> = pending { readCell(f()) }
     /** Snapshots [values] and constructs the cells of the finite list on demand. */
     fun <A> fromList(values: List<A>): LazyList<A> = fromSnapshot(ArrayList(values), 0)
     /** The infinite list `seed, f(seed), f(f(seed)), ...`. */
