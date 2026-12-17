@@ -9,6 +9,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
 import com.github.kotlinz.kotlinz.type.profunctor.Strong
+import java.util.IdentityHashMap
 import java.util.SortedMap
 import java.util.TreeMap
 
@@ -67,25 +68,23 @@ fun <A, B, C> Lens.Companion.second(): Lens<Pair<C, A>, Pair<C, B>, A, B> = obje
 /**
  * Focuses on the entry at [key]. A missing key is [Maybe.None], while a present key is [Maybe.Just],
  * even when its value is null. Setting [Maybe.Just] inserts or replaces the entry, and setting
- * [Maybe.None] removes it. Updates to a [SortedMap] preserve its comparator.
+ * [Maybe.None] removes it. Updates preserve the comparator of a [SortedMap] and the reference
+ * equality of keys in an [IdentityHashMap].
  */
 fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe<V>> =
   Lens(
     get = { map -> if (map.containsKey(key)) Maybe.Just(map.getValue(key)) else Maybe.None() },
     set = { map, entry ->
-      if (map is SortedMap<K, V>) {
-        TreeMap(map).apply {
-          when (entry) {
-            is Maybe.Just -> put(key, entry.value)
-            is Maybe.None -> remove(key)
-          }
-        }
-      } else {
-        when (entry) {
-          is Maybe.Just -> map + (key to entry.value)
-          is Maybe.None -> map - key
-        }
+      val copy = when (map) {
+        is SortedMap<K, V> -> TreeMap(map)
+        is IdentityHashMap<K, V> -> IdentityHashMap(map)
+        else -> map.toMutableMap()
       }
+      when (entry) {
+        is Maybe.Just -> copy[key] = entry.value
+        is Maybe.None -> copy.remove(key)
+      }
+      copy
     }
   )
 
