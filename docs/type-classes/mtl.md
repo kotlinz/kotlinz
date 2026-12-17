@@ -36,7 +36,8 @@ interface MonadError<T, E>: Monad<T>, ApplicativeError<T, E> {
 }
 ```
 
-`raiseError` is on the companions; `handleErrorWith`, `handleError` and (for `Try` / `IO`) `attempt` are members.
+Each native `MonadError` type in the table exposes `raiseError` on their companions and `handleErrorWith` as a member.
+`Either`, `Try`, `IO` and `EitherT` also have a `handleError` member. `Try` and `IO` also provide `attempt`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
@@ -59,6 +60,25 @@ check(io.unsafeRun() == 9)
 val eitherError = object : EitherMonadError<String> {}
 val positive = Either.narrow(eitherError.ensure({ n: Int -> "$n is not positive" }, { it > 0 }, Either.Right(-1)))
 check(positive == Either.Left<String, Int>("-1 is not positive"))
+```
+
+`IorT` has no `handleError` member. Its `IorTMonadError` instance inherits `handleError` from
+`ApplicativeError`. To recover a plain value directly on `IorT`, use `handleErrorWith` and wrap
+the fallback in `IorT.pure`. Only a pure `Ior.Left` triggers the handler. An `Ior.Both` keeps its warning and value.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.iort.IorT
+import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+
+val identity = object : IdentityMonad {}
+val type = StringMonoid::class.java
+val stopped = IorT.left<Identity.T, StringMonoid, Int>(identity, type, StringMonoid("fatal"))
+val recovered = stopped handleErrorWith { IorT.pure(identity, type, 0) }
+
+check(Identity.narrow(recovered.run).value == Ior.Right<StringMonoid, Int>(0))
 ```
 
 ## MonadReader
