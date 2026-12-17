@@ -18,7 +18,8 @@ classifier from the local Maven repository and checks their contents.
 For version tags, CI also checks that the tag is valid SemVer and
 matches the generated Maven POM version.
 The tag build also lists changes since the previous version tag in its job summary.
-Kotlin compiler warnings in library and lens processor sources fail the build.
+Kotlin compiler warnings in library and lens processor sources, as well as in
+the lens processor consumer tests and their generated code, fail the build.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
 
 Run `./gradlew lintKotlin` to check Kotlin sources and Gradle Kotlin scripts for
