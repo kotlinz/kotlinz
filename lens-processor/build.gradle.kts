@@ -15,5 +15,5 @@ tasks.compileKotlin {
 }
 
 dependencies {
-    compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.15")
+    compileOnly(libs.ksp.api)
 }

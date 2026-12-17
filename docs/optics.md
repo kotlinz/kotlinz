@@ -115,7 +115,7 @@ repository with `mavenLocal()`, and use the version shown in
 ```kotlin
 plugins {
     kotlin("jvm") version "2.4.21"
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 repositories {
