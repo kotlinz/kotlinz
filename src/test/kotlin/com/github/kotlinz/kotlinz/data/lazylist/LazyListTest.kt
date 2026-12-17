@@ -70,6 +70,24 @@ class LazyListTest : DescribeSpec({
         }
 
         context("deep transformations") {
+            it("should evaluate 100,000 nested defer calls lazily and only once") {
+                var calls = 0
+                val result = (1..100_000).fold(lazyListOf(42)) { list, _ ->
+                    LazyList.defer { calls++; list }
+                }
+
+                calls shouldBe 0
+                result.head() shouldBe Maybe.Just(42)
+                result.head() shouldBe Maybe.Just(42)
+                calls shouldBe 100_000
+            }
+
+            it("should recognize an empty list through 100,000 nested defer calls") {
+                val result = (1..100_000).fold(LazyList.empty<Int>()) { list, _ -> LazyList.defer { list } }
+
+                result.isEmpty().shouldBeTrue()
+            }
+
             it("should evaluate 100,000 takes without forcing the source tail") {
                 val source = LazyList.cons(1) { error("Unexpected tail evaluation") }
                 val result = (1..100_000).fold(source) { list, _ -> list.take(1) }
