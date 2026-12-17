@@ -472,9 +472,9 @@ check(IO.narrow(counter.hoist(io, identityToIO).exec(1)).unsafeRun() == 2)
 
 ## Lifted MTL instances
 
-Capability classes are lifted through the five classic transformers (following Haskell's `mtl`): each lifted
-instance narrows `monad` to the base capability (for example `override val monad: MonadReader<F, R>`) and extends the
-transformer's `MonadTrans` instance. There are no companion helpers for them; instantiate the interface directly.
+The lifted interfaces below follow Haskell's `mtl`. Each extends the transformer's `MonadTrans` instance
+and narrows `monad` to the base capability (for example `override val monad: MonadReader<F, R>`).
+You can implement these interfaces with anonymous objects.
 
 | Transformer | `MonadState` | `MonadReader` | `MonadWriter` | `MonadError` |
 |---|---|---|---|---|
@@ -511,6 +511,40 @@ val shadowed = StateT.narrow(stateOverReader.local({ "much longer" }, program))
 
 check(Identity.narrow(ReaderT.narrow(program.run(0)).run("env")).value == Pair("ENV", 3))
 check(Identity.narrow(ReaderT.narrow(shadowed.run(0)).run("env")).value == Pair("MUCH LONGER", 11))
+```
+
+### Lifting through WriterT with a log dictionary
+
+The class-backed `WriterT` interfaces such as `WriterTMonadState` require `W : Monoid<*, W>` and a
+`type: Class<W>`. For a plain log type such as `List<String>`, use a companion factory. Each takes
+the corresponding base instance first and a `logMonoid: MonoidOf<W>` second.
+
+| Factory | Base instance |
+|---|---|
+| `WriterT.monadState` | `MonadState<F, S>` |
+| `WriterT.monadReader` | `MonadReader<F, R>` |
+| `WriterT.monadError` | `MonadError<F, E>` |
+| `WriterT.monadIO` | `MonadIO<F>` |
+
+Here `get` and `put` contribute empty logs. Only `tell` adds an entry.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.state.State
+import com.github.kotlinz.kotlinz.data.state.StateMonadState
+import com.github.kotlinz.kotlinz.data.writert.WriterT
+import com.github.kotlinz.kotlinz.syntax.fx
+
+val base = object : StateMonadState<Int> {}
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+val state = WriterT.monadState(base, logs)
+val program = state.fx {
+  val initial = state.get().bind()
+  WriterT.tell(base, logs, listOf("initial=$initial")).bind()
+  state.put(initial + 1).bind()
+  initial
+}
+check(State.narrow(WriterT.narrow(program).run).run(1) == Pair(Pair(1, listOf("initial=1")), 2))
 ```
 
 ## Limitations
