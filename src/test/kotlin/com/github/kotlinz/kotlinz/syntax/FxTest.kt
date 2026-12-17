@@ -30,6 +30,10 @@ class FxTest : DescribeSpec({
             Maybe.fx { Maybe.Just(1).bind() + Maybe.Just(2).bind() } shouldBe Maybe.Just(3)
         }
 
+        it("should preserve Just(null) as a successful result") {
+            Maybe.fx { Maybe.Just<Int?>(null).bind() } shouldBe Maybe.Just<Int?>(null)
+        }
+
         it("should short-circuit on None and run cleanup exactly once") {
             var reached = false
             var cleanups = 0
@@ -79,6 +83,12 @@ class FxTest : DescribeSpec({
             } shouldBe Either.Right<String, Int>(3)
         }
 
+        it("should preserve Right(null) as a successful result") {
+            Either.fx<String, Int?> {
+                Either.Right<String, Int?>(null).bind()
+            } shouldBe Either.Right<String, Int?>(null)
+        }
+
         it("should short-circuit on Left and run cleanup exactly once") {
             var reached = false
             var cleanups = 0
@@ -95,6 +105,17 @@ class FxTest : DescribeSpec({
             result shouldBe Either.Left<String, Int>("error")
             reached shouldBe false
             cleanups shouldBe 1
+        }
+
+        it("should return the original Left even if the block catches the short-circuit") {
+            val result = Either.fx<String, Int> {
+                try {
+                    Either.Left<String, Int>("error").bind()
+                } catch (_: RuntimeException) {
+                    42
+                }
+            }
+            result shouldBe Either.Left<String, Int>("error")
         }
 
         it("should preserve the first Left when cleanup binds another Left") {
@@ -120,6 +141,14 @@ class FxTest : DescribeSpec({
                 }
             }
             (thrown === failure) shouldBe true
+        }
+
+        it("should propagate unrelated exceptions from Maybe and Either blocks") {
+            val failure = IllegalArgumentException("invalid input")
+            val fromMaybe = shouldThrow<IllegalArgumentException> { Maybe.fx<Int> { throw failure } }
+            val fromEither = shouldThrow<IllegalArgumentException> { Either.fx<String, Int> { throw failure } }
+            (fromMaybe === failure) shouldBe true
+            (fromEither === failure) shouldBe true
         }
 
         it("should turn exceptions into Failure") {
