@@ -15,6 +15,25 @@ class WriterMonadWriterTest : DescribeSpec({
             it("should satisfy laws") { law.assertSatisfyingMonadWriterLaw(1, StringMonoid("a"), StringMonoid("b")) }
         }
 
+        it("preserves the log class and order across concrete and MonadWriter operations") {
+            val log = StringMonoid("ab")
+            val wrap = { w: StringMonoid -> StringMonoid("left-" + w.value + "-right") }
+            val writer = monad.writer(Pair(1, log))
+            val dictionary = Writer.instance(writer.logMonoid)
+            val input = writer fmap { Pair(it, wrap) }
+
+            val listened = listOf(writer.listen(), monad.listen(writer))
+            val transformed = listOf(writer.censor(wrap), monad.pass(input), Writer.narrow(monad.censor(wrap, writer)))
+            val dictionaryListen = Writer.narrow(dictionary.listen(writer))
+            val dictionaryPass = Writer.narrow(dictionary.pass(input))
+            val dictionaryCensor = Writer.narrow(dictionary.censor(wrap, writer))
+
+            writer.type shouldBe type
+            (listened + transformed).forEach { it.type shouldBe type }
+            (listened + dictionaryListen).forEach { it.run shouldBe Pair(Pair(1, log), log) }
+            (transformed + dictionaryPass + dictionaryCensor).forEach { it.run shouldBe Pair(1, StringMonoid("left-ab-right")) }
+        }
+
         context("with primitives") {
             it("should accumulate output with tell") {
                 val program = Writer.tell(type, StringMonoid("a")) bind { Writer.tell(type, StringMonoid("b")) }

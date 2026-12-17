@@ -1,5 +1,7 @@
 root = true
 
 [*.{kt,kts}]
+ij_kotlin_packages_to_use_import_on_demand = unset
 ktlint_standard = disabled
 ktlint_standard_no-unused-imports = enabled
+ktlint_standard_no-wildcard-imports = enabled

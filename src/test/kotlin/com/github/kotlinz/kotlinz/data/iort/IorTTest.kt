@@ -106,6 +106,15 @@ class IorTTest : DescribeSpec({
                 IorT.raiseError<Identity.T, StringMonoid, Int>(identity, type, w("e")).handleErrorWith { IorT.pure(identity, type, it.value.length) }.run shouldBe Identity(Ior.Right<StringMonoid, Int>(1))
             }
 
+            it("should use a pure fallback only for a Left") {
+                val stopped = IorT.left<Identity.T, StringMonoid, Int>(identity, type, StringMonoid("fatal"))
+                val recovered = stopped handleErrorWith { IorT.pure(identity, type, 0) }
+                Identity.narrow(recovered.run).value shouldBe Ior.Right<StringMonoid, Int>(0)
+
+                val warned = IorT.both(identity, type, w("warning"), 1)
+                (warned handleErrorWith { error("unexpected recovery") }).run shouldBe warned.run
+            }
+
             it("should lift and hoist") {
                 IorT.lift<Identity.T, StringMonoid, Int>(identity, type, Identity(1)).hoist(maybe, IdentityToMaybe).run shouldBe Maybe.Just(Ior.Right<StringMonoid, Int>(1))
             }

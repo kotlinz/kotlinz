@@ -109,15 +109,14 @@ class Writer<W, A> internal constructor(
     /** Transforms the log with [f]. */
     infix fun censor(f: (W) -> W): Writer<W, A> = narrow(monad.censor(f, this))
 
-    /** Maps both the log and the value. */
+    /** Maps the log before the value, using the mapped log's class for sequencing. */
     fun <V: Monoid<*, V>, B> bimap(f: (W) -> V, g: (A) -> B): Writer<V, B> {
-        val (value, log) = run
-        val mappedLog = f(log)
-        return Writer(mappedLog.javaClass, Pair(g(value), mappedLog))
+        val mapped = mapComponents(f, g)
+        return Writer(mapped.second.javaClass, mapped)
     }
-    /** Maps both components using the supplied dictionary for the new log. */
+    /** Maps the log before the value, using the supplied dictionary for sequencing. */
     fun <V, B> bimap(logMonoid: MonoidOf<V>, f: (W) -> V, g: (A) -> B): Writer<V, B> =
-        Writer(logMonoid, Pair(g(run.first), f(run.second)))
+        Writer(logMonoid, mapComponents(f, g))
 
     /** Maps the log using the supplied dictionary. */
     fun <V> first(logMonoid: MonoidOf<V>, f: (W) -> V): Writer<V, A> = bimap(logMonoid, f) { it }
@@ -131,4 +130,10 @@ class Writer<W, A> internal constructor(
     override fun equals(other: Any?): Boolean = other is Writer<*, *> && run == other.run
     override fun hashCode(): Int = run.hashCode()
     override fun toString(): String = "Writer(run=$run)"
+
+    private fun <V, B> mapComponents(f: (W) -> V, g: (A) -> B): Pair<B, V> {
+        val (value, log) = run
+        val mappedLog = f(log)
+        return Pair(g(value), mappedLog)
+    }
 }

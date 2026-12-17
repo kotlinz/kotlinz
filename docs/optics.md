@@ -115,7 +115,7 @@ repository with `mavenLocal()`, and use the version shown in
 ```kotlin
 plugins {
     kotlin("jvm") version "2.4.21"
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 repositories {
@@ -405,7 +405,15 @@ check((Prism.just<String, String>() andThen length).preview(Maybe.Just("abc")) =
 check(Fold.fromFoldable<_, Int>(object : ListKFoldable {}).toListOf(listKOf(1, 2)) == listOf(1, 2))
 ```
 
-`preview` keeps the first `Just` it sees, using an internal first-`Just` monoid.
+`preview` returns the first focus as `Maybe.Just`, or `Maybe.None` if there is no focus. How much input it
+reads depends on the fold. For example, `digits.preview("a1b2")` returns `Just('1')`, but the function passed
+to `Fold` still builds the full list of digits.
+
+`Fold.fromFoldable` uses `firstOrNone` for a direct preview and `firstMap` to find the first match when
+composed with another fold using `andThen`. The default `Foldable` implementations visit every element.
+`LazyListFoldable` reads only the first cell for a direct preview and stops at the first match for a
+composed preview. On an infinite `LazyList`, a search with no match never finishes. Use finite inputs
+for `toListOf` and `foldMapOf`, which visit every element.
 
 The optics `Fold` is unrelated to the composable left fold `com.github.kotlinz.kotlinz.data.fold.Fold` described in
 [Automata and folds](automata.md#fold); import the one you need explicitly.
@@ -470,7 +478,7 @@ The helpers simply pick a concrete profunctor:
 | Helper | Profunctor |
 |---|---|
 | `get`, `view`, `getAll`, `toListOf`, `foldMapOf` | `Forget<R, A, B>` (with a monoid when there can be several foci) |
-| `getMaybe`, `preview` | `Forget` with the first-`Just` monoid |
+| `getMaybe`, `preview` (fallback for folds without a specialized preview) | `Forget` with the first-`Just` monoid |
 | `reverseGet` | `Tagged<A, B>` |
 | `set`, `modify`, `over` | `Function1<A, B>` |
 | `traverseOf` | `Star<G, A, B>` for an `Applicative<G>` |

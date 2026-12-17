@@ -13,19 +13,19 @@ internal typealias Step<F, A> = Maybe<Pair<A, LogicT<F, A>>>
 
 internal fun <F, A> listSearch(monad: Monad<F>, values: List<A>): LogicT<F, A> {
     val snapshot = ArrayList(values)
-    return object : LogicT<F, A>(monad) {
-        override fun <R> run(success: (A, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> {
-            fun step(index: Int): K1<F, R> =
-                if (index == snapshot.size) failure() else success(snapshot[index]) { step(index + 1) }
+    return object : LogicTFold<F, A>(monad) {
+        override fun <R> fold(success: Success<F, A, R>, failure: Failure<F, R>): FoldStep<F, R> {
+            fun step(index: Int): FoldStep<F, R> =
+                if (index == snapshot.size) failure() else success(snapshot[index]) { FoldStep.More { step(index + 1) } }
 
             return step(0)
         }
     }
 }
 
-internal fun <F, A> deferLogic(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F, A> = object : LogicT<F, A>(monad) {
-    override fun <R> run(success: (A, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> =
-        f().run(success, failure)
+internal fun <F, A> deferLogic(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F, A> = object : LogicTFold<F, A>(monad) {
+    override fun <R> fold(success: Success<F, A, R>, failure: Failure<F, R>): FoldStep<F, R> =
+        f().fold(success, failure)
 }
 
 internal fun <F, A> splitStep(v: LogicT<F, A>): K1<F, Step<F, A>> {

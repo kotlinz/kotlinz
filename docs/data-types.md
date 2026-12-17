@@ -130,20 +130,20 @@ check(Either.Left<String, Int>("e").toValidated() == Validated.invalid<String, I
 
 Inclusive-or: `Ior.Left(a)`, `Ior.Right(b)` or `Ior.Both(a, b)`. Useful for "succeeded with warnings". It is a
 `Bifunctor`, `Bifoldable` and `Bitraversable`, and the left side of `Semialign.align`. Its
-`Monad` accumulates the left side with a `Semigroup`, so `ap` / `bind` are extension functions that take the
-semigroup class.
+`Monad` accumulates warnings from left to right and stops on a pure `Left`. Pass a `SemigroupOf` dictionary
+or a `Semigroup` implementation class to `ap`, `bind`, `fx` and the lifting helpers.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.ior.bind
-import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 
-val warnings = ListMonoid::class.java
-fun step(n: Int): Ior<ListMonoid, Int> =
-  if (n > 10) Ior.both(ListMonoid(listOf("$n is large")), n) else Ior.right(n)
+val warnings = SemigroupOf<String> { a, b -> "$a; $b" }
+fun step(n: Int): Ior<String, Int> =
+  if (n > 10) Ior.both("$n is large", n) else Ior.right(n)
 
-check(step(20).bind(warnings) { step(it * 2) } == Ior.both(ListMonoid(listOf("20 is large", "40 is large")), 40))
-check(Ior.left<ListMonoid, Int>(ListMonoid(listOf("fatal"))).bind(warnings) { step(it) } == Ior.left<ListMonoid, Int>(ListMonoid(listOf("fatal"))))
+check(step(20).bind(warnings) { step(it * 2) } == Ior.both("20 is large; 40 is large", 40))
+check(Ior.left<String, Int>("fatal").bind(warnings) { step(it) } == Ior.left<String, Int>("fatal"))
 ```
 
 ## Laziness and effects
@@ -383,18 +383,19 @@ check((nel fmap { it * 10 }) == nonEmptyListOf(10, 20, 30))
 ### Tuple2
 
 A pair `Tuple2(first, second)`. It is a `Comonad`, `Foldable1` / `Traversable1` and `Bifunctor` / `Bifoldable` /
-`Bitraversable`, and a `Monad` in `second` when `first` is a monoid (the "writer" monad). As with `Ior`, `ap` / `bind` are extension functions taking the monoid class. Convert
-with `toPair()` / `Pair.toTuple2()`.
+`Bitraversable`. For writer-like accumulation, pass a `MonoidOf<S>` dictionary or a monoid class to
+`pure`, `join`, `fx` and the `ap` / `bind` extensions. Use `Tuple2.instance(monoid)` for generic monad code.
+Convert with `toPair()` / `Pair.toTuple2()`.
 
 ```kotlin
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.tuple2.Tuple2
 import com.github.kotlinz.kotlinz.data.tuple2.bind
 
-val type = StringMonoid::class.java
-val result = Tuple2(StringMonoid("a"), 1).bind(type) { Tuple2(StringMonoid("b"), it + 1) }
-check(result == Tuple2(StringMonoid("ab"), 2))
-check(result.toPair() == Pair(StringMonoid("ab"), 2))
+val concat = MonoidOf("") { a, b -> a + b }
+val result = Tuple2("a", 1).bind(concat) { Tuple2("b", it + 1) }
+check(result == Tuple2("ab", 2))
+check(result.toPair() == Pair("ab", 2))
 ```
 
 ### Twin

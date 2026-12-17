@@ -18,6 +18,21 @@ internal class ZipperElements<A> private constructor(
   fun <B> fold(from: Int, untilExclusive: Int, initial: B, reversed: Boolean, f: (B, A) -> B): B =
     if (from == untilExclusive) initial else foldRange(edits, 0, size, from until untilExclusive, initial, reversed, f)
 
+  fun <B : Any> firstNotNullOfOrNull(from: Int, untilExclusive: Int, f: (A) -> B?): B? {
+    fun search(edit: Edit<A>?, start: Int, end: Int): B? {
+      if (end <= from || start >= untilExclusive) return null
+      return when (edit) {
+        null -> (maxOf(start, from) until minOf(end, untilExclusive)).firstNotNullOfOrNull { f(original[it]) }
+        is Leaf -> f(edit.value)
+        is Branch -> {
+          val middle = start + (end - start) / 2
+          search(edit.left, start, middle) ?: search(edit.right, middle, end)
+        }
+      }
+    }
+    return search(edits, 0, size)
+  }
+
   companion object {
     fun <A> from(values: List<A>): ZipperElements<A> = ZipperElements(ArrayList(values), null)
   }

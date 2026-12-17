@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.trying
 
 import com.github.kotlinz.kotlinz.law.MonadLaw
 import com.github.kotlinz.kotlinz.syntax.fx
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -65,6 +66,38 @@ class TryTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should capture an exception thrown after a successful bind") {
+                val failure = IllegalStateException("boom")
+
+                val result = Try.fx<Int> {
+                    Try.Success(Unit).bind()
+                    throw failure
+                }
+
+                result shouldBe Try.Failure<Int>(failure)
+            }
+
+            it("should propagate an error thrown by the block") {
+                val fatal = AssertionError("boom")
+
+                shouldThrow<AssertionError> { Try.fx<Int> { throw fatal } } shouldBe fatal
+            }
+
+            it("should keep the first failure when another bind fails in the catch block") {
+                val first = IllegalStateException("first")
+                val second = IllegalStateException("second")
+
+                val result = Try.fx {
+                    try {
+                        Try.Failure<Int>(first).bind()
+                    } catch (_: Throwable) {
+                        Try.Failure<Int>(second).bind()
+                    }
+                }
+
+                result shouldBe Try.Failure<Int>(first)
+            }
+
             it("should preserve a caught failed bind after the block returns normally") {
                 val boom = IllegalStateException("boom")
                 var caught = false

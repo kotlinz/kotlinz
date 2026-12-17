@@ -1,4 +1,5 @@
 require 'yaml'
+require_relative 'checkout_credentials'
 
 workflow_paths = ARGV.empty? ? Dir[File.expand_path('../workflows/*.{yml,yaml}', __dir__)] : ARGV
 abort 'No workflows found.' if workflow_paths.empty?
@@ -6,7 +7,9 @@ abort 'No workflows found.' if workflow_paths.empty?
 unpinned_refs = workflow_paths.flat_map do |path|
   workflow = YAML.safe_load_file(path)
   action_refs = workflow.fetch('jobs').values.flat_map do |job|
-    [job['uses'], *job.fetch('steps', []).filter_map { |step| step['uses'] }].compact
+    steps = job.fetch('steps', [])
+    check_checkout_credentials(steps)
+    [job['uses'], *steps.filter_map { |step| step['uses'] }].compact
   end
 
   action_refs.filter_map do |ref|

@@ -120,6 +120,11 @@ class ListT<F, A> private constructor(
     fun toList(): K1<F, List<A>> =
         if (monad is MonadRec<F>) collectRec(monad) else collect(Chain())
 
+    internal fun split(): Pair<() -> K1<F, ListTStep<F, A>>, ListT<F, A>?> {
+        val (first, rest) = (segments.uncons() as Maybe.Just).value
+        return first to if (rest.isEmpty()) null else ListT(monad, rest)
+    }
+
     private fun runSegments(segments: ListTSegments<F, A>): K1<F, ListTStep<F, A>> {
         val (first, rest) = (segments.uncons() as Maybe.Just).value
         val initial = first()

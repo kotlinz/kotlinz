@@ -26,6 +26,13 @@ class SemigroupOf<A>(val combine: (A, A) -> A): K1<SemigroupOf.T, A> {
     fun <A> narrow(v: K1<T, A>): SemigroupOf<A> = v as SemigroupOf<A>
     /** Builds a dictionary from a [Semigroup] implementation class. */
     fun <A: Semigroup<*, A>> from(type: Class<A>): SemigroupOf<A> = SemigroupOf { a, b -> Semigroup.op(type, a, b) }
+
+    // Class-based transformer constructors cannot constrain the enclosing type parameter.
+    @Suppress("UNCHECKED_CAST")
+    internal fun <A> fromLegacyClass(type: Class<A>): SemigroupOf<A> {
+      require(Semigroup::class.java.isAssignableFrom(type)) { "Expected a Semigroup implementation" }
+      return from(type as Class<LegacySemigroup>) as SemigroupOf<A>
+    }
   }
 
   // Invariant
@@ -33,3 +40,5 @@ class SemigroupOf<A>(val combine: (A, A) -> A): K1<SemigroupOf.T, A> {
   fun <B> imap(f: (A) -> B, g: (B) -> A): SemigroupOf<B> = invariant.imap(f, g, this)
   private val invariant = object: SemigroupOfInvariant {}
 }
+
+private interface LegacySemigroup : Semigroup<Any?, LegacySemigroup>

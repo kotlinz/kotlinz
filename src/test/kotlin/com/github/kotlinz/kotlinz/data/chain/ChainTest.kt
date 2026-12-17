@@ -36,6 +36,13 @@ class ChainTest : DescribeSpec({
                 (xs fmap { it * 2 }) shouldBe chainOf(2, 4, 6)
                 (chainOf(1, 2) ap chainOf({ x: Int -> x + 1 }, { x: Int -> x * 2 })) shouldBe chainOf(2, 3, 2, 4)
             }
+            it("should skip the function source when applying to an empty chain") {
+                val functions = TraversalCountingLinkedList(listOf({ x: Int -> x + 1 }))
+
+                (Chain.empty<Int>() ap functions.toChain()) shouldBe Chain.empty<Int>()
+                functions.iteratorStarts shouldBe 0
+                functions.indexedReads shouldBe 0
+            }
         }
 
         context("as Monad") {
@@ -49,15 +56,39 @@ class ChainTest : DescribeSpec({
         }
 
         context("as Foldable and Traversable") {
+            val foldable = object : ChainFoldable {}
             val maybe = object : MaybeApplicative {}
             val positive = { x: Int -> if (x > 0) Maybe.Just(x) else Maybe.None<Int>() }
 
-            it("should satisfy foldable laws") { FoldableLaw(object : ChainFoldable {}).assertSatisfyingFoldableLaw(xs) }
+            it("should satisfy foldable laws") { FoldableLaw(foldable).assertSatisfyingFoldableLaw(xs) }
             it("should satisfy traversable laws") { TraversableLaw(object : ChainTraversable {}).assertSatisfyingTraversableLaw(xs, positive) { listKOf(it, -it) } }
             it("should fold") {
                 xs.foldl("") { acc, x -> acc + x } shouldBe "123"
                 xs.foldr("") { x, acc -> acc + x } shouldBe "321"
                 xs.foldMap(SumMonoid::class.java) { SumMonoid(it) } shouldBe SumMonoid(6)
+            }
+            it("should read only the first element for firstOrNone") {
+                val values = CountingList()
+                val leaf = Chain.fromList(values)
+
+                foldable.firstOrNone(leaf + leaf) shouldBe Maybe.Just(0)
+                foldable.firstOrNone(chainOf(null, 1)) shouldBe Maybe.Just<Int?>(null)
+                values.reads shouldBe 1
+            }
+            it("should stop reading at the first Just even when it contains null") {
+                val values = CountingList()
+                val result = foldable.firstMap(Chain.fromList(values)) {
+                    if (it == 2) Maybe.Just<String?>(null) else Maybe.None()
+                }
+
+                result shouldBe Maybe.Just<String?>(null)
+                values.reads shouldBe 3
+            }
+            it("should return None for empty chains and unsuccessful searches") {
+                val empty = Chain.empty<Int>()
+                foldable.firstOrNone(empty) shouldBe Maybe.None()
+                foldable.firstMap(empty, positive) shouldBe Maybe.None()
+                foldable.firstMap(chainOf(-1, 0), positive) shouldBe Maybe.None()
             }
             it("should fold empty and singleton chains from the right") {
                 Chain.empty<Int>().foldr("end") { _, _ -> error("Unexpected reducer call") } shouldBe "end"
@@ -350,7 +381,7 @@ private class CountingList : AbstractList<Int>() {
     }
 }
 
-private class TraversalCountingLinkedList(values: Collection<Int>) : LinkedList<Int>(values) {
+private class TraversalCountingLinkedList<A>(values: Collection<A>) : LinkedList<A>(values) {
     var steps = 0
         private set
     var reverseSteps = 0
@@ -360,17 +391,17 @@ private class TraversalCountingLinkedList(values: Collection<Int>) : LinkedList<
     var indexedReads = 0
         private set
 
-    override fun get(index: Int): Int {
+    override fun get(index: Int): A {
         indexedReads++
         return super.get(index)
     }
 
-    override fun listIterator(index: Int): MutableListIterator<Int> {
+    override fun listIterator(index: Int): MutableListIterator<A> {
         iteratorStarts++
         val cursor = super.listIterator(index)
-        return object : MutableListIterator<Int> by cursor {
-            override fun next(): Int = cursor.next().also { steps++ }
-            override fun previous(): Int = cursor.previous().also { reverseSteps++ }
+        return object : MutableListIterator<A> by cursor {
+            override fun next(): A = cursor.next().also { steps++ }
+            override fun previous(): A = cursor.previous().also { reverseSteps++ }
         }
     }
 }

@@ -34,8 +34,29 @@ class LazyListTest : DescribeSpec({
             it("should satisfy laws") {
                 law.assertSatisfyingApplicativeLaw(xs, 1, lazyListOf({ x: Int -> x + 1 }), lazyListOf({ x: Int -> x * 2 }, { x: Int -> x - 1 }), { x: Int -> x * 3 })
             }
-            it("should apply every function to every value") {
+            it("should apply each function to all values in order") {
                 (lazyListOf(1, 2) ap lazyListOf({ x: Int -> x + 1 }, { x: Int -> x * 2 })) shouldBe lazyListOf(2, 3, 2, 4)
+            }
+            it("should stop at the first function when values are empty") {
+                val calls = mutableListOf<String>()
+                val functions = LazyList.defer {
+                    calls.add("functions")
+                    LazyList.iterate<(Int) -> Int>({ it + 1 }) { error("Unexpected function tail evaluation") }
+                }
+                val values = LazyList.defer {
+                    calls.add("values")
+                    LazyList.empty<Int>()
+                }
+
+                val result = values ap functions
+                calls shouldBe emptyList<String>()
+                result.isEmpty().shouldBeTrue()
+                calls shouldBe listOf("functions", "values")
+            }
+            it("should leave values unevaluated when functions are empty") {
+                val values = LazyList.defer<Int> { error("Unexpected value evaluation") }
+
+                (values ap LazyList.empty<(Int) -> Int>()).isEmpty().shouldBeTrue()
             }
         }
 
@@ -49,6 +70,24 @@ class LazyListTest : DescribeSpec({
         }
 
         context("deep transformations") {
+            it("should evaluate 100,000 nested defer calls lazily and only once") {
+                var calls = 0
+                val result = (1..100_000).fold(lazyListOf(42)) { list, _ ->
+                    LazyList.defer { calls++; list }
+                }
+
+                calls shouldBe 0
+                result.head() shouldBe Maybe.Just(42)
+                result.head() shouldBe Maybe.Just(42)
+                calls shouldBe 100_000
+            }
+
+            it("should recognize an empty list through 100,000 nested defer calls") {
+                val result = (1..100_000).fold(LazyList.empty<Int>()) { list, _ -> LazyList.defer { list } }
+
+                result.isEmpty().shouldBeTrue()
+            }
+
             it("should evaluate 100,000 takes without forcing the source tail") {
                 val source = LazyList.cons(1) { error("Unexpected tail evaluation") }
                 val result = (1..100_000).fold(source) { list, _ -> list.take(1) }
@@ -204,6 +243,35 @@ class LazyListTest : DescribeSpec({
                 (LazyList.iterate(0) { it + 1 } zip lazyListOf("a", "b")) shouldBe lazyListOf(Pair(0, "a"), Pair(1, "b"))
                 LazyList.nil<Int>() shouldBe LazyList.empty()
             }
+            it("should evaluate 100,000 nested zipWith calls and memoize the result") {
+                val one = lazyListOf(1)
+                var calls = 0
+                val result = (1..100_000).fold(one) { list, _ ->
+                    list.zipWith(one) { x, y -> calls++; x + y }
+                }
+
+                calls shouldBe 0
+                result.head() shouldBe Maybe.Just(100_001)
+                result.head() shouldBe Maybe.Just(100_001)
+                calls shouldBe 100_000
+            }
+            it("should evaluate 100,000 nested alignWith calls and memoize the result") {
+                val semialign = object : LazyListSemialign {}
+                val one = lazyListOf(1)
+                var calls = 0
+                val result = (1..100_000).fold(one) { list, _ ->
+                    semialign.alignWith({ calls++; it.bifoldLeft(0, Int::plus, Int::plus) }, list, one)
+                }
+
+                calls shouldBe 0
+                result.head() shouldBe Maybe.Just(100_001)
+                result.head() shouldBe Maybe.Just(100_001)
+                calls shouldBe 100_000
+            }
+            it("should skip the right operand of zipWith when the left is empty") {
+                val right = LazyList.defer<Int> { error("Unexpected evaluation") }
+                LazyList.empty<Int>().zipWith(right, Int::plus).isEmpty().shouldBeTrue()
+            }
         }
 
         context("fromList") {
@@ -301,6 +369,22 @@ class LazyListTest : DescribeSpec({
             it("should equal itself without advancing an infinite list") {
                 val list = LazyList.iterate(1) { error("Self-comparison evaluated the next element") }
                 list.equals(list).shouldBeTrue()
+            }
+
+            it("should stop at a shared infinite tail after equal prefixes") {
+                val shared = LazyList.iterate(1) { error("Comparison advanced the shared tail") }
+                val left = LazyList.cons(0) { shared }
+                val right = LazyList.cons(0) { shared }
+
+                left.equals(right).shouldBeTrue()
+            }
+
+            it("should reject unequal prefixes without forcing the shared tail") {
+                val shared = LazyList.defer<Int> { error("Comparison forced the shared tail") }
+                val left = LazyList.cons(0) { shared }
+                val right = LazyList.cons(1) { shared }
+
+                left.equals(right) shouldBe false
             }
 
             it("should leave an unevaluated list unforced when compared with itself") {

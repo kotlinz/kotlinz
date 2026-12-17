@@ -9,6 +9,7 @@ import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.rwst.RWST
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.data.writert.WriterT
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -80,6 +81,15 @@ class TransformerFxReplayTest : DescribeSpec({
             program.run(StringMonoid(">")) shouldBe listKOf(
                 StringMonoid(">a") to StringMonoid("a"), StringMonoid(">b") to StringMonoid("b")
             )
+        }
+
+        it("combines IorT warnings in branch order with a dictionary") {
+            val warnings = SemigroupOf<String> { a, b -> "$a;$b" }
+            val program = IorT.fxReplay(list, warnings) {
+                IorT.both(list, warnings, "first", Unit).bind()
+                IorT(list, warnings, listKOf<Ior<String, Int>>(Ior.Both("second", 1), Ior.Left("stop"))).bind()
+            }
+            program.run shouldBe listKOf<Ior<String, Int>>(Ior.Both("first;second", 1), Ior.Left("first;stop"))
         }
 
         it("stops only the Left branch and combines warnings within each IorT branch") {

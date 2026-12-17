@@ -174,9 +174,37 @@ class ListZipperTest : DescribeSpec({
             zipper.toNonEmptyList().toListZipper().moveTo(zipper.index) shouldBe zipper
         }
 
+        fun editPositions(original: ListZipper<Int?>, values: List<Int?>) =
+            values.runningFold(original) { zipper, value ->
+                val edited = zipper.set(value)
+                if (edited.index == edited.size - 1) edited else (edited.right() as Maybe.Just).value
+            }
+
         context("as Functor") {
             it("should satisfy laws") { FunctorLaw(object : ListZipperFunctor {}).assertSatisfyingFunctorLaw(z, { it + 1 }, { it * 2 }) }
             it("should keep the focus position") { (z fmap { it * 2 }) shouldBe ListZipper(listOf(2, 4), 6, listOf(8, 10)) }
+            it("should map dense edits in list order and preserve saved positions") {
+                val values = List(513) { index -> if (index % 3 == 0) null else index }
+                val original = ListZipper.fromList(List<Int?>(values.size) { -1 })!!
+                val positions = editPositions(original, values)
+                val middle = values.size / 2
+                val edited = positions.last()
+
+                listOf(edited, edited.moveTo(middle)).forEach { zipper ->
+                    val visited = mutableListOf<Int?>()
+                    val mapped = zipper fmap {
+                        visited.add(it)
+                        it?.inc()
+                    }
+
+                    visited shouldBe values
+                    mapped.index shouldBe zipper.index
+                    mapped.toList() shouldBe values.map { it?.inc() }
+                }
+                edited.toList() shouldBe values
+                positions[middle].toList() shouldBe values.take(middle) + List(values.size - middle) { -1 }
+                original.toList() shouldBe List(values.size) { -1 }
+            }
         }
 
         context("as Comonad") {
@@ -269,10 +297,7 @@ class ListZipperTest : DescribeSpec({
                 val size = 513
                 val values = List(size) { index -> if (index % 2 == 0) null else index }
                 val original = ListZipper.fromList(List<Int?>(size) { -1 })!!
-                val positions = values.runningFold(original) { zipper, value ->
-                    val edited = zipper.set(value)
-                    if (edited.index == size - 1) edited else (edited.right() as Maybe.Just).value
-                }
+                val positions = editPositions(original, values)
                 val middle = size / 2
                 val halfway = positions[middle]
                 val edited = positions.last()

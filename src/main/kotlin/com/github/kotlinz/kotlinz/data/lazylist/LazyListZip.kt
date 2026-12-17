@@ -9,10 +9,10 @@ interface LazyListZip: Zip<LazyList.T>, LazyListSemialign {
   override fun <A, B, C> zipWith(f: (A, B) -> C, a: K1<LazyList.T, A>, b: K1<LazyList.T, B>): LazyList<C> {
     val xs = LazyList.narrow(a)
     val ys = LazyList.narrow(b)
-    return LazyList.of {
-      val x = xs.step
-      val y = if (x is Cell.Cons) ys.step else Cell.Nil()
-      if (x is Cell.Cons && y is Cell.Cons) Cell.Cons(f(x.head, y.head), zipWith(f, x.tail, y.tail)) else Cell.Nil()
+    return LazyList.pending {
+      val x = readCell(xs) as? Cell.Cons ?: return@pending Cell.Nil()
+      val y = readCell(ys) as? Cell.Cons ?: return@pending Cell.Nil()
+      Cell.Cons(f(x.head, y.head), zipWith(f, x.tail, y.tail))
     }
   }
 
