@@ -36,7 +36,8 @@ interface MonadError<T, E>: Monad<T>, ApplicativeError<T, E> {
 }
 ```
 
-`raiseError` is on the companions; `handleErrorWith`, `handleError` and (for `Try` / `IO`) `attempt` are members.
+Each native `MonadError` type in the table exposes `raiseError` on their companions and `handleErrorWith` as a member.
+`Either`, `Try`, `IO` and `EitherT` also have a `handleError` member. `Try` and `IO` also provide `attempt`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.either.Either
@@ -59,6 +60,25 @@ check(io.unsafeRun() == 9)
 val eitherError = object : EitherMonadError<String> {}
 val positive = Either.narrow(eitherError.ensure({ n: Int -> "$n is not positive" }, { it > 0 }, Either.Right(-1)))
 check(positive == Either.Left<String, Int>("-1 is not positive"))
+```
+
+`IorT` has no `handleError` member. Its `IorTMonadError` instance inherits `handleError` from
+`ApplicativeError`. To recover a plain value directly on `IorT`, use `handleErrorWith` and wrap
+the fallback in `IorT.pure`. Only a pure `Ior.Left` triggers the handler. An `Ior.Both` keeps its warning and value.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.iort.IorT
+import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+
+val identity = object : IdentityMonad {}
+val type = StringMonoid::class.java
+val stopped = IorT.left<Identity.T, StringMonoid, Int>(identity, type, StringMonoid("fatal"))
+val recovered = stopped handleErrorWith { IorT.pure(identity, type, 0) }
+
+check(Identity.narrow(recovered.run).value == Ior.Right<StringMonoid, Int>(0))
 ```
 
 ## MonadReader
@@ -264,7 +284,7 @@ the input state).
 | `LogicT` | | | | | lifted | `MonadLogic` |
 | `FreeT`, `SelectT` | | | | | | |
 
-No companion helpers exist for the lifted instances; build them with an anonymous object. The same
+You can implement a lifted interface with an anonymous object. The same
 `increment` function from [above](#writing-code-against-the-capability) runs inside `MaybeT` over `State`:
 
 ```kotlin
@@ -281,6 +301,24 @@ fun <T> increment(m: MonadState<T, Int>): K1<T, Int> = m.bind({ n -> m.fmap({ _:
 val maybeOverState = object : MaybeTMonadState<K1<State.T, Int>, Int> { override val monad = object : StateMonadState<Int> {} }
 val program = MaybeT.narrow(increment(maybeOverState))
 check(State.narrow(program.run).run(1) == Pair(Maybe.Just(1), 2))
+```
+
+For `WriterT`, the class-backed interfaces require `W : Monoid<*, W>` and `type: Class<W>`.
+For a [dictionary-backed log](../transformers.md#lifting-through-writert-with-a-log-dictionary),
+call `WriterT.monadState`, `WriterT.monadReader`, `WriterT.monadError` or `WriterT.monadIO`.
+Pass the matching base instance (`MonadState`, `MonadReader`, `MonadError` or `MonadIO`, respectively)
+followed by a `MonoidOf<W>`. For example, this state transition leaves the list log empty.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.state.State
+import com.github.kotlinz.kotlinz.data.state.StateMonadState
+import com.github.kotlinz.kotlinz.data.writert.WriterT
+
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+val state = WriterT.monadState(object : StateMonadState<Int> {}, logs)
+val program = WriterT.narrow(state.state { n -> Pair(n, n + 1) })
+check(State.narrow(program.run).run(1) == Pair(Pair(1, emptyList<String>()), 2))
 ```
 
 ## MonadIO

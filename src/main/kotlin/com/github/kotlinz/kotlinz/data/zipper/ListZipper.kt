@@ -99,8 +99,9 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
     if (lefts.isEmpty()) NonEmptyList(focus, rights) else NonEmptyList(lefts.first(), lefts.drop(1) + focus + rights)
 
   // Functor
-  /** Applies [f] to every element, keeping the focus position. */
-  infix fun <B> fmap(f: (A) -> B): ListZipper<B> = comonad.fmap(f, this)
+  /** Applies [f] in list order in linear time, keeping the focus position. */
+  infix fun <B> fmap(f: (A) -> B): ListZipper<B> =
+    ListZipper(leftSlice.mapRange(f), f(focus), rightSlice.mapRange(f))
 
   // Comonad
   /** Returns the [focus]. */
@@ -185,6 +186,9 @@ private class ZipperSlice<A>(
 
   fun <B> fold(initial: B, reversed: Boolean, f: (B, A) -> B): B =
     elements.fold(offset, offset + size, initial, reversed, f)
+
+  fun <B> mapRange(f: (A) -> B): List<B> =
+    fold(ArrayList<B>(size), reversed = false) { result, value -> result.apply { add(f(value)) } }
 
   override fun get(index: Int): A {
     if (index !in indices) throw IndexOutOfBoundsException("Index: $index, size: $size")

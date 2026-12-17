@@ -70,6 +70,24 @@ class LazyListTest : DescribeSpec({
         }
 
         context("deep transformations") {
+            it("should evaluate 100,000 nested defer calls lazily and only once") {
+                var calls = 0
+                val result = (1..100_000).fold(lazyListOf(42)) { list, _ ->
+                    LazyList.defer { calls++; list }
+                }
+
+                calls shouldBe 0
+                result.head() shouldBe Maybe.Just(42)
+                result.head() shouldBe Maybe.Just(42)
+                calls shouldBe 100_000
+            }
+
+            it("should recognize an empty list through 100,000 nested defer calls") {
+                val result = (1..100_000).fold(LazyList.empty<Int>()) { list, _ -> LazyList.defer { list } }
+
+                result.isEmpty().shouldBeTrue()
+            }
+
             it("should evaluate 100,000 takes without forcing the source tail") {
                 val source = LazyList.cons(1) { error("Unexpected tail evaluation") }
                 val result = (1..100_000).fold(source) { list, _ -> list.take(1) }
@@ -351,6 +369,22 @@ class LazyListTest : DescribeSpec({
             it("should equal itself without advancing an infinite list") {
                 val list = LazyList.iterate(1) { error("Self-comparison evaluated the next element") }
                 list.equals(list).shouldBeTrue()
+            }
+
+            it("should stop at a shared infinite tail after equal prefixes") {
+                val shared = LazyList.iterate(1) { error("Comparison advanced the shared tail") }
+                val left = LazyList.cons(0) { shared }
+                val right = LazyList.cons(0) { shared }
+
+                left.equals(right).shouldBeTrue()
+            }
+
+            it("should reject unequal prefixes without forcing the shared tail") {
+                val shared = LazyList.defer<Int> { error("Comparison forced the shared tail") }
+                val left = LazyList.cons(0) { shared }
+                val right = LazyList.cons(1) { shared }
+
+                left.equals(right) shouldBe false
             }
 
             it("should leave an unevaluated list unforced when compared with itself") {
