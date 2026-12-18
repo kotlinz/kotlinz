@@ -26,6 +26,9 @@ interface CoproductFoldable<F, G>: Foldable<K2<Coproduct.T, F, G>> {
   override fun <A, B> firstMap(v: K1<K2<Coproduct.T, F, G>, A>, f: (A) -> Maybe<B>): Maybe<B> =
     Coproduct.narrow(v).fold({ foldableF.firstMap(it, f) }, { foldableG.firstMap(it, f) })
 
+  override fun <A> length(v: K1<K2<Coproduct.T, F, G>, A>): Int =
+    Coproduct.narrow(v).fold(foldableF::length, foldableG::length)
+
   override fun <A> isEmpty(v: K1<K2<Coproduct.T, F, G>, A>): Boolean =
     Coproduct.narrow(v).fold(foldableF::isEmpty, foldableG::isEmpty)
 }

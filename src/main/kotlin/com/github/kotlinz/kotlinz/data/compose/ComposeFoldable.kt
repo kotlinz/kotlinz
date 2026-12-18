@@ -26,6 +26,9 @@ interface ComposeFoldable<F, G>: Foldable<K2<Compose.T, F, G>> {
   override fun <A, B> firstMap(v: K1<K2<Compose.T, F, G>, A>, f: (A) -> Maybe<B>): Maybe<B> =
     foldableF.firstMap(Compose.narrow(v).value) { foldableG.firstMap(it, f) }
 
+  override fun <A> length(v: K1<K2<Compose.T, F, G>, A>): Int =
+    foldableF.foldl(0, { acc, ga -> Math.addExact(acc, foldableG.length(ga)) }, Compose.narrow(v).value)
+
   override fun <A> isEmpty(v: K1<K2<Compose.T, F, G>, A>): Boolean =
     foldableF.firstMap(Compose.narrow(v).value) {
       if (foldableG.isEmpty(it)) Maybe.None() else Maybe.Just(Unit)
