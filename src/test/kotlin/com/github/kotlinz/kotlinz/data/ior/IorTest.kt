@@ -56,6 +56,42 @@ class IorTest : DescribeSpec({
             }
         }
 
+        context("lifting functions with a Semigroup class") {
+            val first = Ior.both(StringMonoid("a"), 1)
+            val second = Ior.both(StringMonoid("b"), 2)
+            val third = Ior.both(StringMonoid("c"), 3)
+
+            it("should preserve a warning when mapping the right value") {
+                val show = { x: Int -> x.toString() }
+                val expected = Ior.both(StringMonoid("a"), "1")
+                Ior.liftA(type, show)(first) shouldBe expected
+                Ior.liftM(type, show)(first) shouldBe expected
+            }
+
+            it("should keep the earlier warning when the second argument is Right") {
+                val subtract = { a: Int, b: Int -> a - b }
+                val right = Ior.right<StringMonoid, Int>(2)
+                val expected = Ior.both(StringMonoid("a"), -1)
+                Ior.liftA2(type, subtract)(first, right) shouldBe expected
+                Ior.liftM2(type, subtract)(first, right) shouldBe expected
+            }
+
+            it("should combine warnings and pass all three values in argument order") {
+                val digits = { a: Int, b: Int, c: Int -> "$a$b$c" }
+                val expected = Ior.both(StringMonoid("abc"), "123")
+                Ior.liftA3(type, digits)(first, second, third) shouldBe expected
+                Ior.liftM3(type, digits)(first, second, third) shouldBe expected
+            }
+
+            it("should stop at the first Left and discard later warnings") {
+                val stop = Ior.left<StringMonoid, Int>(StringMonoid("stop"))
+                val unexpected: (Int, Int, Int) -> Int = { _, _, _ -> error("unexpected invocation") }
+                val expected = Ior.left<StringMonoid, Int>(StringMonoid("astop"))
+                Ior.liftA3(type, unexpected)(first, stop, third) shouldBe expected
+                Ior.liftM3(type, unexpected)(first, stop, third) shouldBe expected
+            }
+        }
+
         context("left accumulation") {
             it("should accumulate left values of Both") {
                 Ior.both<StringMonoid, Int>(StringMonoid("a"), 1).bind(type, f) shouldBe Ior.both(StringMonoid("af"), 2)
