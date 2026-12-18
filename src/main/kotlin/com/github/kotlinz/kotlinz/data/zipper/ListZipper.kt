@@ -92,11 +92,14 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
   fun modify(f: (A) -> A): ListZipper<A> = copy(focus = f(focus))
   /** Replaces the focus with [value]. */
   fun set(value: A): ListZipper<A> = copy(focus = value)
-  /** All elements in order. */
-  fun toList(): List<A> = lefts + focus + rights
-  /** All elements in order as a [NonEmptyList]. */
-  fun toNonEmptyList(): NonEmptyList<A> =
-    if (lefts.isEmpty()) NonEmptyList(focus, rights) else NonEmptyList(lefts.first(), lefts.drop(1) + focus + rights)
+  /** Collects all elements in list order in linear time. */
+  fun toList(): List<A> =
+    foldl(ArrayList<A>(size)) { result, value -> result.apply { add(value) } }
+  /** Collects all elements in list order as a [NonEmptyList] in linear time. */
+  fun toNonEmptyList(): NonEmptyList<A> {
+    val values = toList()
+    return NonEmptyList(values.first(), values.subList(1, values.size))
+  }
 
   // Functor
   /** Applies [f] in list order in linear time, keeping the focus position. */
