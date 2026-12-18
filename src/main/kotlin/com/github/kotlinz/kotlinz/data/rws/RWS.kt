@@ -83,19 +83,19 @@ class RWS<R, W, S, A>(
     // Primitives
     /** Returns the environment. */
     fun <R, W: Monoid<*, W>, S> ask(type: Class<W>): RWS<R, W, S, R> = ask<R, W, S>(MonoidOf.fromClass(type))
-    fun <R, W, S> ask(logMonoid: MonoidOf<W>): RWS<R, W, S, R> = RWS(logMonoid) { r, s -> Triple(r, s, logMonoid.empty) }
+    fun <R, W, S> ask(logMonoid: MonoidOf<W>): RWS<R, W, S, R> = monadReader<R, W, S>(logMonoid).ask()
     /** Appends [w] to the log. */
     fun <R, W: Monoid<*, W>, S> tell(type: Class<W>, w: W): RWS<R, W, S, Unit> = tell<R, W, S>(MonoidOf.fromClass(type), w)
-    fun <R, W, S> tell(logMonoid: MonoidOf<W>, w: W): RWS<R, W, S, Unit> = RWS(logMonoid) { r, s -> Triple(Unit, s, w) }
+    fun <R, W, S> tell(logMonoid: MonoidOf<W>, w: W): RWS<R, W, S, Unit> = monadWriter<R, W, S>(logMonoid).tell(w)
     /** Returns the current state. */
     fun <R, W: Monoid<*, W>, S> get(type: Class<W>): RWS<R, W, S, S> = get<R, W, S>(MonoidOf.fromClass(type))
-    fun <R, W, S> get(logMonoid: MonoidOf<W>): RWS<R, W, S, S> = RWS(logMonoid) { r, s -> Triple(s, s, logMonoid.empty) }
+    fun <R, W, S> get(logMonoid: MonoidOf<W>): RWS<R, W, S, S> = monadState<R, W, S>(logMonoid).get()
     /** Replaces the state with [s]. */
     fun <R, W: Monoid<*, W>, S> put(type: Class<W>, s: S): RWS<R, W, S, Unit> = put<R, W, S>(MonoidOf.fromClass(type), s)
-    fun <R, W, S> put(logMonoid: MonoidOf<W>, s: S): RWS<R, W, S, Unit> = RWS(logMonoid) { r, _s -> Triple(Unit, s, logMonoid.empty) }
+    fun <R, W, S> put(logMonoid: MonoidOf<W>, s: S): RWS<R, W, S, Unit> = monadState<R, W, S>(logMonoid).put(s)
     /** Updates the state with [f]. */
     fun <R, W: Monoid<*, W>, S> modify(type: Class<W>, f: (S) -> S): RWS<R, W, S, Unit> = modify<R, W, S>(MonoidOf.fromClass(type), f)
-    fun <R, W, S> modify(logMonoid: MonoidOf<W>, f: (S) -> S): RWS<R, W, S, Unit> = RWS(logMonoid) { r, s -> Triple(Unit, f(s), logMonoid.empty) }
+    fun <R, W, S> modify(logMonoid: MonoidOf<W>, f: (S) -> S): RWS<R, W, S, Unit> = monadState<R, W, S>(logMonoid).modify(f)
 
     // MonadWriter
     /** Returns the value of [v] and appends its log. */
@@ -126,7 +126,7 @@ class RWS<R, W, S, A>(
   private val monad = object: RWSMonad<R, W, S> { override val logMonoid = this@RWS.logMonoid }
 
   /** Runs this computation with an environment modified by [f]. */
-  fun local(f: (R) -> R): RWS<R, W, S, A> = RWS(logMonoid) { r, s -> run(f(r), s) }
+  fun local(f: (R) -> R): RWS<R, W, S, A> = monadReader<R, W, S>(logMonoid).local(f, this)
   /** Runs the computation and returns the result value and the log. */
   fun eval(r: R, s: S): Pair<A, W> = run(r, s).let { Pair(it.first, it.third) }
   /** Runs the computation and returns the final state and the log. */
