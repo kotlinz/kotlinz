@@ -109,6 +109,12 @@ class ListKTest : DescribeSpec({
                 shouldThrow<UnsupportedOperationException> { (result.value as MutableList<Int>).clear() }
             }
 
+            it("should return before narrowing the functions when values are empty") {
+                val functions = object : K1<ListK.T, (Int) -> Int> {}
+
+                (ListK.empty<Int>() ap functions) shouldBe ListK.empty<Int>()
+            }
+
             it("should return an empty product without invoking callbacks when either operand is empty") {
                 val functions = listKOf<(Int) -> Int>({ error("Unexpected callback") })
 
