@@ -20,7 +20,7 @@ class TryMonadErrorTest : DescribeSpec({
             }
 
             it("should recover from an exception thrown by fmap") {
-                Try.pure(1) fmap { it / 0 } handleError { -1 } shouldBe Try.Success(-1)
+                Try.pure(0) fmap { 1 / it } handleError { -1 } shouldBe Try.Success(-1)
             }
         }
 
