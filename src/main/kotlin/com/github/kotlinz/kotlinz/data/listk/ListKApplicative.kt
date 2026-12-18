@@ -9,6 +9,8 @@ interface ListKApplicative: Applicative<ListK.T>, ListKFunctor {
 
   override fun <A, B> ap(f: K1<ListK.T, (A) -> B>, v: K1<ListK.T, A>): ListK<B> {
     val values = ListK.narrow(v).value
+    if (values.isEmpty()) return ListK.empty()
+
     val functions = ListK.narrow(f).value
     val product = ArrayList<B>()
     functions.forEach { function -> values.mapTo(product, function) }
