@@ -32,6 +32,11 @@ interface ProductFoldable<F, G>: Foldable<K2<Product.T, F, G>> {
     return if (first is Maybe.Just) first else foldableG.firstMap(product.second, f)
   }
 
+  override fun <A> length(v: K1<K2<Product.T, F, G>, A>): Int {
+    val product = Product.narrow(v)
+    return Math.addExact(foldableF.length(product.first), foldableG.length(product.second))
+  }
+
   override fun <A> isEmpty(v: K1<K2<Product.T, F, G>, A>): Boolean {
     val product = Product.narrow(v)
     return foldableF.isEmpty(product.first) && foldableG.isEmpty(product.second)
