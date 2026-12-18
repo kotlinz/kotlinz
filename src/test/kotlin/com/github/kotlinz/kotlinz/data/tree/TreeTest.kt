@@ -171,6 +171,20 @@ class TreeTest : DescribeSpec({
             }
         }
 
+        context("size") {
+            val maxSizeTree = (1..30).fold(Tree.leaf(0)) { subtree, _ -> tree(0, subtree, subtree) }
+
+            it("should count each occurrence of a shared subtree up to Int.MAX_VALUE") {
+                maxSizeTree.size() shouldBe Int.MAX_VALUE
+            }
+            it("should detect overflow when adding child sizes") {
+                shouldThrow<ArithmeticException> { tree(0, maxSizeTree, Tree.leaf(0)).size() }
+            }
+            it("should detect overflow when counting the root") {
+                shouldThrow<ArithmeticException> { tree(0, maxSizeTree).size() }
+            }
+        }
+
         context("helpers") {
             it("should flatten, list levels and count nodes") {
                 t.flatten() shouldBe listOf(1, 2, 4, 3)
