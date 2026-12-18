@@ -37,6 +37,11 @@ tasks.compileKotlin {
     compilerOptions.allWarningsAsErrors.set(true)
 }
 
+tasks.compileTestKotlin {
+    compilerOptions.allWarningsAsErrors.set(true)
+    compilerOptions.freeCompilerArgs.add("-Xwarning-level=UNCHECKED_CAST:warning")
+}
+
 java {
     withSourcesJar()
 }

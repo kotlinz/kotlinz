@@ -192,7 +192,7 @@ class TryTest : DescribeSpec({
 
         context("bind") {
             it("should catch an exception thrown by the function") {
-                val result = Try.pure(1) bind { x: Int -> Try.pure(x / 0) }
+                val result = Try.pure(0) bind { x: Int -> Try.pure(1 / x) }
                 (result is Try.Failure).shouldBeTrue()
             }
         }

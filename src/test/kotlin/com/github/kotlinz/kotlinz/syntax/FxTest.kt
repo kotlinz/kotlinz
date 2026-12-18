@@ -152,7 +152,7 @@ class FxTest : DescribeSpec({
         }
 
         it("should turn exceptions into Failure") {
-            Try.fx<Int> { Try.pure(1).bind() / 0 }.shouldBeInstanceOf<Try.Failure<Int>>()
+            Try.fx<Int> { 1 / Try.pure(0).bind() }.shouldBeInstanceOf<Try.Failure<Int>>()
         }
 
         it("should bind Eval values lazily") {
