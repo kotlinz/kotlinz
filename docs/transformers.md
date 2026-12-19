@@ -26,6 +26,8 @@ such as a `MonoidOf<W>` dictionary or a `Monoid` / `Semigroup` class.
 Every transformer except `IndexedStateT` is a `Functor`, `Applicative` and `Monad`, and a `MonadTrans` over its base
 (see [below](#monadtrans-mfunctor-and-monadio)). `LogicT` is described in [Effects](effects.md#logic-and-logict).
 
+## Companion helpers
+
 Most transformer companions provide `pure(monad, v)`, `join(monad, v)`, `fx(monad) { ... }` and
 `lift(monad, fa)`, where `monad` is the base `Monad`. They also provide `liftIO(monadIO, io)` for a base
 with a `MonadIO` instance.
