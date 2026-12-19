@@ -5,7 +5,6 @@ import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fxReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import java.util.Collections
@@ -61,7 +60,7 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
      *
      * The block is replayed from the start for each element, so side effects between binds may run multiple times.
      */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): ListK<A> = narrow(monad.fxReplay(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): ListK<A> = ListKReplay<A>().run(block)
 
     // ApplicativeOps
     /** Lifts a unary function to operate on `ListK` values. */
