@@ -36,6 +36,32 @@ class MapEntryLensTest : DescribeSpec({
       source shouldBe present
     }
 
+    describe("with an access-ordered LinkedHashMap") {
+      fun source() = LinkedHashMap<String, String?>(16, 0.75f, true).apply {
+        put("theme", "light")
+        put("locale", "en")
+      }
+
+      it("should read without changing the source order") {
+        val map = source()
+        theme.get(map) shouldBe Maybe.Just("light")
+        map.keys.toList() shouldBe listOf("theme", "locale")
+      }
+
+      it("should set without changing the source order") {
+        val map = source()
+        theme.set(Maybe.Just(null))(map) shouldBe presentNull
+        map.keys.toList() shouldBe listOf("theme", "locale")
+      }
+
+      it("should modify without changing the source order") {
+        val map = source()
+        theme.modify { it fmap { value -> value?.uppercase() } }(map) shouldBe
+          mapOf("theme" to "LIGHT", "locale" to "en")
+        map.keys.toList() shouldBe listOf("theme", "locale")
+      }
+    }
+
     describe("with equal but distinct keys in an IdentityHashMap") {
       val a = String(charArrayOf('x'))
       val b = String(charArrayOf('x'))
