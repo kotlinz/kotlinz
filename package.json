@@ -4,10 +4,13 @@
   "type": "module",
   "scripts": {
     "docs:dev": "vitepress dev docs",
+    "docs:typecheck": "tsc -p docs/.vitepress",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "~5.9.3",
     "vitepress": "^1.6.4"
   },
   "overrides": {
