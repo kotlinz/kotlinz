@@ -42,10 +42,12 @@ from a clone with full history and tags to test release notes generation locally
 ## Documentation checks
 
 The [guides](docs/README.md) are built with VitePress. Use a Node.js LTS release
-with npm to preview changes locally and check the production build.
+with npm to type-check the VitePress configuration and link plugin, check the
+production build, and preview changes locally.
 
 ```sh
 npm ci
+npm run docs:typecheck
 npm run docs:build
 npm run docs:dev
 ```
