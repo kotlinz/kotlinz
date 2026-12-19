@@ -164,4 +164,19 @@ fun <L: Monoid<*, L>, R, G, S> Either<L, R>.wither(type: Class<L>, applicative: 
 /** Keeps the [Either.Right] value only when the effectful predicate [p] yields true, otherwise yields `Left(mzero)` of [type]. */
 fun <L: Monoid<*, L>, R, G> Either<L, R>.filterA(type: Class<L>, applicative: Applicative<G>, p: (R) -> K1<G, Boolean>): K1<G, K1<K1<Either.T, L>, R>> =
   witherable(type).filterA(applicative, p, this)
+
+/** Maps the [Either.Right] value with [f]; a [Maybe.None] result becomes `Left(monoid.empty)`. */
+fun <L, R, S> Either<L, R>.mapFilter(monoid: MonoidOf<L>, f: (R) -> Maybe<S>): Either<L, S> = witherable(monoid).mapFilter(f, this)
+/** Keeps the [Either.Right] value only when it satisfies [p], otherwise yields `Left(monoid.empty)`. */
+fun <L, R> Either<L, R>.filter(monoid: MonoidOf<L>, p: (R) -> Boolean): Either<L, R> = witherable(monoid).filter(p, this)
+/** Maps the [Either.Right] value with the partial function [f]; a `null` result becomes `Left(monoid.empty)`. */
+fun <L, R, S: Any> Either<L, R>.collect(monoid: MonoidOf<L>, f: (R) -> S?): Either<L, S> = witherable(monoid).collect(f, this)
+/** Runs the effectful [f] on the [Either.Right] value; a [Maybe.None] result becomes `Left(monoid.empty)`. */
+fun <L, R, G, S> Either<L, R>.wither(monoid: MonoidOf<L>, applicative: Applicative<G>, f: (R) -> K1<G, Maybe<S>>): K1<G, K1<K1<Either.T, L>, S>> =
+  witherable(monoid).wither(applicative, f, this)
+/** Keeps the [Either.Right] value only when the effectful predicate [p] yields true, otherwise yields `Left(monoid.empty)`. */
+fun <L, R, G> Either<L, R>.filterA(monoid: MonoidOf<L>, applicative: Applicative<G>, p: (R) -> K1<G, Boolean>): K1<G, K1<K1<Either.T, L>, R>> =
+  witherable(monoid).filterA(applicative, p, this)
+
 private fun <L: Monoid<*, L>> witherable(type: Class<L>) = object: EitherWitherable<L> { override val type = type }
+private fun <L> witherable(monoid: MonoidOf<L>) = object: EitherWitherableOf<L> { override val monoid = monoid }
