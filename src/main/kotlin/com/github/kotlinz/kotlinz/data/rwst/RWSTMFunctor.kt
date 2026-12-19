@@ -14,11 +14,11 @@ interface RWSTMFunctor<F, G, R, W, S> : MFunctor<F, G, K4<RWST.T, F, R, W, S>, K
     /** The Monoid class used by class-backed instances. */
     val type: Class<W> get() = error("This instance uses a monoid dictionary")
 
-    /** Supplies the identity and combination operation for the log. */
+    /** Retained for existing instances. Hoisting preserves the source computation's log dictionary. */
     val logMonoid: MonoidOf<W> get() = MonoidOf.fromLegacyClass(type)
 
     override fun <A> hoist(nt: NaturalTransformation<F, G>, v: K1<K4<RWST.T, F, R, W, S>, A>): RWST<G, R, W, S, A> {
         val rwst = RWST.narrow(v)
-        return RWST(target, logMonoid) { r, s -> nt(rwst.run(r, s)) }
+        return RWST(target, rwst.logMonoid) { r, s -> nt(rwst.run(r, s)) }
     }
 }
