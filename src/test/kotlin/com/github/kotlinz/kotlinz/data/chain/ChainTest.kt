@@ -220,6 +220,26 @@ class ChainTest : DescribeSpec({
             }
         }
 
+        context("iterator") {
+            it("should preserve nullable elements across repeated hasNext calls and mixed nodes") {
+                val linked = LinkedList(listOf(3, null)).toChain()
+                val chain = Chain.one<Int?>(null) + chainOf(1, null) + linked.prepend(2).append(null)
+                val iterator = chain.iterator()
+
+                listOf(null, 1, null, 2, 3, null, null).forEach { expected ->
+                    iterator.hasNext().shouldBeTrue()
+                    iterator.hasNext().shouldBeTrue()
+                    iterator.next() shouldBe expected
+                }
+                iterator.hasNext() shouldBe false
+                iterator.hasNext() shouldBe false
+                shouldThrow<NoSuchElementException> { iterator.next() }
+            }
+            it("should reject next on an empty chain") {
+                shouldThrow<NoSuchElementException> { Chain.empty<Int>().iterator().next() }
+            }
+        }
+
         context("structure") {
             it("should prepend and append") { chainOf(2).prepend(1).append(3) shouldBe chainOf(1, 2, 3) }
             it("should track size") {
@@ -311,6 +331,9 @@ class ChainTest : DescribeSpec({
                 val deep = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc append i }
                 val deepLeft = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc prepend i }
                 deep.size shouldBe 100_000
+                val iterator = deep.iterator()
+                repeat(deep.size) { check(iterator.next() == it + 1) }
+                iterator.hasNext() shouldBe false
                 deep.foldl(0L) { acc, i -> acc + i } shouldBe 5_000_050_000L
                 deep.foldr(100_000) { i, expected ->
                     check(i == expected)

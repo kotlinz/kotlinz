@@ -88,8 +88,28 @@ class NonEmptyListTest : DescribeSpec({
                 NonEmptyList.join(lists) shouldBe nonEmptyListOf(1, 2, 3, 4, 5, 6)
             }
 
-            it("should bind every element") {
-                nonEmptyListOf(1, 2) bind { nonEmptyListOf(it, it * 10) } shouldBe nonEmptyListOf(1, 10, 2, 20)
+            it("should bind once per element in order and flatten mixed inner lists") {
+                val calls = mutableListOf<Int>()
+                val result = nonEmptyListOf(1, 2, 3) bind {
+                    calls.add(it)
+                    if (it == 2) NonEmptyList.pure(it) else nonEmptyListOf(it, it * 10, it * 100)
+                }
+
+                calls shouldBe listOf(1, 2, 3)
+                result shouldBe nonEmptyListOf(1, 10, 100, 2, 3, 30, 300)
+                shouldThrow<UnsupportedOperationException> { (result.tail as MutableList<Int>).clear() }
+            }
+
+            it("should return the callback result directly for a singleton input") {
+                val inner = nonEmptyListOf(1, 2)
+                val calls = mutableListOf<Int>()
+                val result = NonEmptyList.pure(1) bind {
+                    calls.add(it)
+                    inner
+                }
+
+                calls shouldBe listOf(1)
+                (result === inner) shouldBe true
             }
         }
 
