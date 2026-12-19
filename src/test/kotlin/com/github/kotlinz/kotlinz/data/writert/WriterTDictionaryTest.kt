@@ -127,8 +127,14 @@ class WriterTDictionaryTest : DescribeSpec({
         }
 
         it("lifts IO with an empty log") {
-            val instance = WriterT.monadIO(object : IOMonadIO {}, logs)
-            val lifted = WriterT.narrow(instance.liftIO(IO { 2 }))
+            val io = object : IOMonadIO {}
+            val effect = IO { 2 }
+            val instance = WriterT.monadIO(io, logs)
+            val lifted = WriterT.narrow(instance.liftIO(effect))
+            val companion = WriterT.liftIO(io, logs, effect)
+
+            IO.narrow(companion.run).unsafeRun() shouldBe Pair(2, emptyList<String>())
+            companion.logMonoid shouldBe logs
 
             IO.narrow(lifted.run).unsafeRun() shouldBe Pair(2, emptyList<String>())
             lifted.logMonoid shouldBe logs
