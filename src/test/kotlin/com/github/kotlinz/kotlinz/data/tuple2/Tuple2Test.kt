@@ -63,6 +63,28 @@ class Tuple2Test : DescribeSpec({
             }
         }
 
+        context("lifting functions") {
+            val second = Tuple2(StringMonoid("b"), 2)
+            val third = Tuple2(StringMonoid("c"), 1)
+
+            it("should preserve the first component when lifting a unary function") {
+                Tuple2.liftA(type, Int::toString)(tuple) shouldBe Tuple2(StringMonoid("a"), "3")
+                Tuple2.liftM(type, Int::toString)(tuple) shouldBe Tuple2(StringMonoid("a"), "3")
+            }
+
+            it("should combine first components in argument order when lifting a binary function") {
+                val subtract = { x: Int, y: Int -> x - y }
+                Tuple2.liftA2(type, subtract)(tuple, second) shouldBe Tuple2(StringMonoid("ab"), 1)
+                Tuple2.liftM2(type, subtract)(tuple, second) shouldBe Tuple2(StringMonoid("ab"), 1)
+            }
+
+            it("should preserve the order of both components when lifting a ternary function") {
+                val digits = { x: Int, y: Int, z: Int -> "$x$y$z" }
+                Tuple2.liftA3(type, digits)(tuple, second, third) shouldBe Tuple2(StringMonoid("abc"), "321")
+                Tuple2.liftM3(type, digits)(tuple, second, third) shouldBe Tuple2(StringMonoid("abc"), "321")
+            }
+        }
+
         context("as Bifunctor") {
             val law = BifunctorLaw(object : Tuple2Bifunctor {})
 
