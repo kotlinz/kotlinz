@@ -193,6 +193,9 @@ class WriterT<F, W, A> internal constructor(
     fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): WriterT<G, W, A> =
         WriterT(target, logMonoid, logClass, nt(run))
 
+    internal fun <B> mapResult(base: Monad<F>, f: (A) -> B): WriterT<F, W, B> =
+        WriterT(base, logMonoid, logClass, base.fmap({ (value, log) -> Pair(f(value), log) }, run))
+
     private fun instance() = WriterTInstance(monad, logMonoid, logClass)
 
     /** Two transformers are equal when their underlying `F<(value, log)>` values are equal. */
