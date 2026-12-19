@@ -188,6 +188,11 @@ instances act on the values with the keys fixed (`Functor<K1<NonEmptyMap.T, K>>`
 union; there is no `Zip` / `Align`, because a key intersection may be empty. `union` combines the values of
 shared keys, keeping this map's keys first.
 
+`NonEmptyMap.fromMap` and `Map.toNonEmptyMapOrNull()` return `null` for an empty map. Otherwise, they copy
+the entries in iteration order so later changes to the source map do not affect the snapshot. If distinct
+source keys compare equal in the destination `LinkedHashMap`, as can happen with an `IdentityHashMap`,
+both functions throw `IllegalArgumentException`.
+
 ```kotlin
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.maybe.Maybe

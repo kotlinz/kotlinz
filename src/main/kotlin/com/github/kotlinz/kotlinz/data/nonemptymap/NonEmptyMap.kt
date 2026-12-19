@@ -43,8 +43,17 @@ class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.
 
     /** Creates a map from [head] and further [tail] entries; later entries win on duplicate keys. */
     fun <K, V> of(head: Pair<K, V>, vararg tail: Pair<K, V>): NonEmptyMap<K, V> = NonEmptyMap(linkedMapOf(head, *tail))
-    /** Converts a [Map] to a [NonEmptyMap], returning `null` when the map is empty. */
-    fun <K, V> fromMap(map: Map<K, V>): NonEmptyMap<K, V>? = if (map.isEmpty()) null else NonEmptyMap(LinkedHashMap(map))
+    /**
+     * Copies [map] in iteration order, returning `null` if it is empty.
+     *
+     * @throws IllegalArgumentException if distinct source keys compare equal in the [LinkedHashMap] snapshot.
+     */
+    fun <K, V> fromMap(map: Map<K, V>): NonEmptyMap<K, V>? {
+      if (map.isEmpty()) return null
+      val snapshot = LinkedHashMap(map)
+      require(snapshot.size == map.size) { "Distinct source keys compare equal in NonEmptyMap" }
+      return NonEmptyMap(snapshot)
+    }
     /** The union semigroup, combining the values of shared keys with [values]. */
     fun <K, V> semigroup(values: SemigroupOf<V>): SemigroupOf<NonEmptyMap<K, V>> = SemigroupOf { a, b -> a.union(b, values.combine) }
     /** The union semigroup, combining the values of shared keys with the Semigroup class [type]. */
@@ -119,5 +128,9 @@ class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.
 
 /** Creates a [NonEmptyMap] from [head] and further [tail] entries. */
 fun <K, V> nonEmptyMapOf(head: Pair<K, V>, vararg tail: Pair<K, V>): NonEmptyMap<K, V> = NonEmptyMap.of(head, *tail)
-/** Converts this [Map] to a [NonEmptyMap], or `null` when it is empty. */
+/**
+ * Takes a snapshot in iteration order via [NonEmptyMap.fromMap], or returns `null` for an empty map.
+ *
+ * @throws IllegalArgumentException if distinct source keys compare equal in the snapshot.
+ */
 fun <K, V> Map<K, V>.toNonEmptyMapOrNull(): NonEmptyMap<K, V>? = NonEmptyMap.fromMap(this)
