@@ -192,7 +192,7 @@ check(program.censor { it.reversed() }.run.second == listOf("doubling 21", "star
 ## RWS: all three at once
 
 `RWS<R, W, S, A>` combines `MonadReader`, `MonadWriter` and `MonadState` in one data type. Its primitives live on
-the companion and take the writer's monoid class; type arguments usually have to be spelled out:
+the companion and accept either a monoid class or a `MonoidOf<W>` dictionary. Here is the class-backed form.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
@@ -213,6 +213,28 @@ check(step.eval(2, 5) == Pair(10, ListMonoid(listOf("r=2 s=5"))))
 ```
 
 The same program reads more naturally with [`RWS.fx`](../fx.md).
+
+For a plain log type such as `String`, pass a dictionary to `RWSInstance` or `RWSTInstance`.
+Both provide reader, writer and state operations without looking up a log class.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.rws.RWSInstance
+import com.github.kotlinz.kotlinz.data.rwst.RWSTInstance
+
+val strings = MonoidOf("") { a, b -> a + b }
+val rws = RWSInstance<Int, String, Int>(strings)
+val rwst = RWSTInstance<Identity.T, Int, String, Int>(object : IdentityMonad {}, strings)
+
+check((rws.tell("read") bind { rws.ask() }).run(2, 5) == Triple(2, 5, "read"))
+check(rwst.pure(1).run(2, 5) == Identity(Triple(1, 5, "")))
+```
+
+Custom class-backed instances such as `RWSMonad` and `RWSTMonad` must supply `type`.
+If your implementation overrides `logMonoid` directly, use the corresponding `WithMonoid`
+interface, such as `RWSMonadWithMonoid` or `RWSTMonadWithMonoid`. Both RWST forms also require the base monad.
 
 ## MonadTrans and MFunctor
 
