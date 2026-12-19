@@ -58,10 +58,30 @@ class NonEmptyListTest : DescribeSpec({
         }
 
         context("as Applicative") {
-            it("should apply each function to every value in function order") {
-                val functions = nonEmptyListOf<(Int) -> Int>({ it + 10 }, { it * 2 }, { -it })
+            it("should handle a singleton on either or both sides") {
+                val increment = nonEmptyListOf<(Int) -> Int>({ it + 1 })
 
-                (nonEmptyListOf(1, 2, 3) ap functions) shouldBe nonEmptyListOf(11, 12, 13, 2, 4, 6, -1, -2, -3)
+                (nonEmptyListOf(1) ap increment) shouldBe nonEmptyListOf(2)
+                (nonEmptyListOf(1, 2) ap increment) shouldBe nonEmptyListOf(2, 3)
+                (nonEmptyListOf(1) ap nonEmptyListOf<(Int) -> Int>({ it + 1 }, { -it })) shouldBe nonEmptyListOf(2, -1)
+            }
+
+            it("should invoke each function once per value in function order") {
+                val calls = mutableListOf<String>()
+                fun record(name: String): (Int) -> String = { value -> "$name$value".also { calls.add(it) } }
+                val functions = nonEmptyListOf(record("a"), record("b"), record("c"))
+                val expected = listOf("a1", "a2", "a3", "b1", "b2", "b3", "c1", "c2", "c3")
+
+                (nonEmptyListOf(1, 2, 3) ap functions).toList() shouldBe expected
+                calls shouldBe expected
+            }
+
+            it("should preserve null results and keep the product tail read-only") {
+                val functions = nonEmptyListOf<(Int) -> Int?>({ it.takeUnless { it == 1 } }, { null })
+                val result = nonEmptyListOf(1, 2) ap functions
+
+                shouldThrow<UnsupportedOperationException> { (result.tail as MutableList<Int?>)[0] = 3 }
+                result shouldBe nonEmptyListOf(null, 2, null, null)
             }
         }
 
