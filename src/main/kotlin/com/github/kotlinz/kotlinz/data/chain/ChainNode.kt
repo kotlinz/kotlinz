@@ -58,24 +58,38 @@ internal sealed class ChainNode<A>(val size: Int) {
 
 /** Iterates a [ChainNode] tree in order using an explicit stack. */
 internal class ChainIterator<A>(root: ChainNode<A>): Iterator<A> {
-  private val stack = ArrayDeque(listOf(root))
-  private var current: Iterator<A> = emptyList<A>().iterator()
+  private val stack = ArrayDeque<ChainNode<A>>().apply { addLast(root) }
+  private var single: ChainNode.Single<A>? = null
+  private var current: Iterator<A>? = null
 
-  override fun hasNext(): Boolean = advance().hasNext()
-  override fun next(): A = advance().next()
+  override fun hasNext(): Boolean {
+    while (single == null && current?.hasNext() != true) {
+      current = null
+      if (stack.isEmpty()) return false
+      expand(stack.removeLast())
+    }
+    return true
+  }
 
-  private fun advance(): Iterator<A> {
-    while (!current.hasNext() && stack.isNotEmpty()) expand(stack.removeLast())
-    return current
+  override fun next(): A {
+    if (!hasNext()) throw NoSuchElementException()
+    single?.let {
+      single = null
+      return it.value
+    }
+    return checkNotNull(current).next()
   }
 
   private fun expand(node: ChainNode<A>) {
     when (node) {
       is ChainNode.Empty -> Unit
-      is ChainNode.Single -> current = listOf(node.value).iterator()
+      is ChainNode.Single -> single = node
       is ChainNode.Wrap -> current = node.values.iterator()
       is ChainNode.Sequential -> current = node.iterator()
-      is ChainNode.Concat -> stack.addAll(listOf(node.right, node.left))
+      is ChainNode.Concat -> {
+        stack.addLast(node.right)
+        stack.addLast(node.left)
+      }
     }
   }
 }
