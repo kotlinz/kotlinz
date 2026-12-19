@@ -14,8 +14,9 @@ interface RWSFunctor<R, W, S>: Functor<K3<RWS.T, R, W, S>> {
   val logMonoid: MonoidOf<W> get() = MonoidOf.fromLegacyClass(type)
 
   override fun <A, B> fmap(f: (A) -> B, v: K1<K3<RWS.T, R, W, S>, A>): RWS<R, W, S, B> {
-    return RWS(logMonoid) { r, s ->
-      val (value, s2, w) = RWS.narrow(v).run(r, s)
+    val rws = RWS.narrow(v)
+    return RWS(rws.logMonoid) { r, s ->
+      val (value, s2, w) = rws.run(r, s)
       Triple(f(value), s2, w)
     }
   }

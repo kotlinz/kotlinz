@@ -18,6 +18,6 @@ interface RWSTFunctor<F, R, W, S> : Functor<K4<RWST.T, F, R, W, S>> {
 
     override fun <A, B> fmap(f: (A) -> B, v: K1<K4<RWST.T, F, R, W, S>, A>): RWST<F, R, W, S, B> {
         val rwst = RWST.narrow(v)
-        return RWST(monad, logMonoid) { r, s -> monad.fmap({ (a, s2, w): Triple<A, S, W> -> Triple(f(a), s2, w) }, rwst.run(r, s)) }
+        return RWST(monad, rwst.logMonoid) { r, s -> monad.fmap({ (a, s2, w): Triple<A, S, W> -> Triple(f(a), s2, w) }, rwst.run(r, s)) }
     }
 }
