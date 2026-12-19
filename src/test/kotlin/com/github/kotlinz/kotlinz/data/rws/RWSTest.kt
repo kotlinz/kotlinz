@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.rws
 
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -12,6 +13,31 @@ class RWSTest : DescribeSpec({
         val f = { x: Int -> RWS<Int, StringMonoid, Int, Int>(type) { r, s -> Triple(x + r, s * 2, StringMonoid("f")) } }
         val g = { x: Int -> RWS<Int, StringMonoid, Int, Int>(type) { r, s -> Triple(x * r, s + 1, StringMonoid("g")) } }
         val m = RWS<Int, StringMonoid, Int, Int>(type) { r, s -> Triple(r + s, s, StringMonoid("m")) }
+
+        context("fmap") {
+            val reverse = MonoidOf(StringMonoid("")) { a, b -> StringMonoid(b.value + a.value) }
+            val reverseFunctor = object : RWSFunctor<Int, StringMonoid, Int> {
+                override val logMonoid = reverse
+            }
+            val next = RWS.tell<Int, StringMonoid, Int>(type, StringMonoid("b"))
+
+            it("preserves the source dictionary for subsequent binds") {
+                val source = RWS.tell<Int, StringMonoid, Int>(reverse, StringMonoid("a"))
+                listOf(source fmap { it }, monad.fmap({ it }, source)).forEach { mapped ->
+                    (mapped bind { next }).run(2, 10) shouldBe Triple(Unit, 10, StringMonoid("ba"))
+                    mapped.logMonoid shouldBe reverse
+                    shouldThrow<IllegalStateException> { mapped.type }
+                }
+            }
+
+            it("preserves the source class and combination order") {
+                val source = RWS.tell<Int, StringMonoid, Int>(type, StringMonoid("a"))
+                listOf(source fmap { it }, reverseFunctor.fmap({ it }, source)).forEach { mapped ->
+                    (mapped bind { next }).run(2, 10) shouldBe Triple(Unit, 10, StringMonoid("ab"))
+                    mapped.type shouldBe type
+                }
+            }
+        }
 
         context("as Monad") {
             it("should satisfy left identity") {
