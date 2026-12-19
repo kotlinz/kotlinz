@@ -120,7 +120,10 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   private val foldable1 = object: NonEmptyListFoldable1 {}
 
   // Traversable1
-  /** Like [traverse], but only needs an [Apply] because the list is never empty. */
+  /**
+   * Like [traverse], but only needs an [Apply] because the list is never empty.
+   * Calls `f` from right to left and sequences the returned effects from left to right.
+   */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable1.traverse1(apply, f, this)
   private val traversable1 = object: NonEmptyListTraversable1 {}
 

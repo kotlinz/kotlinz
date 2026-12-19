@@ -17,7 +17,10 @@ import com.github.kotlinz.kotlinz.type.applicative.Apply
  * @see com.github.kotlinz.kotlinz.type.applicative.Apply
  */
 interface Traversable1<T>: Traversable<T>, Foldable1<T> {
-  /** Applies the effectful `f` to each element, left to right, and combines the effects with `apply`. */
+  /**
+   * Calls `f` for each element and uses `apply` to sequence the returned effects from left to right.
+   * The order in which `f` is called depends on the instance.
+   */
   fun <G, A, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>, v: K1<T, A>): K1<G, K1<T, B>>
 
   /** Turns a non-empty structure of effects inside out using only [Apply]. */
