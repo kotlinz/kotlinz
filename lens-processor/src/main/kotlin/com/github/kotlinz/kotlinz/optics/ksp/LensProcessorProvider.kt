@@ -136,10 +136,10 @@ private fun renderLenses(
     appendLine("    },")
     appendLine("  )")
   }
-  appendLine("}")
   appendLine()
-  appendLine("private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $opticsPackage.Lens<S, S, A, A> =")
-  appendLine("  $opticsPackage.Lens(get, set)")
+  appendLine("  private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $opticsPackage.Lens<S, S, A, A> =")
+  appendLine("    $opticsPackage.Lens(get, set)")
+  appendLine("}")
 }
 
 private fun String.jvmGetterName(): String =
