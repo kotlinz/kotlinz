@@ -133,10 +133,16 @@ Each parse allows up to `Parser.defaultWorkLimit` (1,000,000) work units across 
 Each parser invocation costs one unit. `Parser.string` also charges one unit per character
 comparison, including the comparison that detects a mismatch. An empty literal or one that
 cannot fit in the remaining input uses only its invocation unit.
-Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. Explicit limits also
-apply to nested parses, whose work counts toward every enclosing budget. Nested calls without
-an explicit limit share the active budget. If the next invocation or comparison would exceed a
-limit, the parse returns `ParseResult.WorkLimitExceeded(position, limit)` immediately, including
+
+For example, `Parser.string("let").parse("let", workLimit = 4)` succeeds with one invocation and
+three comparisons. With `workLimit = 3`, it returns `ParseResult.WorkLimitExceeded(2, 3)` before
+comparing the `t`. Allow extra work for `parseAll`, which runs `this keepLeft eof()` to check for trailing input.
+
+Pass a nonnegative `workLimit` to `parse` or `parseAll`. A negative limit throws `IllegalArgumentException`
+before parsing starts. Explicit limits also apply to nested parses, whose work counts toward every
+enclosing budget. Nested calls without an explicit limit share the active budget.
+If the next invocation or comparison would exceed a limit, the parse returns
+`ParseResult.WorkLimitExceeded(position, limit)` immediately, including
 inside alternatives and repetitions. The position is the offset of the invocation or comparison.
 
 The parser's `Alternative` identity and associativity laws compare parse results for the same input
@@ -185,7 +191,8 @@ The next deferred call returns `ParseResult.DepthLimitExceeded(position, 64)` at
 The same outcome reports limits on active `parse` and `parseAll` calls (8) and active `fx` evaluations (96).
 Alternatives and repetitions propagate depth exhaustion immediately.
 If you hit this limit, reduce the input's nesting or express repeated grammar elements with
-`Parser.many` where applicable. Increasing `workLimit` only changes the invocation budget.
+`Parser.many` where applicable. Increasing `workLimit` allows more parser invocations and character
+comparisons but leaves all three depth limits unchanged.
 
 The example below uses `fx` because a parser yields at most one result per run:
 
