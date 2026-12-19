@@ -24,6 +24,10 @@ and `fx` on their companions. The `LogicT` companion helpers take a base monad. 
 Exceptions are surfaced through `MonadError<Throwable>` (`handleError`, `handleErrorWith`, `attempt`). See
 [Data types](data-types.md#io) for the basics.
 
+`unsafeRun()` evaluates `fmap`, `bind`, `join`, `ap` and error handlers iteratively, keeping pending work on
+an explicit stack. Deep chains of these operations are stack-safe. Recursion inside a thunk or callback,
+including nested calls to `unsafeRun()`, still uses the JVM stack.
+
 `MonadIO<T>` is the class of monads that can embed an `IO` with `liftIO`. `IOMonadIO` provides this instance for
 `IO`. Transformers with [`MonadIO` support](transformers.md#monadtrans-mfunctor-and-monadio) provide an instance
 when their base monad has one. Lifting an `IO` through a whole stack in one step requires `MonadIO` support at every
@@ -299,7 +303,7 @@ re-runs for every result.
 
 ## Limitations
 
-- `IO` and `LogicT` are not stack-safe for very deep `bind` chains.
-- `IO` has no concurrency, cancellation or asynchronous boundaries; it is a synchronous thunk.
+- `LogicT` is not stack-safe for very deep `bind` chains.
+- `IO` has no concurrency, cancellation or asynchronous boundaries. It runs synchronously.
 - `Ref` operations are atomic individually, but a sequence of them is not a transaction.
 - `Gen` has no shrinking; it is a generator, not a property-testing framework.
