@@ -49,12 +49,3 @@ internal fun <A> success(value: A, position: Int, hint: ParseError?): ParseResul
   ParseResult.Success(value, position, hint?.takeIf {
     it.position > position || (it.position == position && it.expected.isNotEmpty())
   })
-
-internal infix fun ParseError?.mergeHint(other: ParseError?): ParseError? = this?.let { e -> other?.let(e::merge) ?: e } ?: other
-
-/** Carries an earlier failure or hint into the result of the next step. */
-internal fun <B> ParseError?.prependTo(next: ParseResult<B>): ParseResult<B> = when (next) {
-  is ParseResult.Success -> success(next.value, next.position, this mergeHint next.hint)
-  is ParseResult.Failure -> ParseResult.Failure(this?.merge(next.error) ?: next.error)
-  is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> next
-}
