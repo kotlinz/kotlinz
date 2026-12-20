@@ -3,8 +3,6 @@ package com.github.kotlinz.kotlinz.optics
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.forget.ForgetStrong
-import com.github.kotlinz.kotlinz.data.function.Function1
-import com.github.kotlinz.kotlinz.data.function.Function1Strong
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
@@ -96,8 +94,7 @@ fun <S, T, A, B> Lens<S, T, A, B>.get(s: S): A =
 fun <S, T, A, B> Lens<S, T, A, B>.set(b: B): (S) -> T = modify { b }
 
 /** Modifies the focus with [f]. */
-fun <S, T, A, B> Lens<S, T, A, B>.modify(f: (A) -> B): (S) -> T =
-  Function1.narrow(runStrong(object : Function1Strong {}, Function1(f))).run
+fun <S, T, A, B> Lens<S, T, A, B>.modify(f: (A) -> B): (S) -> T = over(f)
 
 /** Composes with [other], focusing first through this lens and then through [other]. */
 infix fun <S, T, A, B, C, D> Lens<S, T, A, B>.andThen(other: Lens<A, B, C, D>): Lens<S, T, C, D> = object : Lens<S, T, C, D> {

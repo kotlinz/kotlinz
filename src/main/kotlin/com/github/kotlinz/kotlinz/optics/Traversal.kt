@@ -65,8 +65,7 @@ fun <S, T, A, B> Traversal<S, T, A, B>.getAll(s: S): List<A> = toListOf(s)
 fun <S, T, A, B> Traversal<S, T, A, B>.set(b: B): (S) -> T = modify { b }
 
 /** Modifies every focus with [f]. */
-fun <S, T, A, B> Traversal<S, T, A, B>.modify(f: (A) -> B): (S) -> T =
-  Function1.narrow(runTraversing(object : Function1Traversing {}, Function1(f))).run
+fun <S, T, A, B> Traversal<S, T, A, B>.modify(f: (A) -> B): (S) -> T = over(f)
 
 /** Composes with [other], focusing first through this traversal and then through [other]. */
 infix fun <S, T, A, B, C, D> Traversal<S, T, A, B>.andThen(other: Traversal<A, B, C, D>): Traversal<S, T, C, D> =
