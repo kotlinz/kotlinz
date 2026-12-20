@@ -20,16 +20,8 @@ internal class ParserFx<A>(
   private var result: ParseResult<A>? = null
   private val diagnostics = ParseDiagnostics()
 
-  fun run(block: suspend MonadScope<Parser.T>.() -> A): ParseResult<A> {
-    val depth = fxDepth.get() ?: 0
-    if (depth >= maxFxDepth) return ParseResult.DepthLimitExceeded(position, maxFxDepth)
-    fxDepth.set(depth + 1)
-    return try {
-      evaluate(block)
-    } finally {
-      if (depth == 0) fxDepth.remove() else fxDepth.set(depth)
-    }
-  }
+  fun run(block: suspend MonadScope<Parser.T>.() -> A): ParseResult<A> =
+    ParseDepth.fx(position) { evaluate(block) }
 
   private fun evaluate(block: suspend MonadScope<Parser.T>.() -> A): ParseResult<A> {
     block.startCoroutine(this, this)
@@ -75,6 +67,3 @@ internal class ParserFx<A>(
 
   private class BindAborted : Error(null, null, false, false)
 }
-
-private const val maxFxDepth = 96
-private val fxDepth = ThreadLocal<Int>()
