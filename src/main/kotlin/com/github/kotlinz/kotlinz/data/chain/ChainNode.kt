@@ -51,9 +51,29 @@ internal sealed class ChainNode<A>(val size: Int) {
         val (head, tail) = leaf.split
         Maybe.Just(Pair(head, tail + rest))
       }
-      else -> Maybe.None()
+      is Empty -> Maybe.None()
+      is Concat -> error("Expected a leaf after descending the left spine")
     }
   }
+}
+
+internal fun <A, B> ChainNode<A>.foldRight(initial: B, f: (A, B) -> B): B {
+  val stack = ArrayDeque<ChainNode<A>>()
+  stack.addLast(this)
+  var acc = initial
+  while (stack.isNotEmpty()) {
+    when (val node = stack.removeLast()) {
+      is ChainNode.Empty -> Unit
+      is ChainNode.Single -> acc = f(node.value, acc)
+      is ChainNode.Wrap -> acc = node.values.foldRight(acc, f)
+      is ChainNode.Sequential -> acc = node.foldRight(acc, f)
+      is ChainNode.Concat -> {
+        stack.addLast(node.left)
+        stack.addLast(node.right)
+      }
+    }
+  }
+  return acc
 }
 
 /** Iterates a [ChainNode] tree in order using an explicit stack. */

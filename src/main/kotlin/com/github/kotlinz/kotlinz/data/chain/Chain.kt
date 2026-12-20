@@ -26,7 +26,7 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
  * Chain.fx { chainOf(1, 2).bind() * 10 }                           // Chain(10, 20)
  * ```
  */
-class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T, A>, Monoid<A, Chain<A>>, Iterable<A> {
+class Chain<A> internal constructor(private val node: ChainNode<A>): K1<Chain.T, A>, Monoid<A, Chain<A>>, Iterable<A> {
   /** Creates the empty chain; required by reflective lookups such as `Monoid.mzero(type)`. */
   constructor(): this(ChainNode.Empty())
 
@@ -91,6 +91,7 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
   infix fun append(value: A): Chain<A> = this + one(value)
   /** Returns the first element and the rest, or [Maybe.None] when empty. */
   fun uncons(): Maybe<Pair<A, Chain<A>>> = node.uncons()
+  internal fun <B> foldRight(initial: B, f: (A, B) -> B): B = node.foldRight(initial, f)
   /** Iterates the elements in order without recursion. */
   override fun iterator(): Iterator<A> = ChainIterator(node)
   /** Copies the elements into a [List]. */
