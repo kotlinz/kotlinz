@@ -121,6 +121,15 @@ class ChainTest : DescribeSpec({
                 values.indexedReads shouldBe 0
                 rest.uncons() shouldBe Maybe.Just(Pair(2, Chain.one(3)))
             }
+            it("should fold a shared linked list remainder twice without advancing its split cursor") {
+                val values = TraversalCountingLinkedList(listOf(0, 1, 2))
+                val (_, rest) = (values.toChain().uncons() as Maybe.Just).value
+
+                foldable.foldr("", { x, acc -> acc + x }, rest + rest) shouldBe "2121"
+                values.steps shouldBe 1
+                values.reverseSteps shouldBe 4
+                rest.uncons() shouldBe Maybe.Just(Pair(1, Chain.one(2)))
+            }
             it("should traverse and sequence") {
                 xs.traverse(maybe, positive) shouldBe Maybe.Just(xs)
                 chainOf(1, -1).traverse(maybe, positive) shouldBe Maybe.None()
