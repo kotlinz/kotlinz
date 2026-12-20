@@ -47,11 +47,17 @@ check(IO.raiseError<Int>(IllegalStateException("boom")).attempt().unsafeRun() is
 
 ## Resource
 
-`Resource<A>` pairs an acquisition with its release. `Resource.make(acquire, release)` builds one from an `IO` and a
-release function, and `use(f)` acquires the value, runs `f`, and **always** releases it, even when `f` throws.
-Resources composed with `bind` (or `fx`) are acquired in order and released in reverse order. If acquiring a later
-resource fails, the earlier ones are still released; if a release fails after another failure, its exception is
-attached to the original one as suppressed. `Resource.liftIO` embeds an `IO` that needs no release.
+`Resource.make(acquire, release)` pairs an acquisition `IO` with a release function. `Resource.liftIO` embeds
+an `IO` that needs no release. Prefer `use(f)` for automatic cleanup. Running the returned `IO` acquires the
+value, runs `f` and its resulting `IO`, then releases the value even if either step throws.
+
+For manual cleanup, `resource.allocate.unsafeRun()` returns a `Pair<A, IO<Unit>>`. After a successful
+acquisition, the caller must run the second element (`release.unsafeRun()`) when finished with the value.
+
+Resources composed with `bind` or `fx` are acquired in order and released in reverse order. If acquisition
+fails, both `use` and `allocate` release the resources already acquired. Cleanup continues even if a release
+throws. The acquisition or use failure remains primary, with release failures attached as suppressed
+exceptions. If only cleanup fails, the first release failure is primary.
 Both `use` and `allocate` evaluate deep chains of `bind`, `fmap` and `ap` with bounded JVM stack use.
 
 ```kotlin
