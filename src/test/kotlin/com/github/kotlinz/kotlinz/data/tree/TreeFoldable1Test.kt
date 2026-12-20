@@ -16,7 +16,20 @@ class TreeFoldable1Test : DescribeSpec({
         val positive = { x: Int -> if (x > 0) Maybe.Just(x) else Maybe.None<Int>() }
 
         context("as Foldable1") {
-            it("should satisfy laws") { samples.forEach { Foldable1Law(object : TreeFoldable1 {}).assertSatisfyingFoldable1Law(it) { x, y -> x - y } } }
+            val foldable = object : TreeFoldable1 {}
+
+            it("should satisfy laws") { samples.forEach { Foldable1Law(foldable).assertSatisfyingFoldable1Law(it) { x, y -> x - y } } }
+            it("should return the root of a leaf as the last element") {
+                foldable.last(Tree.leaf(1)) shouldBe 1
+            }
+            it("should follow the last child even when an earlier subtree is deeper") {
+                foldable.last(t) shouldBe 3
+                foldable.last(tree(0, Tree.leaf(5), t)) shouldBe 3
+            }
+            it("should find the last element of a deeply shared binary tree without flattening it") {
+                val shared = (1..50_000).fold(Tree.leaf(0)) { child, n -> tree(n, child, child) }
+                foldable.last(shared) shouldBe 0
+            }
             it("should reduce in pre-order") {
                 t.reduceLeft { x, y -> x - y } shouldBe -8
                 t.reduceMap(StringMonoid::class.java) { StringMonoid("$it") } shouldBe StringMonoid("1243")
