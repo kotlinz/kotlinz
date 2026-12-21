@@ -36,6 +36,15 @@ class NonEmptyListTest : DescribeSpec({
             entries[nonEmptyListOf(1, 2, 3)] shouldBe "value"
         }
 
+        it("should share the immutable tail when copying only the head") {
+            val original = nonEmptyListOf(1, 2, 3)
+            val copy = original.copy(head = 0)
+
+            copy.head shouldBe 0
+            (copy.tail === original.tail) shouldBe true
+            (copy.copy(tail = copy.tail).tail === original.tail) shouldBe true
+        }
+
         it("should snapshot a replacement tail supplied to copy") {
             val tail = mutableListOf<String?>(null, "last")
             val original = nonEmptyListOf<String?>("head", "original")
@@ -160,6 +169,17 @@ class NonEmptyListTest : DescribeSpec({
                 tail shouldBe listOf(7, 6)
                 suffixes[1].toList() shouldBe listOf(3, 4, 5, 6)
                 original.toList() shouldBe listOf(1, 2, 3, 4, 5, 6)
+            }
+
+            it("should isolate head-only copies from later suffix mutations") {
+                val suffix = NonEmptyList.narrow(nonEmptyListOf(1, 2, 3, 4).duplicate().tail.first())
+                val copy = suffix.copy(head = 0)
+                val tail = suffix.tail as MutableList<Int>
+
+                tail[0] = 5
+                suffix.toList() shouldBe listOf(2, 5, 4)
+                copy.toList() shouldBe listOf(0, 3, 4)
+                shouldThrow<UnsupportedOperationException> { (copy.tail as MutableList<Int>).clear() }
             }
 
             it("should serialize only the current suffix tail as an ArrayList") {

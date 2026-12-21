@@ -35,7 +35,9 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   operator fun component1(): A = head
   operator fun component2(): List<A> = tail
 
-  fun copy(head: A = this.head, tail: List<A> = this.tail): NonEmptyList<A> = NonEmptyList(head, tail)
+  fun copy(head: A = this.head, tail: List<A> = this.tail): NonEmptyList<A> =
+    if (tail === this.tail && tail !is SuffixTail<*>) NonEmptyList(ownedTail = tail, head = head)
+    else NonEmptyList(head, tail)
 
   override fun equals(other: Any?): Boolean = other is NonEmptyList<*> && head == other.head && tail == other.tail
   override fun hashCode(): Int = 31 * (head?.hashCode() ?: 0) + tail.hashCode()
