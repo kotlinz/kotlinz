@@ -82,11 +82,39 @@ internal class ChainIterator<A>(root: ChainNode<A>): Iterator<A> {
   private var single: ChainNode.Single<A>? = null
   private var current: Iterator<A>? = null
 
+  companion object {
+    fun elementsEqual(left: ChainNode<*>, right: ChainNode<*>): Boolean {
+      if (left.size != right.size) return false
+      val a = ChainIterator(left)
+      val b = ChainIterator(right)
+      var remaining = left.size
+      while (remaining > 0) {
+        val x = a.pendingNode()
+        val y = b.pendingNode()
+        when {
+          x != null && x === y -> {
+            a.stack.removeLast()
+            b.stack.removeLast()
+            remaining -= x.size
+          }
+          // Expand the larger segment first so a shared child can align with the smaller one.
+          x is ChainNode.Concat && y != null && x.size >= y.size -> a.expandNext()
+          y is ChainNode.Concat && x != null -> b.expandNext()
+          else -> {
+            if (a.next() != b.next()) return false
+            remaining--
+          }
+        }
+      }
+      return true
+    }
+  }
+
   override fun hasNext(): Boolean {
     while (single == null && current?.hasNext() != true) {
       current = null
       if (stack.isEmpty()) return false
-      expand(stack.removeLast())
+      expandNext()
     }
     return true
   }
@@ -100,8 +128,11 @@ internal class ChainIterator<A>(root: ChainNode<A>): Iterator<A> {
     return checkNotNull(current).next()
   }
 
-  private fun expand(node: ChainNode<A>) {
-    when (node) {
+  private fun pendingNode(): ChainNode<A>? =
+    if (single == null && current?.hasNext() != true) stack.lastOrNull() else null
+
+  private fun expandNext() {
+    when (val node = stack.removeLast()) {
       is ChainNode.Empty -> Unit
       is ChainNode.Single -> single = node
       is ChainNode.Wrap -> current = node.values.iterator()

@@ -104,6 +104,10 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
     /** Returns [None], the identity of [align]. */
     fun <A> nil(): Maybe<A> = align.nil()
     private val align = object: MaybeAlign {}
+
+    private val foldable = object: MaybeFoldable {}
+    private val witherable = object: MaybeWitherable {}
+    private val zip = object: MaybeZip {}
   }
 
   // Monad
@@ -113,7 +117,6 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
   infix fun <B> ap(f: K1<T, (A) -> B>): Maybe<B> = monad.ap(f, this)
   /** Chains a computation that may itself return [None]. */
   infix fun <B> bind(f: (A) -> K1<T, B>): Maybe<B> = monad.bind(f, this)
-  private val monad = object: MaybeMonad {}
 
   // Foldable
   /** Left fold over zero or one element. */
@@ -124,12 +127,10 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = foldable.foldMap(type, f, this)
 
   fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = foldable.foldMap(monoid, f, this)
-  private val foldable = object: MaybeFoldable {}
 
   // Traversable
   /** Applies an effectful [f] to the value and collects the result inside [applicative]. */
   fun <G, B> traverse(applicative: Applicative<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse(applicative, f, this)
-  private val traversable = object: MaybeTraversable {}
 
   // Filterable / Witherable
   /** Maps the value with [f], becoming [None] when [f] does. */
@@ -142,7 +143,6 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
   fun <G, B> wither(applicative: Applicative<G>, f: (A) -> K1<G, Maybe<B>>): K1<G, K1<T, B>> = witherable.wither(applicative, f, this)
   /** Keeps the value only when the effectful predicate [p] yields true. */
   fun <G> filterA(applicative: Applicative<G>, p: (A) -> K1<G, Boolean>): K1<G, K1<T, A>> = witherable.filterA(applicative, p, this)
-  private val witherable = object: MaybeWitherable {}
 
   // Semialign / Zip
   /** Pairs this with [m], keeping whichever values are present. */
@@ -153,7 +153,6 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
   infix fun <B> zip(m: K1<T, B>): Maybe<Pair<A, B>> = zip.zip(this, m)
   /** Combines this with [m] using [f] when both values are present. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): Maybe<C> = zip.zipWith(f, this, m)
-  private val zip = object: MaybeZip {}
 
   /** Returns the contained value, or [v] when [None]. */
   fun getOrElse(v: A): A {
@@ -168,10 +167,8 @@ sealed class Maybe<A>: K1<Maybe.T, A> {
   infix fun orElse(m: K1<T, A>): Maybe<A> = alternative.orElse(this, m)
   /** Never fails: wraps this in [Just] (yielding `Just(None)` for [None]). */
   fun optional(): Maybe<Maybe<A>> = narrow(alternative.optional(this))
-  private val alternative = object: MaybeAlternative {}
 
   // MonadPlus
   /** Same as [orElse]. */
   infix fun mplus(m: K1<T, A>): Maybe<A> = monadPlus.mplus(this, m)
-  private val monadPlus = object: MaybeMonadPlus {}
 }
