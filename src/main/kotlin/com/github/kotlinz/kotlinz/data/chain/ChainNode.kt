@@ -57,6 +57,14 @@ internal sealed class ChainNode<A>(val size: Int) {
   }
 }
 
+internal tailrec fun <A> ChainNode<A>.firstOrNone(): Maybe<A> = when (this) {
+  is ChainNode.Empty -> Maybe.None()
+  is ChainNode.Single -> Maybe.Just(value)
+  is ChainNode.Wrap -> Maybe.Just(values.first())
+  is ChainNode.Sequential -> Maybe.Just(split.first)
+  is ChainNode.Concat -> left.firstOrNone()
+}
+
 internal fun <A, B> ChainNode<A>.foldRight(initial: B, f: (A, B) -> B): B {
   val stack = ArrayDeque<ChainNode<A>>()
   stack.addLast(this)
