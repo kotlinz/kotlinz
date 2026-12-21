@@ -6,10 +6,7 @@ import com.github.kotlinz.kotlinz.type.Foldable
 
 /** Foldable instance for [Chain]. */
 interface ChainFoldable: Foldable<Chain.T> {
-  override fun <A> firstOrNone(v: K1<Chain.T, A>): Maybe<A> {
-    val iterator = Chain.narrow(v).iterator()
-    return if (iterator.hasNext()) Maybe.Just(iterator.next()) else Maybe.None()
-  }
+  override fun <A> firstOrNone(v: K1<Chain.T, A>): Maybe<A> = Chain.narrow(v).firstOrNone()
 
   override fun <A, B> firstMap(v: K1<Chain.T, A>, f: (A) -> Maybe<B>): Maybe<B> =
     Chain.narrow(v).asSequence().map(f).firstOrNull { it is Maybe.Just } ?: Maybe.None()
