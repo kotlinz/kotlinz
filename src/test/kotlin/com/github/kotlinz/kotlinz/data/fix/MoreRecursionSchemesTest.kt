@@ -92,6 +92,18 @@ class MoreRecursionSchemesTest : DescribeSpec({
             futu(listFunctor, coalgebra)(1) shouldBe fixListOf(1, 10, 0)
         }
 
+        it("futu should normalize deeply left-associated binds before emitting a layer") {
+            val depth = 100_000
+            val program = (1..depth).fold(Free.pure<IntListLayer, Int>(0)) { acc, _ ->
+                acc bind { Free.pure(it + 1) }
+            }
+            val coalgebra: CVCoalgebra<IntListLayer, Int> = { n ->
+                if (n <= 0) ListF.Nil()
+                else ListF.Cons(n, program bind { Free.liftF(ListF.Cons(it, 0)) })
+            }
+            futu(listFunctor, coalgebra)(1) shouldBe fixListOf(1, depth)
+        }
+
         it("postpro should transform deeper layers more often") { postpro(listFunctor, doubleHeads, countDown)(3) shouldBe fixListOf(3, 4, 4) }
 
         it("coelgot should see the seed and fold lazily") {
