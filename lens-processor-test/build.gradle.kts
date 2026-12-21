@@ -18,7 +18,7 @@ tasks.compileTestKotlin {
 dependencies {
     kspTest(project(":lens-processor"))
     testImplementation(project(":"))
-    testImplementation("io.kotest:kotest-runner-junit5:6.2.7")
+    testImplementation(libs.kotest.runner.junit5)
 }
 
 tasks.test {
