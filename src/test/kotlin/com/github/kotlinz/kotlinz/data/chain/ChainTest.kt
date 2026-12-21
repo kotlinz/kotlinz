@@ -75,6 +75,24 @@ class ChainTest : DescribeSpec({
                 foldable.firstOrNone(chainOf(null, 1)) shouldBe Maybe.Just<Int?>(null)
                 values.reads shouldBe 1
             }
+            it("should share one cursor across repeated firstOrNone and uncons calls") {
+                val values = listOf(1, null, 3)
+                val linked = TraversalCountingLinkedList(values)
+                val rest = values.fold(Chain.fromList(linked)) { remaining, expected ->
+                    val appended = remaining.append(4).append(5)
+                    foldable.firstOrNone(appended) shouldBe Maybe.Just(expected)
+                    foldable.firstOrNone(remaining) shouldBe Maybe.Just(expected)
+                    foldable.firstOrNone(remaining) shouldBe Maybe.Just(expected)
+                    val (head, tail) = (remaining.uncons() as Maybe.Just).value
+                    head shouldBe expected
+                    tail
+                }
+
+                foldable.firstOrNone(rest) shouldBe Maybe.None()
+                linked.steps shouldBe values.size
+                linked.iteratorStarts shouldBe 1
+                linked.indexedReads shouldBe 0
+            }
             it("should stop reading at the first Just even when it contains null") {
                 val values = CountingList()
                 val result = foldable.firstMap(Chain.fromList(values)) {
