@@ -20,9 +20,16 @@ and `fx` on their companions. The `LogicT` companion helpers take a base monad. 
 
 ## IO
 
-`IO { ... }` suspends a computation; nothing happens until `unsafeRun()`, and every run re-executes the effect.
-Exceptions are surfaced through `MonadError<Throwable>` (`handleError`, `handleErrorWith`, `attempt`). See
-[Data types](data-types.md#io) for the basics.
+[`IO { ... }`](data-types.md#io) suspends a computation; nothing happens until `unsafeRun()`, and every run re-executes the effect.
+Without a handler, `unsafeRun()` rethrows the failure. The `MonadError<Throwable>` helpers catch any
+`Throwable` from the effect, including `Error`. Like the effect itself, recovery runs only when you call
+`unsafeRun()`.
+
+- Use `handleError` to supply a fallback value or `handleErrorWith` to run a fallback `IO`.
+- Use `attempt()` to get an `IO<Either<Throwable, A>>` that returns `Left` on failure and `Right` on success.
+
+If the fallback also fails, the same handler does not run again. To capture that failure, call
+`attempt()` on the result of `handleErrorWith`, as in `(primary handleErrorWith { backup }).attempt()`.
 
 `MonadIO<T>` is the class of monads that can embed an `IO` with `liftIO`. `IOMonadIO` provides this instance for
 `IO`. Transformers with [`MonadIO` support](transformers.md#monadtrans-mfunctor-and-monadio) provide an instance
