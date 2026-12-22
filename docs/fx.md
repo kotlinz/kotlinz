@@ -49,11 +49,9 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
 | `MaybeT.fxReplay`, `EitherT.fxReplay`, `ReaderT.fxReplay`, `StateT.fxReplay`, `IdentityT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
-| `RWST.fx` | `fx` | inner monad followed by `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
-| `AccumT.fx` | `fx` | inner monad and monoid class |
+| `RWST.fx`, `AccumT.fx` | `fx` | inner monad followed by `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
 | `IorT.fx` | `fx` | inner monad and `SemigroupOf` dictionary or semigroup class |
-| `WriterT.fxReplay`, `RWST.fxReplay` | `fxReplay` | inner monad and a `MonoidOf<W>` dictionary or monoid class |
-| `AccumT.fxReplay` | `fxReplay` | inner monad and monoid class |
+| `WriterT.fxReplay`, `RWST.fxReplay`, `AccumT.fxReplay` | `fxReplay` | inner monad and a `MonoidOf<W>` dictionary or monoid class |
 | `IorT.fxReplay` | `fxReplay` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
