@@ -189,6 +189,9 @@ check(program.listen().run.first == Pair(42, listOf("start", "doubling 21")))
 check(program.censor { it.reversed() }.run.second == listOf("doubling 21", "start"))
 ```
 
+For `MaybeT` and `EitherT`, see [Censoring logs on failure](#censoring-logs-on-failure) before using
+`censor` to redact sensitive output.
+
 ## RWS: all three at once
 
 `RWS<R, W, S, A>` combines `MonadReader`, `MonadWriter` and `MonadState` in one data type. Its primitives live on
@@ -319,6 +322,32 @@ val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
 val state = WriterT.monadState(object : StateMonadState<Int> {}, logs)
 val program = WriterT.narrow(state.state { n -> Pair(n, n + 1) })
 check(State.narrow(program.run).run(1) == Pair(Pair(1, emptyList<String>()), 2))
+```
+
+### Censoring logs on failure
+
+The lifted `MonadWriter.censor` applies the transformation on `Just` in `MaybeT` and `Right` in `EitherT`.
+On `None` or `Left`, `pass` uses the identity function, so any log written before the failure remains
+unchanged.
+
+To redact logs in both cases, call the underlying writer's `censor` on `program.run`. The writer treats
+the whole `Either` (or `Maybe`) as its value, so it can transform the log regardless of the result.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.eithert.EitherT
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.writer.Writer
+
+val base = Writer.instance(MonoidOf("") { a, b -> a + b })
+
+fun redact(result: Either<String, Int>): Pair<Either<String, Int>, String> {
+  val program = EitherT(base, base.writer(Pair(result, "secret")))
+  return Writer.narrow(base.censor({ "[redacted]" }, program.run)).run
+}
+
+check(redact(Either.Right(42)) == Pair(Either.Right<String, Int>(42), "[redacted]"))
+check(redact(Either.Left("error")) == Pair(Either.Left<String, Int>("error"), "[redacted]"))
 ```
 
 ## MonadIO
