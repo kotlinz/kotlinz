@@ -22,6 +22,7 @@ import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.transformation.MaybeToListK
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -40,6 +41,32 @@ class RWSTTest : DescribeSpec({
         val id = instance(identity)
         val observe = { v: K1<*, *> -> (v as RWST<*, Int, *, Int, *>).run(2, 10) }
         val combine = { a: StringMonoid, b: StringMonoid -> w(a.value + b.value) }
+
+        context("fmap") {
+            val reverse = MonoidOf(StringMonoid("")) { a, b -> StringMonoid(b.value + a.value) }
+            val reverseFunctor = object : RWSTFunctor<Identity.T, Int, StringMonoid, Int> {
+                override val monad = identity
+                override val logMonoid = reverse
+            }
+            val next = RWST.tell<Identity.T, Int, StringMonoid, Int>(identity, type, StringMonoid("b"))
+
+            it("preserves the source dictionary for subsequent binds") {
+                val source = RWST.tell<Identity.T, Int, StringMonoid, Int>(identity, reverse, StringMonoid("a"))
+                listOf(source fmap { it }, id.fmap({ it }, source)).forEach { mapped ->
+                    (mapped bind { next }).run(2, 10) shouldBe Identity(Triple(Unit, 10, StringMonoid("ba")))
+                    mapped.logMonoid shouldBe reverse
+                    shouldThrow<IllegalStateException> { mapped.type }
+                }
+            }
+
+            it("preserves the source class and combination order") {
+                val source = RWST.tell<Identity.T, Int, StringMonoid, Int>(identity, type, StringMonoid("a"))
+                listOf(source fmap { it }, reverseFunctor.fmap({ it }, source)).forEach { mapped ->
+                    (mapped bind { next }).run(2, 10) shouldBe Identity(Triple(Unit, 10, StringMonoid("ab")))
+                    mapped.type shouldBe type
+                }
+            }
+        }
 
         context("as Monad over Identity") {
             val f = { x: Int -> RWST<Identity.T, Int, StringMonoid, Int, Int>(identity, type) { r, s -> Identity(Triple(x + r, s * 2, w("f"))) } }

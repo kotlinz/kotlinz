@@ -11,6 +11,7 @@ import com.github.kotlinz.kotlinz.data.listk.ListKMonad
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.law.IdentityToMaybe
 import com.github.kotlinz.kotlinz.law.MFunctorLaw
 import com.github.kotlinz.kotlinz.law.MonadErrorLaw
@@ -19,6 +20,7 @@ import com.github.kotlinz.kotlinz.law.MonadTransLaw
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.transformation.MaybeToListK
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -35,6 +37,32 @@ class IorTTest : DescribeSpec({
         }
         val id = instance(identity)
         val observe = { v: K1<*, *> -> (v as IorT<*, *, *>).run }
+
+        context("fmap") {
+            val reverse = SemigroupOf<StringMonoid> { a, b -> StringMonoid(b.value + a.value) }
+            val reverseFunctor = object : IorTFunctorOf<Identity.T, StringMonoid> {
+                override val monad = identity
+                override val semigroup = reverse
+            }
+            val next = IorT.both(identity, type, w("b"), 1)
+
+            it("preserves the source dictionary for subsequent binds") {
+                val source = IorT.both(identity, reverse, w("a"), 1)
+                listOf(source fmap { it }, id.fmap({ it }, source)).forEach { mapped ->
+                    (mapped bind { next }).run shouldBe Identity(Ior.Both(w("ba"), 1))
+                    mapped.semigroup shouldBe reverse
+                    shouldThrow<IllegalStateException> { mapped.type }
+                }
+            }
+
+            it("preserves the source class and combination order") {
+                val source = IorT.both(identity, type, w("a"), 1)
+                listOf(source fmap { it }, reverseFunctor.fmap({ it }, source)).forEach { mapped ->
+                    (mapped bind { next }).run shouldBe Identity(Ior.Both(w("ab"), 1))
+                    mapped.type shouldBe type
+                }
+            }
+        }
 
         context("as Monad over Identity") {
             val law = ObservedMonadLaw(id, observe)
