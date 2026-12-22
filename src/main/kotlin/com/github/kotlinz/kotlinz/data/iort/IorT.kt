@@ -20,7 +20,7 @@ import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
  * Adds warnings that accumulate with [semigroup] next to a result, on top of
  * another monad. A pure [Ior.Left] stops the computation; [Ior.Both] keeps going and prepends its left value.
  * Instances: [IorTFunctor], [IorTApplicative], [IorTMonad], [IorTMonadError] (error type `A`), [IorTMonadTrans],
- * [IorTMonadIO] and [IorTMFunctor].
+ * [IorTMonadIO] and [IorTMFunctor] ([IorTMFunctorOf] for arbitrary warning types).
  *
  * ```kotlin
  * val identity = object : IdentityMonad {}
