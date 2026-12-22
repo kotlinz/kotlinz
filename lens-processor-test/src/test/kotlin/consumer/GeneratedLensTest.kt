@@ -49,7 +49,19 @@ data class Item(val id: Int, val name: String) {
 @GenerateLenses
 data class Coordinates(val x: Int, @get:JvmName("getUppercaseX") val X: Int)
 
+@GenerateLenses
+data class Person(val name: String)
+
+class PersonLensesKt
+
 class GeneratedLensTest : FunSpec({
+  test("generated lenses coexist with a class named after the JVM file facade") {
+    val original = Person("Ann")
+
+    check(PersonLenses.name.get(original) == "Ann")
+    check(PersonLenses.name.set("Bob")(original) == Person("Bob"))
+  }
+
   test("a member extension cannot expose a private constructor property") {
     val original = TokenAccount(1, "secret")
 

@@ -306,7 +306,11 @@ check(State.narrow(program.foldMap(toState, object : StateMonadRec<Int> {})).run
 | Profunctors | `Star`, `Costar`, `Forget`, `Tagged`, `Procompose`, `Cayley`, `Tambara` |
 | Category theory | `NaturalTransformation`, `Adjunction`, `Yoneda`, `Coyoneda`, `Codensity`, `Ran`, `Lan`, `Day`, `Free`, `FreeAp`, `Freer`, `FreeSelective`, `FreeCategory`, `FreeArrow`, `Fix` / `Mu` / `Nu` with `cata` / `ana` / `hylo` / `para` / `apo` / `histo` / `futu` and more |
 
-Core data types × type classes (✓ = instance provided; * = takes a `Monoid` / `Semigroup` class or, for the `Validated` applicative, a `SemigroupOf` dictionary):
+Core data types × type classes (✓ = instance provided, `*` = an instance takes an algebra argument).
+
+Starred instances accept a `Monoid` or `Semigroup` class token. For plain value types, you can also pass a
+`MonoidOf` dictionary for `Writer` logs or a `SemigroupOf` dictionary for `Ior` warnings and `Validated` errors.
+The `Witherable` instance for `Either` requires a `Monoid` class token for its left type.
 
 | | Functor | Applicative | Monad | Traversable | Comonad | Other |
 |---|---|---|---|---|---|---|

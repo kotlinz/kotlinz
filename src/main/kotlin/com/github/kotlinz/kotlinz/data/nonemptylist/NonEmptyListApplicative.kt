@@ -10,14 +10,12 @@ interface NonEmptyListApplicative: Applicative<NonEmptyList.T>, NonEmptyListFunc
   override fun <A, B> ap(f: K1<NonEmptyList.T, (A) -> B>, v: K1<NonEmptyList.T, A>): NonEmptyList<B> {
     val list = NonEmptyList.narrow(v)
     val listf = NonEmptyList.narrow(f)
-    val first = NonEmptyList.narrow(fmap(listf.head, list))
-    if (listf.tail.isEmpty()) return first
-    return NonEmptyList(first.head, buildList {
-      addAll(first.tail)
+    val head = listf.head(list.head)
+    return NonEmptyList(head, buildList {
+      list.tail.mapTo(this, listf.head)
       listf.tail.forEach { g ->
-        val mapped = NonEmptyList.narrow(fmap(g, list))
-        add(mapped.head)
-        addAll(mapped.tail)
+        add(g(list.head))
+        list.tail.mapTo(this, g)
       }
     })
   }

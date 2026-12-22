@@ -70,10 +70,10 @@ infix fun <S, A, C> Fold<S, A>.andThen(other: Fold<A, C>): Fold<S, C> = object :
     this@andThen.runFold(monoid, other.runFold(monoid, pab))
 }
 
-private interface PreviewableFold<S, A> : Fold<S, A> {
+internal interface PreviewableFold<S, A> : Fold<S, A> {
   fun firstFocus(s: S): Maybe<A> = firstMappedFocus(s) { Maybe.Just(it) }
   fun <B> firstMappedFocus(s: S, f: (A) -> Maybe<B>): Maybe<B>
 }
 
-private fun <S, A, B> Fold<S, A>.previewWith(s: S, f: (A) -> Maybe<B>): Maybe<B> =
+internal fun <S, A, B> Fold<S, A>.previewWith(s: S, f: (A) -> Maybe<B>): Maybe<B> =
   if (this is PreviewableFold<S, A>) firstMappedFocus(s, f) else foldMapOf(firstJust(), f, s)

@@ -11,6 +11,7 @@ interface Foldable<T> {
   fun <A, B> foldl(initial: B, f: (B, A) -> B, v: K1<T, A>): B
   fun <A, B> foldr(initial: B, f: (A, B) -> B, v: K1<T, A>): B
   fun <A, M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M, v: K1<T, A>): M
+  fun <A, R> foldMap(monoid: MonoidOf<R>, f: (A) -> R, v: K1<T, A>): R
   fun <A> toList(v: K1<T, A>): List<A>
   fun <A> length(v: K1<T, A>): Int
   fun <A> isEmpty(v: K1<T, A>): Boolean
@@ -90,8 +91,19 @@ check(foldable.toList(numbers) == listOf(1, 2, 3, 4))
 check(foldable.isEmpty(listKOf<Int>()))
 ```
 
-`foldMap` takes a `Class<M>` (see [Higher-kinded types](../hkt.md#passing-monoids-and-semigroups-classm)); the
-available monoids are listed in [Monoids](../monoids.md).
+For a result type that implements `Monoid<*, M>`, pass its [class token](../hkt.md#passing-monoids-and-semigroups-classm)
+to `foldMap` as above. For plain values such as `Int`, pass a
+[`MonoidOf` dictionary](../monoids.md#first-class-dictionaries-monoidof-and-semigroupof) instead.
+It supplies the initial value and the operation that combines mapped values from left to right.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.listk.listKOf
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+
+val sum = MonoidOf(0) { a: Int, b: Int -> a + b }
+check(listKOf(1, 2, 3).foldMap(sum) { it } == 6)
+check(listKOf<Int>().foldMap(sum) { it } == 0)
+```
 
 The default `toList` uses `buildList` and appends each element once in the order visited by `foldl`.
 Each append takes amortized O(1) time, so building the list takes O(n) time for n visited elements.
@@ -280,6 +292,7 @@ interface Bifoldable<T> {
   fun <A, B, C> bifoldLeft(initial: C, f: (C, A) -> C, g: (C, B) -> C, v: K2<T, A, B>): C
   fun <A, B, C> bifoldRight(initial: C, f: (A, C) -> C, g: (B, C) -> C, v: K2<T, A, B>): C
   fun <A, B, M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (A) -> M, g: (B) -> M, v: K2<T, A, B>): M
+  fun <A, B, M> bifoldMap(monoid: MonoidOf<M>, f: (A) -> M, g: (B) -> M, v: K2<T, A, B>): M
 }
 interface Bitraversable<T>: Bifunctor<T>, Bifoldable<T> {
   fun <G, A, B, C, D> bitraverse(applicative: Applicative<G>, f: (A) -> K1<G, C>, g: (B) -> K1<G, D>, v: K2<T, A, B>): K1<G, K2<T, C, D>>
@@ -290,6 +303,17 @@ interface Bitraversable<T>: Bifunctor<T>, Bifoldable<T> {
 The two-parameter versions fold or traverse *both* sides of a [`Bifunctor`](bifunctor-profunctor-arrow.md#bifunctor).
 Instances: `Either`, `Ior`, `Tuple2`, `Validated`. `bifoldLeft`, `bifoldRight`, `bifoldMap` and `bitraverse` are
 members; `bisequence` is on the companions.
+
+Like `foldMap`, `bifoldMap` accepts either a `Class<M>` or a `MonoidOf<M>` dictionary.
+Both mapping functions return the same result type, so a single dictionary can combine values from both sides.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.tuple2.Tuple2
+
+val sum = MonoidOf(0) { a: Int, b: Int -> a + b }
+check(Tuple2("abc", 2).bifoldMap(sum, { it.length }, { it }) == 5)
+```
 
 For `Ior.Both` and `Tuple2`, appending each value in `bifoldLeft` and prepending each value in
 `bifoldRight` both reconstruct the left-to-right component order. `bifoldLeft` invokes the left callback

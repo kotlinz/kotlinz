@@ -11,8 +11,8 @@ interface FoldApplicative<A>: Applicative<K2<Fold.T, Unit, A>>, FoldFunctor<A> {
   override fun <B, C> ap(f: K1<K2<Fold.T, Unit, A>, (B) -> C>, v: K1<K2<Fold.T, Unit, A>, B>): Fold<A, C> {
     val ff = Fold.narrow(f)
     val fv = Fold.narrow(v)
-    return Fold.of(
-      Pair(ff.initial, fv.initial),
+    return Fold.withInitializer(
+      { Pair(ff.initial(), fv.initial()) },
       { (sf, sv), a: A -> Pair(ff.step(sf, a), fv.step(sv, a)) },
       { (sf, sv) -> ff.done(sf)(fv.done(sv)) }
     )

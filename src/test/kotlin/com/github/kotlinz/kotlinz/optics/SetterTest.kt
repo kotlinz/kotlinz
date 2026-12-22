@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.function.Function1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeFunctor
 import com.github.kotlinz.kotlinz.law.SetterLaw
@@ -24,6 +25,37 @@ class SetterTest : DescribeSpec({
     it("should map and replace every focus") {
       values.over(double)(mapOf("a" to 1, "b" to 2)) shouldBe mapOf("a" to 2, "b" to 4)
       values.set(0)(mapOf("a" to 1)) shouldBe mapOf("a" to 0)
+    }
+
+    it("should call runSetter once per update through every optic type") {
+      val delegate = Iso.id<Int>()
+      var calls = 0
+      val iso = object : Iso<Int, Int, Int, Int> by delegate {
+        override fun runSetter(pab: Function1<Int, Int>): Function1<Int, Int> {
+          calls++
+          return delegate.runSetter(pab)
+        }
+      }
+      val lens: Lens<Int, Int, Int, Int> = iso
+      val prism: Prism<Int, Int, Int, Int> = iso
+      val optional: Optional<Int, Int, Int, Int> = iso
+      val traversal: Traversal<Int, Int, Int, Int> = iso
+
+      fun checkUpdate(update: () -> Int) {
+        calls = 0
+        update() shouldBe 2
+        calls shouldBe 1
+      }
+
+      checkUpdate { iso.over(inc)(1) }
+      checkUpdate { iso.modify(inc)(1) }
+      checkUpdate { lens.modify(inc)(1) }
+      checkUpdate { prism.modify(inc)(1) }
+      checkUpdate { optional.modify(inc)(1) }
+      checkUpdate { traversal.modify(inc)(1) }
+      checkUpdate { lens.set(2)(1) }
+      checkUpdate { optional.set(2)(1) }
+      checkUpdate { traversal.set(2)(1) }
     }
 
     it("should change types with polymorphic setters") {

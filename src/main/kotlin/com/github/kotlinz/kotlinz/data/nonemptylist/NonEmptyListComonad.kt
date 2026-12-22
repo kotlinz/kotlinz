@@ -21,7 +21,7 @@ internal fun <A> suffixTail(snapshot: List<A>, start: Int): List<A> = when (snap
   else -> SuffixTail(snapshot.subList(start, snapshot.size))
 }
 
-private class SuffixTail<A>(view: List<A>): AbstractMutableList<A>(), RandomAccess, Serializable {
+internal class SuffixTail<A>(view: List<A>): AbstractMutableList<A>(), RandomAccess, Serializable {
   private var elements = view
   private var mutableElements: MutableList<A>? = null
 

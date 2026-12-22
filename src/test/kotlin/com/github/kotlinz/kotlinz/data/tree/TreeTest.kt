@@ -159,6 +159,23 @@ class TreeTest : DescribeSpec({
             }
             it("should extract the root") { t.extract() shouldBe 1 }
             it("should extend over subtrees") { t.extend { Tree.narrow(it).flatten().sum() } shouldBe tree(10, tree(6, Tree.leaf(4)), Tree.leaf(3)) }
+            it("should match mapping over duplicate for leaves and branching trees") {
+                val values = { subtree: K1<Tree.T, Int> -> Tree.narrow(subtree).flatten() }
+                listOf(Tree.leaf(1), t).forEach { input ->
+                    input.extend(values) shouldBe input.duplicate().fmap(values)
+                }
+            }
+            it("should visit each original subtree once in pre-order without calling duplicate") {
+                val comonad = object : TreeComonad {
+                    override fun <A> duplicate(v: K1<Tree.T, A>): Tree<K1<Tree.T, A>> = error("Unexpected duplicate")
+                }
+                val visited = mutableListOf<Tree<Int>>()
+                comonad.extend({ Tree.narrow(it).also(visited::add).root }, t) shouldBe t
+
+                val expected = listOf(t, t.children[0], t.children[0].children[0], t.children[1])
+                visited.size shouldBe expected.size
+                visited.zip(expected).forEach { (actual, original) -> (actual === original).shouldBeTrue() }
+            }
         }
 
         context("as Semialign and Zip") {
@@ -168,6 +185,20 @@ class TreeTest : DescribeSpec({
                 (tree(1, Tree.leaf(2)) align tree("a", Tree.leaf("b"), Tree.leaf("c"))) shouldBe
                         tree(Ior.both(1, "a"), Tree.leaf(Ior.both(2, "b")), Tree.leaf(Ior.right("c")))
                 (t zip u) shouldBe tree(Pair(1, 10), Tree.leaf(Pair(2, 20)), Tree.leaf(Pair(3, 30)))
+            }
+        }
+
+        context("size") {
+            val maxSizeTree = (1..30).fold(Tree.leaf(0)) { subtree, _ -> tree(0, subtree, subtree) }
+
+            it("should count each occurrence of a shared subtree up to Int.MAX_VALUE") {
+                maxSizeTree.size() shouldBe Int.MAX_VALUE
+            }
+            it("should detect overflow when adding child sizes") {
+                shouldThrow<ArithmeticException> { tree(0, maxSizeTree, Tree.leaf(0)).size() }
+            }
+            it("should detect overflow when counting the root") {
+                shouldThrow<ArithmeticException> { tree(0, maxSizeTree).size() }
             }
         }
 

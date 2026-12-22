@@ -104,23 +104,26 @@ For Kotlin/JVM projects, annotate a data class with `@GenerateLenses` and put th
 model's package and is named `<ClassName>Lenses`. For a nested class such as
 `Settings.Override`, use `Settings_OverrideLenses`.
 
-Use a JitPack tag that includes the processor for `<version>`. The standard
-Kotlinz dependency provides the runtime. The `lens-processor` classifier
-selects the processor JAR for KSP.
-For a source checkout, run `./gradlew publishToMavenLocal`, replace the JitPack
-repository with `mavenLocal()`, and use the version shown in
-`build/publications/maven/pom-default.xml`.
+Tags through `0.3.0` predate the lens processor. With JDK 17 installed, run
+`./gradlew publishToMavenLocal` from the root of the current Kotlinz checkout.
+This publishes the runtime and the processor JAR to your local Maven repository.
+
+In your application's `build.gradle.kts`, replace both occurrences of `<version>`
+with the project version from Kotlinz's `build/publications/maven/pom-default.xml`.
+Use the `lens-processor` classifier only for the KSP dependency.
 
 <!-- nocheck -->
 ```kotlin
 plugins {
-    kotlin("jvm") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.16"
 }
 
 repositories {
+    mavenLocal {
+        content { includeModule("com.github.kotlinz", "kotlinz") }
+    }
     mavenCentral()
-    maven("https://jitpack.io")
 }
 
 dependencies {
@@ -132,7 +135,7 @@ dependencies {
 The processor generates same-type lenses for public and internal primary-constructor
 properties, preserving nullable types and internal visibility. Annotated classes,
 their enclosing declarations, and their primary constructors must be public or
-internal. This release supports non-generic data classes.
+internal. The processor supports non-generic data classes.
 
 Setters pass all accessible constructor properties to `copy`. If a class has
 inaccessible constructor properties and a custom `copy` overload that accepts

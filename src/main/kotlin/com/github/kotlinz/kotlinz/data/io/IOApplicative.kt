@@ -8,6 +8,6 @@ interface IOApplicative: Applicative<IO.T> {
   override fun <A> pure(v: A): IO<A> = IO { v }
 
   override fun <A, B> ap(f: K1<IO.T, (A) -> B>, v: K1<IO.T, A>): IO<B> {
-    return IO { IO.narrow(f).unsafeRun()(IO.narrow(v).unsafeRun()) }
+    return IO(IOStep.Bind(f) { function -> IO.narrow(v) fmap function })
   }
 }
