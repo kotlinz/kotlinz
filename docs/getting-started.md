@@ -119,8 +119,9 @@ See [Monad comprehension](fx.md) for multi-shot monads and caveats.
 
 ## Writing generic code
 
-Type-class instances are public interfaces (`MaybeFunctor`, `ListKFunctor`, ...). Generic code takes them as
-parameters, works on `K1<F, A>`, and `narrow` recovers the concrete type:
+Generic code takes a type-class instance and works on `K1<F, A>`. Here, `MaybeFunctor` and `ListKFunctor`
+provide default implementations, so anonymous objects supply the instances. Use `narrow` to recover the
+concrete result:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.K1
@@ -136,6 +137,9 @@ fun <F> describe(functor: Functor<F>, v: K1<F, Int>): K1<F, String> = functor.fm
 check(Maybe.narrow(describe(object : MaybeFunctor {}, Maybe.Just(1))) == Maybe.Just("#1"))
 check(ListK.narrow(describe(object : ListKFunctor {}, listKOf(1, 2))) == listKOf("#1", "#2"))
 ```
+
+For dictionary-backed instances, call a constructor such as `ValidatedApplicativeOf(errors)` or a companion
+factory such as `Writer.instance(logs)`. See the [instance examples](hkt.md#instance-interfaces-vs-companion-and-member-helpers).
 
 ## FAQ and troubleshooting
 

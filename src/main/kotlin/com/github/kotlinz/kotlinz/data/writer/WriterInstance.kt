@@ -34,15 +34,11 @@ internal class WriterInstance<W>(
 
   override fun <A> writer(v: Pair<A, W>): Writer<W, A> = Writer(logMonoid, type, v)
 
-  override fun <A> listen(v: K1<K1<Writer.T, W>, A>): Writer<W, Pair<A, W>> {
-    val (a, w) = Writer.narrow(v).run
-    return Writer(logMonoid, type, Pair(Pair(a, w), w))
-  }
+  override fun <A> listen(v: K1<K1<Writer.T, W>, A>): Writer<W, Pair<A, W>> =
+    Writer.narrow(v).mapRun { pair -> Pair(pair, pair.second) }
 
-  override fun <A> pass(v: K1<K1<Writer.T, W>, Pair<A, (W) -> W>>): Writer<W, A> {
-    val (pair, w) = Writer.narrow(v).run
-    return Writer(logMonoid, type, Pair(pair.first, pair.second(w)))
-  }
+  override fun <A> pass(v: K1<K1<Writer.T, W>, Pair<A, (W) -> W>>): Writer<W, A> =
+    Writer.narrow(v).mapRun { (pair, w) -> Pair(pair.first, pair.second(w)) }
 
   override fun tell(w: W): Writer<W, Unit> = writer(Pair(Unit, w))
 }

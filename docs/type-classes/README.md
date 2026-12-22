@@ -1,10 +1,13 @@
 # Type classes
 
-All type classes live under `com.github.kotlinz.kotlinz.type`. They are interfaces over a type-constructor tag
-(see [Higher-kinded types](../hkt.md)), and every instance is a public interface named
-`<DataType><TypeClass>` that you instantiate with `object : MaybeMonad {}`. The exceptions are `Eq`, `Order`,
-`Show` and `Hash`, which are ordinary interfaces over a value type (see
-[Eq, Order, Show and Hash](eq-order-show-hash.md)).
+Type classes live under `com.github.kotlinz.kotlinz.type`. Classes such as `Functor` and `Monad` are interfaces
+over a type-constructor tag. Many instances use public interfaces named `<DataType><TypeClass>` with default
+methods, as in `object : MaybeMonad {}`.
+Dictionary-backed instances also come from constructors such as `ValidatedApplicativeOf(errors)`
+and companion factories such as `Writer.instance(logs)`. See [Higher-kinded types](../hkt.md#instance-interfaces-vs-companion-and-member-helpers)
+for examples.
+
+[Eq, Order, Show and Hash](eq-order-show-hash.md) are interfaces over a value type.
 
 ## Guides
 

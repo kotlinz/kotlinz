@@ -38,7 +38,7 @@ import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
 class IorT<F, A, B> internal constructor(
     val monad: Monad<F>,
     val semigroup: SemigroupOf<A>,
-    private val sourceType: Class<A>?,
+    internal val sourceType: Class<A>?,
     val run: K1<F, Ior<A, B>>
 ) : K3<IorT.T, F, A, B> {
     constructor(monad: Monad<F>, semigroup: SemigroupOf<A>, run: K1<F, Ior<A, B>>) : this(monad, semigroup, null, run)

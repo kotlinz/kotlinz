@@ -23,6 +23,8 @@ interface IorTFunctorOf<F, A> : Functor<K2<IorT.T, F, A>> {
     val type: Class<A>? get() = null
 
     override fun <B, C> fmap(f: (B) -> C, v: K1<K2<IorT.T, F, A>, B>): IorT<F, A, C> {
-        return IorT(monad, semigroup, type, monad.fmap({ ior: Ior<A, B> -> ior fmap f }, IorT.narrow(v).run))
+        val source = IorT.narrow(v)
+        val run = monad.fmap({ ior: Ior<A, B> -> ior fmap f }, source.run)
+        return IorT(monad, source.semigroup, source.sourceType, run)
     }
 }
