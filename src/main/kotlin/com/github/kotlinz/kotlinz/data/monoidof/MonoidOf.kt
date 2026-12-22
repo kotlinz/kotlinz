@@ -31,7 +31,7 @@ class MonoidOf<A> private constructor(
     /** Downcasts a higher-kinded value back to [MonoidOf]. */
     fun <A> narrow(v: K1<T, A>): MonoidOf<A> = v as MonoidOf<A>
     /** Builds a dictionary from a [Monoid] implementation class. */
-    fun <A: Monoid<*, A>> from(type: Class<A>): MonoidOf<A> = MonoidOf(Monoid.mzero(type)) { a, b -> Monoid.op(type, a, b) }
+    fun <A: Monoid<*, A>> from(type: Class<A>): MonoidOf<A> = forReduction(type)
 
     internal fun <A: Monoid<*, A>> forReduction(type: Class<A>): MonoidOf<A> {
       val monoid = type.getConstructor().newInstance()

@@ -25,7 +25,10 @@ class SemigroupOf<A>(val combine: (A, A) -> A): K1<SemigroupOf.T, A> {
     /** Downcasts a higher-kinded [SemigroupOf] to its concrete type. */
     fun <A> narrow(v: K1<T, A>): SemigroupOf<A> = v as SemigroupOf<A>
     /** Builds a dictionary from a [Semigroup] implementation class. */
-    fun <A: Semigroup<*, A>> from(type: Class<A>): SemigroupOf<A> = SemigroupOf { a, b -> Semigroup.op(type, a, b) }
+    fun <A: Semigroup<*, A>> from(type: Class<A>): SemigroupOf<A> {
+      val semigroup by lazy { type.getConstructor().newInstance() }
+      return SemigroupOf { a, b -> semigroup.op(a, b) }
+    }
 
     // Class-based transformer constructors cannot constrain the enclosing type parameter.
     @Suppress("UNCHECKED_CAST")
