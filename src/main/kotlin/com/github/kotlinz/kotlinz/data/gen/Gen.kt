@@ -67,7 +67,8 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
 
     // Combinators
     /**
-     * Picks one of [values] uniformly.
+     * Picks one of [values] by sampling its index approximately uniformly with [choose].
+     * If the number of values is not a power of two, selection inherits the modulo bias of [choose].
      * @throws IllegalArgumentException if no values are supplied.
      */
     fun <A> elements(vararg values: A): Gen<A> {
@@ -76,7 +77,8 @@ class Gen<A>(val state: State<Seed, A>): K1<Gen.T, A> {
       return choose(0, candidates.lastIndex) fmap { candidates[it] }
     }
     /**
-     * Picks one of [gens] uniformly and runs it.
+     * Uses [elements] to pick one of [gens] approximately uniformly, then runs it.
+     * If the number of generators is not a power of two, selection inherits the modulo bias of [choose].
      * @throws IllegalArgumentException if no generators are supplied.
      */
     fun <A> oneOf(vararg gens: Gen<A>): Gen<A> {

@@ -77,6 +77,18 @@ class GenTest : DescribeSpec({
                 samples(Gen.oneOf(Gen.pure(1), Gen.choose(10, 11))).toSet() shouldContainAll setOf(1, 10, 11)
             }
 
+            it("should match the index and next seed from choose for three candidates") {
+                val index = Gen.choose(0, 2)
+                val element = Gen.elements(0, 1, 2)
+                val generator = Gen.oneOf(Gen.pure(0), Gen.pure(1), Gen.pure(2))
+
+                seeds.map(::Seed).forEach { seed ->
+                    val expected = index.run(seed)
+                    element.run(seed) shouldBe expected
+                    generator.run(seed) shouldBe expected
+                }
+            }
+
             it("should reproduce the documented oneOf sample") {
                 Gen.listOf(3, Gen.oneOf(Gen.pure("a"), Gen.pure("b"))).sample(1L) shouldBe listOf("b", "b", "a")
             }
