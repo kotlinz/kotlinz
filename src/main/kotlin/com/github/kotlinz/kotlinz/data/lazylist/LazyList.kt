@@ -16,7 +16,12 @@ import java.util.IdentityHashMap
  * Successful cell evaluations are memoized. If evaluation throws an exception, the next access
  * that needs the cell retries the evaluation. Lazy transformations such as [fmap], [bind] and
  * [take] can be applied to infinite lists. Operations that must visit every
- * element ([foldl], [traverse], [toList], [equals], [hashCode]) only terminate on finite lists.
+ * element ([foldl], [traverse], [toList], [hashCode]) only terminate on finite lists.
+ *
+ * [equals] returns `false` at the first unequal pair of elements or when one list ends before
+ * the other. It returns `true` when both lists end together or reach the same tail by reference.
+ * Comparing a list with itself returns immediately, even for infinite lists. Comparing two
+ * independent infinite lists with equal elements may run forever.
  *
  * Instances: Functor, Applicative, Monad, Alternative, Foldable, Traversable (finite lists),
  * Semialign, Align, Zip, Filterable, Witherable (finite lists).

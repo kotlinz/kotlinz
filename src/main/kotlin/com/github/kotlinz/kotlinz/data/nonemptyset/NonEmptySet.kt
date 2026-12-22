@@ -37,8 +37,17 @@ class NonEmptySet<A> private constructor(elements: Set<A>): K1<NonEmptySet.T, A>
 
     /** Creates a set from [head] and further [tail] elements. */
     fun <A> of(head: A, vararg tail: A): NonEmptySet<A> = NonEmptySet(linkedSetOf(head, *tail))
-    /** Converts a [Set] to a [NonEmptySet], returning `null` when the set is empty. */
-    fun <A> fromSet(set: Set<A>): NonEmptySet<A>? = if (set.isEmpty()) null else NonEmptySet(LinkedHashSet(set))
+    /**
+     * Copies [set] in iteration order, returning `null` when it is empty.
+     *
+     * @throws IllegalArgumentException if distinct source elements compare equal in a [LinkedHashSet].
+     */
+    fun <A> fromSet(set: Set<A>): NonEmptySet<A>? {
+      if (set.isEmpty()) return null
+      val copy = LinkedHashSet(set)
+      require(copy.size == set.size) { "Distinct source elements compare equal in a LinkedHashSet" }
+      return NonEmptySet(copy)
+    }
     /** The union semigroup as a first-class dictionary. */
     fun <A> semigroup(): SemigroupOf<NonEmptySet<A>> = SemigroupOf { a, b -> a + b }
 
@@ -92,7 +101,11 @@ class NonEmptySet<A> private constructor(elements: Set<A>): K1<NonEmptySet.T, A>
 
 /** Creates a [NonEmptySet] from [head] and further [tail] elements. */
 fun <A> nonEmptySetOf(head: A, vararg tail: A): NonEmptySet<A> = NonEmptySet.of(head, *tail)
-/** Converts this [Set] to a [NonEmptySet], or `null` when it is empty. */
+/**
+ * Copies this set into a [NonEmptySet] in iteration order, returning `null` when it is empty.
+ *
+ * @throws IllegalArgumentException if distinct source elements compare equal in a [LinkedHashSet].
+ */
 fun <A> Set<A>.toNonEmptySetOrNull(): NonEmptySet<A>? = NonEmptySet.fromSet(this)
 /** Converts this [NonEmptyList] to a [NonEmptySet], dropping duplicates. */
 fun <A> NonEmptyList<A>.toNonEmptySet(): NonEmptySet<A> = NonEmptySet.of(head).plusAll(tail)

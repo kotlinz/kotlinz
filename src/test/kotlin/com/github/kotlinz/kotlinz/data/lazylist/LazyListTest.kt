@@ -379,6 +379,13 @@ class LazyListTest : DescribeSpec({
                 left.equals(right).shouldBeTrue()
             }
 
+            it("should stop at a mismatch after equal prefixes on independent infinite lists") {
+                val left = LazyList.cons(0) { LazyList.repeat(1) }
+                val right = LazyList.cons(0) { LazyList.repeat(2) }
+
+                left.equals(right) shouldBe false
+            }
+
             it("should reject unequal prefixes without forcing the shared tail") {
                 val shared = LazyList.defer<Int> { error("Comparison forced the shared tail") }
                 val left = LazyList.cons(0) { shared }

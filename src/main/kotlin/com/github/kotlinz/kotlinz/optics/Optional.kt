@@ -3,8 +3,6 @@ package com.github.kotlinz.kotlinz.optics
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.forget.Forget
-import com.github.kotlinz.kotlinz.data.function.Function1
-import com.github.kotlinz.kotlinz.data.function.Function1Traversing
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
 import com.github.kotlinz.kotlinz.type.profunctor.Strong
@@ -64,8 +62,7 @@ fun <S, T, A, B> Optional<S, T, A, B>.getMaybe(s: S): Maybe<A> =
 fun <S, T, A, B> Optional<S, T, A, B>.set(b: B): (S) -> T = modify { b }
 
 /** Modifies the focus with [f] if present. */
-fun <S, T, A, B> Optional<S, T, A, B>.modify(f: (A) -> B): (S) -> T =
-  Function1.narrow(runOptional(object : Function1Traversing {}, Function1(f))).run
+fun <S, T, A, B> Optional<S, T, A, B>.modify(f: (A) -> B): (S) -> T = over(f)
 
 /** Composes with [other], focusing first through this optional and then through [other]. */
 infix fun <S, T, A, B, C, D> Optional<S, T, A, B>.andThen(other: Optional<A, B, C, D>): Optional<S, T, C, D> =

@@ -75,6 +75,24 @@ class ChainTest : DescribeSpec({
                 foldable.firstOrNone(chainOf(null, 1)) shouldBe Maybe.Just<Int?>(null)
                 values.reads shouldBe 1
             }
+            it("should share one cursor across repeated firstOrNone and uncons calls") {
+                val values = listOf(1, null, 3)
+                val linked = TraversalCountingLinkedList(values)
+                val rest = values.fold(Chain.fromList(linked)) { remaining, expected ->
+                    val appended = remaining.append(4).append(5)
+                    foldable.firstOrNone(appended) shouldBe Maybe.Just(expected)
+                    foldable.firstOrNone(remaining) shouldBe Maybe.Just(expected)
+                    foldable.firstOrNone(remaining) shouldBe Maybe.Just(expected)
+                    val (head, tail) = (remaining.uncons() as Maybe.Just).value
+                    head shouldBe expected
+                    tail
+                }
+
+                foldable.firstOrNone(rest) shouldBe Maybe.None()
+                linked.steps shouldBe values.size
+                linked.iteratorStarts shouldBe 1
+                linked.indexedReads shouldBe 0
+            }
             it("should stop reading at the first Just even when it contains null") {
                 val values = CountingList()
                 val result = foldable.firstMap(Chain.fromList(values)) {
@@ -388,6 +406,33 @@ class ChainTest : DescribeSpec({
 
                 shared.equals(shared).shouldBeTrue()
                 values.reads shouldBe 0
+            }
+            it("should skip a shared prefix before comparing different suffixes") {
+                val values = object : AbstractList<Int>() {
+                    override val size = 1
+                    override fun get(index: Int): Int = error("Unexpected read of the shared prefix")
+                }
+                var prefix = values.toChain()
+                repeat(30) { prefix += prefix }
+
+                (prefix.append(1) == prefix.append(2)) shouldBe false
+            }
+            it("should skip a shared segment across different concatenation boundaries") {
+                val values = CountingList()
+                val shared = values.subList(0, 2).toChain()
+                val left = chainOf(1, 2) + shared + chainOf(3, 4)
+                val right = Chain.one(1) + (Chain.one(2) + (shared + Chain.one(3).append(4)))
+
+                (left == right).shouldBeTrue()
+                (right == left).shouldBeTrue()
+                values.reads shouldBe 0
+            }
+            it("should compare deeply nested chains in either direction without recursion") {
+                val appended = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc.append(i) }
+                val prepended = (100_000 downTo 1).fold(Chain.empty<Int>()) { acc, i -> acc.prepend(i) }
+
+                (appended == prepended).shouldBeTrue()
+                (prepended == appended).shouldBeTrue()
             }
             it("should compare distinct chains by element order regardless of grouping") {
                 val leftGrouped = (Chain.one(1) + Chain.one(2)) + Chain.one(3)
