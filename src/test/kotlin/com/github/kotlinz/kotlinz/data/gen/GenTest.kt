@@ -77,6 +77,10 @@ class GenTest : DescribeSpec({
                 samples(Gen.oneOf(Gen.pure(1), Gen.choose(10, 11))).toSet() shouldContainAll setOf(1, 10, 11)
             }
 
+            it("should reproduce the documented oneOf sample") {
+                Gen.listOf(3, Gen.oneOf(Gen.pure("a"), Gen.pure("b"))).sample(1L) shouldBe listOf("b", "b", "a")
+            }
+
             it("should preserve same-seed samples when Java mutates the candidate array") {
                 JavaGenElements.sampleBeforeAndAfterArrayMutation() shouldBe listOf("before", "before")
             }
