@@ -37,15 +37,11 @@ internal open class WriterTInstance<F, W>(
 
     override fun <A> writer(v: Pair<A, W>): WriterT<F, W, A> = WriterT(monad, logMonoid, type, monad.pure(v))
 
-    override fun <A> listen(v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, Pair<A, W>> {
-        val run = monad.fmap({ (a, w): Pair<A, W> -> Pair(Pair(a, w), w) }, WriterT.narrow(v).run)
-        return WriterT(monad, logMonoid, type, run)
-    }
+    override fun <A> listen(v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, Pair<A, W>> =
+        WriterT.narrow(v).mapResult { pair -> Pair(pair, pair.second) }
 
-    override fun <A> pass(v: K1<K2<WriterT.T, F, W>, Pair<A, (W) -> W>>): WriterT<F, W, A> {
-        val run = monad.fmap({ (pair, w): Pair<Pair<A, (W) -> W>, W> -> Pair(pair.first, pair.second(w)) }, WriterT.narrow(v).run)
-        return WriterT(monad, logMonoid, type, run)
-    }
+    override fun <A> pass(v: K1<K2<WriterT.T, F, W>, Pair<A, (W) -> W>>): WriterT<F, W, A> =
+        WriterT.narrow(v).mapResult { (pair, w) -> Pair(pair.first, pair.second(w)) }
 
     override fun tell(w: W): WriterT<F, W, Unit> = writer(Pair(Unit, w))
 

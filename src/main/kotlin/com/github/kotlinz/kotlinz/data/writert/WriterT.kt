@@ -182,6 +182,9 @@ class WriterT<F, W, A> internal constructor(
     /** Sequences [f], combining logs. */
     infix fun <B> bind(f: (A) -> WriterT<F, W, B>): WriterT<F, W, B> = instance().bind(f, this)
 
+    internal fun <B> mapResult(f: (Pair<A, W>) -> Pair<B, W>): WriterT<F, W, B> =
+        WriterT(monad, logMonoid, logClass, monad.fmap(f, run))
+
     // MonadWriter
     /** Exposes the log alongside the value. */
     fun listen(): WriterT<F, W, Pair<A, W>> = instance().listen(this)

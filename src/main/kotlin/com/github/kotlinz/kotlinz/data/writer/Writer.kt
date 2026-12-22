@@ -103,6 +103,9 @@ class Writer<W, A> internal constructor(
     infix fun <B> bind(f: (A) -> Writer<W, B>): Writer<W, B> = monad.bind(f, this)
     private val monad = WriterInstance(logMonoid, logClass)
 
+    internal fun <B> mapResult(f: (Pair<A, W>) -> Pair<B, W>): Writer<W, B> =
+        Writer(logMonoid, logClass, f(run))
+
     // MonadWriter
     /** Exposes the log alongside the value. */
     fun listen(): Writer<W, Pair<A, W>> = monad.listen(this)
