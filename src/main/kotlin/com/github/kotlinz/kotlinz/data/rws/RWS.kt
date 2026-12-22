@@ -44,11 +44,10 @@ class RWS<R, W, S, A>(
     // Monad
     /** Returns [v] without reading, logging or changing state. */
     fun <R, W: Monoid<*, W>, S, A> pure(type: Class<W>, v: A): RWS<R, W, S, A> = pure<R, W, S, A>(MonoidOf.fromClass(type), v)
-    fun <R, W, S, A> pure(logMonoid: MonoidOf<W>, v: A): RWS<R, W, S, A> = monad<R, W, S>(logMonoid).pure(v)
+    fun <R, W, S, A> pure(logMonoid: MonoidOf<W>, v: A): RWS<R, W, S, A> = RWSInstance<R, W, S>(logMonoid).pure(v)
     /** Flattens a nested [RWS], threading state and combining logs. */
     fun <R, W: Monoid<*, W>, S, A> join(type: Class<W>, v: K1<K3<T, R, W, S>, K1<K3<T, R, W, S>, A>>): RWS<R, W, S, A> = join<R, W, S, A>(MonoidOf.fromClass(type), v)
-    fun <R, W, S, A> join(logMonoid: MonoidOf<W>, v: K1<K3<T, R, W, S>, K1<K3<T, R, W, S>, A>>): RWS<R, W, S, A> = monad<R, W, S>(logMonoid).join(v)
-    private fun <R, W, S> monad(logMonoid: MonoidOf<W>) = object: RWSMonad<R, W, S> { override val logMonoid = logMonoid }
+    fun <R, W, S, A> join(logMonoid: MonoidOf<W>, v: K1<K3<T, R, W, S>, K1<K3<T, R, W, S>, A>>): RWS<R, W, S, A> = RWSInstance<R, W, S>(logMonoid).join(v)
     /** Runs a monad comprehension in [RWS]. */
     fun <R, W: Monoid<*, W>, S, A> fx(type: Class<W>, block: suspend MonadScope<K3<T, R, W, S>>.() -> A): RWS<R, W, S, A> = fx<R, W, S, A>(MonoidOf.fromClass(type), block)
     fun <R, W, S, A> fx(logMonoid: MonoidOf<W>, block: suspend MonadScope<K3<T, R, W, S>>.() -> A): RWS<R, W, S, A> = RWS(logMonoid) { environment, initial ->
@@ -59,61 +58,56 @@ class RWS<R, W, S, A>(
     // ApplicativeOps
     /** Lifts a unary function into [RWS] using the Applicative instance. */
     fun <R, W: Monoid<*, W>, S, A, B> liftA(type: Class<W>, f: (A) -> B) = liftA<R, W, S, A, B>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A, B> liftA(logMonoid: MonoidOf<W>, f: (A) -> B) = applicativeOps<R, W, S>(logMonoid).liftA(f)
+    fun <R, W, S, A, B> liftA(logMonoid: MonoidOf<W>, f: (A) -> B) = RWSInstance<R, W, S>(logMonoid).liftA(f)
     /** Lifts a binary function into [RWS] using the Applicative instance. */
     fun <R, W: Monoid<*, W>, S, A, B, C> liftA2(type: Class<W>, f: (A, B) -> C) = liftA2<R, W, S, A, B, C>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A, B, C> liftA2(logMonoid: MonoidOf<W>, f: (A, B) -> C) = applicativeOps<R, W, S>(logMonoid).liftA2(f)
+    fun <R, W, S, A, B, C> liftA2(logMonoid: MonoidOf<W>, f: (A, B) -> C) = RWSInstance<R, W, S>(logMonoid).liftA2(f)
     /** Lifts a ternary function into [RWS] using the Applicative instance. */
     fun <R, W: Monoid<*, W>, S, A, B, C, D> liftA3(type: Class<W>, f: (A, B, C) -> D) = liftA3<R, W, S, A, B, C, D>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A, B, C, D> liftA3(logMonoid: MonoidOf<W>, f: (A, B, C) -> D) = applicativeOps<R, W, S>(logMonoid).liftA3(f)
-    private fun <R, W, S> applicativeOps(logMonoid: MonoidOf<W>) = object: RWSApplicativeOps<R, W, S> { override val logMonoid = logMonoid }
+    fun <R, W, S, A, B, C, D> liftA3(logMonoid: MonoidOf<W>, f: (A, B, C) -> D) = RWSInstance<R, W, S>(logMonoid).liftA3(f)
 
     // MonadOps
     /** Lifts a unary function into [RWS] using the Monad instance. */
     fun <R, W: Monoid<*, W>, S, A, B> liftM(type: Class<W>, f: (A) -> B) = liftM<R, W, S, A, B>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A, B> liftM(logMonoid: MonoidOf<W>, f: (A) -> B) = monadOps<R, W, S>(logMonoid).liftM(f)
+    fun <R, W, S, A, B> liftM(logMonoid: MonoidOf<W>, f: (A) -> B) = RWSInstance<R, W, S>(logMonoid).liftM(f)
     /** Lifts a binary function into [RWS] using the Monad instance. */
     fun <R, W: Monoid<*, W>, S, A, B, C> liftM2(type: Class<W>, f: (A, B) -> C) = liftM2<R, W, S, A, B, C>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A, B, C> liftM2(logMonoid: MonoidOf<W>, f: (A, B) -> C) = monadOps<R, W, S>(logMonoid).liftM2(f)
+    fun <R, W, S, A, B, C> liftM2(logMonoid: MonoidOf<W>, f: (A, B) -> C) = RWSInstance<R, W, S>(logMonoid).liftM2(f)
     /** Lifts a ternary function into [RWS] using the Monad instance. */
     fun <R, W: Monoid<*, W>, S, A, B, C, D> liftM3(type: Class<W>, f: (A, B, C) -> D) = liftM3<R, W, S, A, B, C, D>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A, B, C, D> liftM3(logMonoid: MonoidOf<W>, f: (A, B, C) -> D) = monadOps<R, W, S>(logMonoid).liftM3(f)
-    private fun <R, W, S> monadOps(logMonoid: MonoidOf<W>) = object: RWSMonadOps<R, W, S> { override val logMonoid = logMonoid }
+    fun <R, W, S, A, B, C, D> liftM3(logMonoid: MonoidOf<W>, f: (A, B, C) -> D) = RWSInstance<R, W, S>(logMonoid).liftM3(f)
 
     // Primitives
     /** Returns the environment. */
     fun <R, W: Monoid<*, W>, S> ask(type: Class<W>): RWS<R, W, S, R> = ask<R, W, S>(MonoidOf.fromClass(type))
-    fun <R, W, S> ask(logMonoid: MonoidOf<W>): RWS<R, W, S, R> = monadReader<R, W, S>(logMonoid).ask()
+    fun <R, W, S> ask(logMonoid: MonoidOf<W>): RWS<R, W, S, R> = RWSInstance<R, W, S>(logMonoid).ask()
     /** Appends [w] to the log. */
     fun <R, W: Monoid<*, W>, S> tell(type: Class<W>, w: W): RWS<R, W, S, Unit> = tell<R, W, S>(MonoidOf.fromClass(type), w)
-    fun <R, W, S> tell(logMonoid: MonoidOf<W>, w: W): RWS<R, W, S, Unit> = monadWriter<R, W, S>(logMonoid).tell(w)
+    fun <R, W, S> tell(logMonoid: MonoidOf<W>, w: W): RWS<R, W, S, Unit> = RWSInstance<R, W, S>(logMonoid).tell(w)
     /** Returns the current state. */
     fun <R, W: Monoid<*, W>, S> get(type: Class<W>): RWS<R, W, S, S> = get<R, W, S>(MonoidOf.fromClass(type))
-    fun <R, W, S> get(logMonoid: MonoidOf<W>): RWS<R, W, S, S> = monadState<R, W, S>(logMonoid).get()
+    fun <R, W, S> get(logMonoid: MonoidOf<W>): RWS<R, W, S, S> = RWSInstance<R, W, S>(logMonoid).get()
     /** Replaces the state with [s]. */
     fun <R, W: Monoid<*, W>, S> put(type: Class<W>, s: S): RWS<R, W, S, Unit> = put<R, W, S>(MonoidOf.fromClass(type), s)
-    fun <R, W, S> put(logMonoid: MonoidOf<W>, s: S): RWS<R, W, S, Unit> = monadState<R, W, S>(logMonoid).put(s)
+    fun <R, W, S> put(logMonoid: MonoidOf<W>, s: S): RWS<R, W, S, Unit> = RWSInstance<R, W, S>(logMonoid).put(s)
     /** Updates the state with [f]. */
     fun <R, W: Monoid<*, W>, S> modify(type: Class<W>, f: (S) -> S): RWS<R, W, S, Unit> = modify<R, W, S>(MonoidOf.fromClass(type), f)
-    fun <R, W, S> modify(logMonoid: MonoidOf<W>, f: (S) -> S): RWS<R, W, S, Unit> = monadState<R, W, S>(logMonoid).modify(f)
+    fun <R, W, S> modify(logMonoid: MonoidOf<W>, f: (S) -> S): RWS<R, W, S, Unit> = RWSInstance<R, W, S>(logMonoid).modify(f)
 
     // MonadWriter
     /** Returns the value of [v] and appends its log. */
     fun <R, W: Monoid<*, W>, S, A> writer(type: Class<W>, v: Pair<A, W>): RWS<R, W, S, A> = writer<R, W, S, A>(MonoidOf.fromClass(type), v)
-    fun <R, W, S, A> writer(logMonoid: MonoidOf<W>, v: Pair<A, W>): RWS<R, W, S, A> = monadWriter<R, W, S>(logMonoid).writer(v)
-    private fun <R, W, S> monadWriter(logMonoid: MonoidOf<W>) = object: RWSMonadWriter<R, W, S> { override val logMonoid = logMonoid }
+    fun <R, W, S, A> writer(logMonoid: MonoidOf<W>, v: Pair<A, W>): RWS<R, W, S, A> = RWSInstance<R, W, S>(logMonoid).writer(v)
 
     // MonadState
     /** Embeds a state transition function. */
     fun <R, W: Monoid<*, W>, S, A> state(type: Class<W>, f: (S) -> Pair<A, S>): RWS<R, W, S, A> = state<R, W, S, A>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A> state(logMonoid: MonoidOf<W>, f: (S) -> Pair<A, S>): RWS<R, W, S, A> = monadState<R, W, S>(logMonoid).state(f)
-    private fun <R, W, S> monadState(logMonoid: MonoidOf<W>) = object: RWSMonadState<R, W, S> { override val logMonoid = logMonoid }
+    fun <R, W, S, A> state(logMonoid: MonoidOf<W>, f: (S) -> Pair<A, S>): RWS<R, W, S, A> = RWSInstance<R, W, S>(logMonoid).state(f)
 
     // MonadReader
     /** Creates an [RWS] from a function of the environment. */
     fun <R, W: Monoid<*, W>, S, A> reader(type: Class<W>, f: (R) -> A): RWS<R, W, S, A> = reader<R, W, S, A>(MonoidOf.fromClass(type), f)
-    fun <R, W, S, A> reader(logMonoid: MonoidOf<W>, f: (R) -> A): RWS<R, W, S, A> = narrow(monadReader<R, W, S>(logMonoid).reader(f))
-    private fun <R, W, S> monadReader(logMonoid: MonoidOf<W>) = object: RWSMonadReader<R, W, S> { override val logMonoid = logMonoid }
+    fun <R, W, S, A> reader(logMonoid: MonoidOf<W>, f: (R) -> A): RWS<R, W, S, A> = narrow(RWSInstance<R, W, S>(logMonoid).reader(f))
   }
 
   // Monad
@@ -123,7 +117,7 @@ class RWS<R, W, S, A>(
   infix fun <B> ap(f: RWS<R, W, S, (A) -> B>): RWS<R, W, S, B> = monad.ap(f, this)
   /** Sequences this computation with one that depends on its result. */
   infix fun <B> bind(f: (A) -> RWS<R, W, S, B>): RWS<R, W, S, B> = monad.bind(f, this)
-  private val monad = object: RWSMonad<R, W, S> { override val logMonoid = this@RWS.logMonoid }
+  private val monad = RWSInstance<R, W, S>(logMonoid)
 
   internal fun <B> mapResult(f: (Triple<A, S, W>) -> Triple<B, S, W>): RWS<R, W, S, B> =
     RWS(logMonoid) { r, s -> f(run(r, s)) }

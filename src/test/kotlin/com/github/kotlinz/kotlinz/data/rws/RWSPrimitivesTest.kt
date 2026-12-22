@@ -26,9 +26,9 @@ class RWSPrimitivesTest : DescribeSpec({
         }
 
         it("matches the type-class instances for a dictionary-backed log") {
-            val reader = object : RWSMonadReader<Int, String, Int> { override val logMonoid = logs }
-            val writer = object : RWSMonadWriter<Int, String, Int> { override val logMonoid = logs }
-            val state = object : RWSMonadState<Int, String, Int> { override val logMonoid = logs }
+            val reader = object : RWSMonadReaderWithMonoid<Int, String, Int> { override val logMonoid = logs }
+            val writer = object : RWSMonadWriterWithMonoid<Int, String, Int> { override val logMonoid = logs }
+            val state = object : RWSMonadStateWithMonoid<Int, String, Int> { override val logMonoid = logs }
             val ask = RWS.ask<Int, String, Int>(logs)
 
             ask shouldMatch reader.ask()

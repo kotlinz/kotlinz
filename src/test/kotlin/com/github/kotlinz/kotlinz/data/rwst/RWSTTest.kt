@@ -129,7 +129,7 @@ class RWSTTest : DescribeSpec({
             it("uses the source log order when binding after a generic identity hoist") {
                 val reverse = MonoidOf("") { a, b -> b + a }
                 val source = RWST.tell<Identity.T, Int, String, Int>(identity, reverse, "a")
-                val generic = object : RWSTMFunctor<Identity.T, Identity.T, Int, String, Int> {
+                val generic = object : RWSTMFunctorWithMonoid<Identity.T, Identity.T, Int, String, Int> {
                     override val target = identity
                     override val logMonoid = MonoidOf("") { a, b -> a + b }
                 }

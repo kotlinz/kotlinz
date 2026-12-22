@@ -4,9 +4,9 @@ import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.rws.RWS
-import com.github.kotlinz.kotlinz.data.rws.RWSMonadReader
+import com.github.kotlinz.kotlinz.data.rws.RWSMonadReaderWithMonoid
 import com.github.kotlinz.kotlinz.data.rwst.RWST
-import com.github.kotlinz.kotlinz.data.rwst.RWSTMonadReader
+import com.github.kotlinz.kotlinz.data.rwst.RWSTMonadReaderWithMonoid
 import com.github.kotlinz.kotlinz.data.writert.WriterT
 import com.github.kotlinz.kotlinz.data.writert.WriterTMonadReader
 import com.github.kotlinz.kotlinz.law.ReaderId
@@ -23,7 +23,7 @@ class LocalLogMonoidTest : DescribeSpec({
     val reverse = MonoidOf(w("")) { a, b -> w(b.value + a.value) }
 
     describe("RWS local") {
-        val reader = object : RWSMonadReader<Int, StringMonoid, Int> { override val logMonoid = forward }
+        val reader = object : RWSMonadReaderWithMonoid<Int, StringMonoid, Int> { override val logMonoid = forward }
         val source = RWS<Int, StringMonoid, Int, Int>(reverse) { r, s -> Triple(r, s + 1, w("a")) }
 
         it("keeps the source log order for subsequent binds") {
@@ -46,7 +46,7 @@ class LocalLogMonoidTest : DescribeSpec({
     }
 
     describe("RWST local") {
-        val reader = object : RWSTMonadReader<Identity.T, Int, StringMonoid, Int> {
+        val reader = object : RWSTMonadReaderWithMonoid<Identity.T, Int, StringMonoid, Int> {
             override val monad = identity
             override val logMonoid = forward
         }
