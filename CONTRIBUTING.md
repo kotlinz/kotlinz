@@ -24,8 +24,9 @@ Library tests also treat warnings as errors, except for unchecked casts
 (`UNCHECKED_CAST`). These remain visible as warnings throughout the library test suite.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
 
-Run `./gradlew lintKotlin` to check Kotlin sources and Gradle Kotlin scripts for
-unused and wildcard imports with ktlint. The build runs the same lint check.
+Run `./gradlew lintKotlin` to check Kotlin sources and Gradle Kotlin scripts with
+ktlint. It rejects unused and wildcard imports and requires parentheses when
+mixing `&&` and `||`, as in `a || (b && c)`. The build runs the same lint check.
 
 Run `./gradlew spotlessApply` to remove trailing whitespace and normalize Kotlin
 source and Gradle Kotlin script endings to a single newline. Run
