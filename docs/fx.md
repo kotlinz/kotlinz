@@ -264,8 +264,11 @@ the transformer's monad instance.
   `ClassCastException`. Each companion helper uses the implementation listed above. For `MaybeT`, `EitherT`, `ReaderT`,
   `StateT`, `IdentityT`, `WriterT`, `RWST`, `AccumT`, and `IorT`, use `fx` only when the inner monad calls its
   callback at most once per bind. Use `fxReplay` with a branching inner monad such as `ListK`.
-- **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
-  `ListK.fx` has the same replay cost but uses an explicit stack to avoid growing the JVM call stack per bind.
+- **Replay cost depends on branching.** When each of `n` binds yields one value, `fxReplay` revisits
+  `1 + 2 + … + n` previously bound values in total, so replay work is quadratic. When each bind yields
+  two choices, `ListK.fx` produces `2^n` results. The `pairs` example above starts the block seven times
+  (once initially, twice after choosing `a`, and four times after choosing `b`).
+  `ListK.fx` uses an explicit stack to avoid growing the JVM call stack per bind.
 - **The generic `Monad.fx` extension can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block
   inside the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw
   `StackOverflowError` even for `Identity`. Use `MonadRec.tailRecM` or `Free` interpreted into a `MonadRec` for long loops (see
