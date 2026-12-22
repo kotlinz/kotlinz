@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.forget.ForgetTraversing
 import com.github.kotlinz.kotlinz.data.function.Function1
 import com.github.kotlinz.kotlinz.data.function.Function1Traversing
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.star.Star
 import com.github.kotlinz.kotlinz.data.star.StarTraversing
@@ -69,7 +70,12 @@ fun <S, T, A, B> Traversal<S, T, A, B>.modify(f: (A) -> B): (S) -> T = over(f)
 
 /** Composes with [other], focusing first through this traversal and then through [other]. */
 infix fun <S, T, A, B, C, D> Traversal<S, T, A, B>.andThen(other: Traversal<A, B, C, D>): Traversal<S, T, C, D> =
-  object : Traversal<S, T, C, D> {
+  object : Traversal<S, T, C, D>, PreviewableFold<S, C> {
+    override fun firstFocus(s: S): Maybe<C> = this@andThen.previewWith(s) { other.preview(it) }
+
+    override fun <R> firstMappedFocus(s: S, f: (C) -> Maybe<R>): Maybe<R> =
+      this@andThen.previewWith(s) { other.previewWith(it, f) }
+
     override fun <P, F> runTraversing(traversing: Traversing<P, F>, pab: K3<P, F, C, D>): K3<P, F, S, T> =
       this@andThen.runTraversing(traversing, other.runTraversing(traversing, pab))
   }
