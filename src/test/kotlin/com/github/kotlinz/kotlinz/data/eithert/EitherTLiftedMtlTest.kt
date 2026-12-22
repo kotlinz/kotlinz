@@ -4,6 +4,8 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.writer.Writer
 import com.github.kotlinz.kotlinz.law.MonadReaderLaw
 import com.github.kotlinz.kotlinz.law.MonadStateLaw
 import com.github.kotlinz.kotlinz.law.MonadWriterLaw
@@ -46,9 +48,27 @@ class EitherTLiftedMtlTest : DescribeSpec({
                 MonadWriterLaw(instance, w(""), TransformerBases::combine, observe).assertSatisfyingMonadWriterLaw(1, w("a"), w("b"))
             }
 
+            it("should keep the output of a Left computation without censoring it") {
+                val failure = EitherT.raiseError<WriterId, String, Int>(instance.monad, "e")
+                val program = instance.bind({ _: Unit -> failure }, instance.tell(w("a")))
+                observe(instance.censor({ w("[${it.value}]") }, program)) shouldBe Identity(Pair(Either.Left<String, Int>("e"), w("a")))
+            }
+
             it("should expose the output with listen") {
                 observe(instance.listen(instance.writer(Pair(1, w("a"))))) shouldBe Identity(Pair(Either.Right<String, Pair<Int, StringMonoid>>(Pair(1, w("a"))), w("a")))
             }
+        }
+
+        it("should redact both Right and Left logs with the underlying Writer") {
+            val base = Writer.instance(MonoidOf("") { a, b -> a + b })
+
+            fun redact(result: Either<String, Int>): Pair<Either<String, Int>, String> {
+                val program = EitherT(base, base.writer(Pair(result, "secret")))
+                return Writer.narrow(base.censor({ "[redacted]" }, program.run)).run
+            }
+
+            redact(Either.Right(42)) shouldBe Pair(Either.Right<String, Int>(42), "[redacted]")
+            redact(Either.Left("error")) shouldBe Pair(Either.Left<String, Int>("error"), "[redacted]")
         }
     }
 })

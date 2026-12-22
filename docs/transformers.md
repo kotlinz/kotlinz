@@ -514,6 +514,9 @@ check(Identity.narrow(ReaderT.narrow(program.run(0)).run("env")).value == Pair("
 check(Identity.narrow(ReaderT.narrow(shadowed.run(0)).run("env")).value == Pair("MUCH LONGER", 11))
 ```
 
+Lifted `censor` transforms the log on `Just` or `Right` but leaves it unchanged on `None` or `Left`.
+See [Censoring logs on failure](type-classes/mtl.md#censoring-logs-on-failure) for a redaction example.
+
 ### Lifting through WriterT with a log dictionary
 
 The class-backed `WriterT` interfaces such as `WriterTMonadState` require `W : Monoid<*, W>` and a

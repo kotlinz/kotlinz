@@ -29,6 +29,12 @@ interface MonadWriter<T, W>: Monad<T> {
     return fmap({ (a, w) -> Pair(a, f(w)) }, listen(v))
   }
 
-  /** Runs `v` and transforms its output with `f`. */
+  /**
+   * Runs `v` and applies `f` to its output via [pass].
+   *
+   * The lifted instances for `MaybeT` and `EitherT` apply `f` on `Just` and `Right`, respectively.
+   * On `None` or `Left`, they keep the original log unchanged. To redact logs on both success
+   * and failure, call the underlying writer's `censor` on the transformer's `run` value.
+   */
   fun <A> censor(f: (W) -> W, v: K1<T, A>): K1<T, A> = pass(fmap({ a -> Pair(a, f) }, v))
 }
