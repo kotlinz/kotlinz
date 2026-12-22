@@ -3,8 +3,6 @@ package com.github.kotlinz.kotlinz.optics
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.forget.ForgetProfunctor
-import com.github.kotlinz.kotlinz.data.function.Function1
-import com.github.kotlinz.kotlinz.data.function.Function1Profunctor
 import com.github.kotlinz.kotlinz.data.tagged.Tagged
 import com.github.kotlinz.kotlinz.data.tagged.TaggedProfunctor
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
@@ -66,8 +64,7 @@ fun <S, T, A, B> Iso<S, T, A, B>.reverseGet(b: B): T =
 fun <S, T, A, B> Iso<S, T, A, B>.reverse(): Iso<B, A, T, S> = Iso({ b: B -> reverseGet(b) }, { s: S -> get(s) })
 
 /** Modifies the `A` view of an `S` with [f]. */
-fun <S, T, A, B> Iso<S, T, A, B>.modify(f: (A) -> B): (S) -> T =
-  Function1.narrow(runProfunctor(object : Function1Profunctor {}, Function1(f))).run
+fun <S, T, A, B> Iso<S, T, A, B>.modify(f: (A) -> B): (S) -> T = over(f)
 
 /** Composes with [other], focusing first through this optic and then through [other]. */
 infix fun <S, T, A, B, C, D> Iso<S, T, A, B>.andThen(other: Iso<A, B, C, D>): Iso<S, T, C, D> = object : Iso<S, T, C, D> {

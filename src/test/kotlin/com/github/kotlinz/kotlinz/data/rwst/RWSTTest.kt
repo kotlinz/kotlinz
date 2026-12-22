@@ -21,6 +21,7 @@ import com.github.kotlinz.kotlinz.law.MonadWriterLaw
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.transformation.MaybeToListK
+import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -78,6 +79,14 @@ class RWSTTest : DescribeSpec({
                 MonadIOLaw(monadIO, unsafe).assertSatisfyingMonadIOLaw(1, IO { 1 }) { x -> IO { x + 1 } }
             }
 
+            it("preserves the log class through member and generic hoists") {
+                val source = id.tell(w("a"))
+                val generic = mfunctor<Identity.T, Maybe.T>(maybe)
+
+                source.hoist(maybe, IdentityToMaybe).type shouldBe type
+                generic.hoist(IdentityToMaybe, source).type shouldBe type
+            }
+
             it("should satisfy MFunctor laws") {
                 MFunctorLaw.identity(mfunctor<Maybe.T, Maybe.T>(maybe), RWST.tell<Maybe.T, Int, StringMonoid, Int>(maybe, type, w("a")), observe)
                 MFunctorLaw.composition(
@@ -115,6 +124,21 @@ class RWSTTest : DescribeSpec({
                 }
 
                 IO.narrow(program.run(Unit, 0)).unsafeRun() shouldBe Triple(42, 0, listOf("start", "value=42"))
+            }
+
+            it("uses the source log order when binding after a generic identity hoist") {
+                val reverse = MonoidOf("") { a, b -> b + a }
+                val source = RWST.tell<Identity.T, Int, String, Int>(identity, reverse, "a")
+                val generic = object : RWSTMFunctor<Identity.T, Identity.T, Int, String, Int> {
+                    override val target = identity
+                    override val logMonoid = MonoidOf("") { a, b -> a + b }
+                }
+
+                val program = generic.hoist(NaturalTransformation.identity(), source) bind {
+                    RWST.tell(identity, reverse, "b")
+                }
+
+                program.run(2, 10) shouldBe Identity(Triple(Unit, 10, "ba"))
             }
 
             it("preserves the dictionary when changing the base monad") {

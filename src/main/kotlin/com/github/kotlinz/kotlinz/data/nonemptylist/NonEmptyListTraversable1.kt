@@ -5,8 +5,9 @@ import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.type.Traversable1
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 
-/** Traversable1 instance for [NonEmptyList]: traverses with an [Apply], running effects left to right. */
+/** [Traversable1] instance for [NonEmptyList]. */
 interface NonEmptyListTraversable1: Traversable1<NonEmptyList.T>, NonEmptyListTraversable, NonEmptyListFoldable1 {
+  /** Calls `f` from right to left and sequences the returned effects from left to right. */
   override fun <G, A, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>, v: K1<NonEmptyList.T, A>): K1<G, K1<NonEmptyList.T, B>> =
     traverseNonEmptyList(apply, f, NonEmptyList.narrow(v))
 }

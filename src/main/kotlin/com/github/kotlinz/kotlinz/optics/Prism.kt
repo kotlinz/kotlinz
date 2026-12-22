@@ -3,8 +3,6 @@ package com.github.kotlinz.kotlinz.optics
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.forget.Forget
-import com.github.kotlinz.kotlinz.data.function.Function1
-import com.github.kotlinz.kotlinz.data.function.Function1Choice
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.tagged.Tagged
 import com.github.kotlinz.kotlinz.data.tagged.TaggedChoice
@@ -68,8 +66,7 @@ fun <S, T, A, B> Prism<S, T, A, B>.reverseGet(b: B): T =
   Tagged.narrow(runChoice(object : TaggedChoice {}, Tagged<A, B>(b))).value
 
 /** Modifies the focus with [f] if this case matches, otherwise leaves the value unchanged. */
-fun <S, T, A, B> Prism<S, T, A, B>.modify(f: (A) -> B): (S) -> T =
-  Function1.narrow(runChoice(object : Function1Choice {}, Function1(f))).run
+fun <S, T, A, B> Prism<S, T, A, B>.modify(f: (A) -> B): (S) -> T = over(f)
 
 /** Composes with [other], focusing first through this prism and then through [other]. */
 infix fun <S, T, A, B, C, D> Prism<S, T, A, B>.andThen(other: Prism<A, B, C, D>): Prism<S, T, C, D> = object : Prism<S, T, C, D> {

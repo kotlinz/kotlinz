@@ -6,8 +6,8 @@ import java.util.Collections
 /**
  * Multisets (bags) under sum, with multiset difference as [Monus].
  *
- * [counts] maps each element to its multiplicity; only positive counts are stored, so equal multisets
- * are equal maps. [op] adds multiplicities and throws [ArithmeticException] if any sum exceeds
+ * [counts] maps each element to its multiplicity. Keys must be distinct under [LinkedHashMap]
+ * equality and counts must be positive. [op] adds multiplicities and throws [ArithmeticException] if any sum exceeds
  * [Int.MAX_VALUE]. [monus] subtracts multiplicities, dropping elements that reach zero.
  *
  * ```kotlin
@@ -17,10 +17,15 @@ import java.util.Collections
  * ```
  */
 class MultisetMonoid<A>(counts: Map<A, Int>) : Monus<Map<A, Int>, MultisetMonoid<A>> {
-    val counts: Map<A, Int> = Collections.unmodifiableMap(LinkedHashMap(counts))
+    val counts: Map<A, Int>
 
     init {
-        require(this.counts.values.all { it > 0 }) { "MultisetMonoid requires positive counts" }
+        val snapshot = LinkedHashMap<A, Int>(counts.size)
+        counts.forEach { (key, count) ->
+            require(snapshot.putIfAbsent(key, count) == null) { "MultisetMonoid requires distinct keys" }
+        }
+        require(snapshot.values.all { it > 0 }) { "MultisetMonoid requires positive counts" }
+        this.counts = Collections.unmodifiableMap(snapshot)
     }
 
     /** Creates the empty multiset; required by reflective lookups such as `Monoid.mzero(type)`. */

@@ -17,7 +17,7 @@ import com.github.kotlinz.kotlinz.type.profunctor.Wander
 fun <F, A, B> Traversal.Companion.fromTraversable(traversable: Traversable<F>): Traversal<K1<F, A>, K1<F, B>, A, B> =
   object : Traversal<K1<F, A>, K1<F, B>, A, B> {
     override fun <P, G> runTraversing(traversing: Traversing<P, G>, pab: K3<P, G, A, B>) = traversing.traverse(traversable, pab)
-  }
+  }.withPreview(traversable)
 
 /** The traversal over every element of a [List]. */
 fun <A, B> Traversal.Companion.list(): Traversal<List<A>, List<B>, A, B> =
@@ -37,4 +37,11 @@ private fun <F, A, B, FA : K1<F, A>, FB> narrowed(traversable: Traversable<F>, n
   Traversal(object : Wander<FA, FB, A, B> {
     override fun <G> run(applicative: Applicative<G>, f: (A) -> K1<G, B>, s: FA): K1<G, FB> =
       applicative.fmap(narrow, traversable.traverse(applicative, f, s))
-  })
+  }).withPreview(traversable)
+
+private fun <F, A, B, FA : K1<F, A>, FB> Traversal<FA, FB, A, B>.withPreview(traversable: Traversable<F>): Traversal<FA, FB, A, B> =
+  object : Traversal<FA, FB, A, B> by this, PreviewableFold<FA, A> {
+    override fun firstFocus(s: FA): Maybe<A> = traversable.firstOrNone(s)
+
+    override fun <R> firstMappedFocus(s: FA, f: (A) -> Maybe<R>): Maybe<R> = traversable.firstMap(s, f)
+  }

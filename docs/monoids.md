@@ -19,8 +19,39 @@ interface CommutativeMonoid<A, Self: CommutativeMonoid<A, Self>>: Monoid<A, Self
 interface Monus<A, Self: Monus<A, Self>>: CommutativeMonoid<A, Self> { fun monus(a: Self, b: Self): Self }
 ```
 
-Each interface has companion helpers that take the class: `Semigroup.op(type, a, b)`, `Monoid.mzero(type)`,
-`Group.inverse(type, a)`, `Monus.monus(type, a, b)`, and likewise for `Semiring`, `Ring`, `Field` and the lattices.
+Kotlin does not inherit companion objects. Call each class-based helper on the interface that declares it.
+These three interfaces have no companion of their own:
+
+| Interface | Helpers on parent interfaces |
+|---|---|
+| `Band` | `Semigroup.op(type, a, b)` |
+| `CommutativeMonoid` | `Monoid.op(type, a, b)` and `Monoid.mzero(type)` |
+| `Lattice` | `JoinSemilattice.join(type, a, b)` and `MeetSemilattice.meet(type, a, b)` |
+
+`AllMonoid` implements both `Band` and `CommutativeMonoid`. `BooleanLattice` implements `Lattice` through `BoundedLattice`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.lattice.BooleanLattice
+import com.github.kotlinz.kotlinz.data.monoid.AllMonoid
+import com.github.kotlinz.kotlinz.type.group.Monoid
+import com.github.kotlinz.kotlinz.type.group.Semigroup
+import com.github.kotlinz.kotlinz.type.lattice.JoinSemilattice
+import com.github.kotlinz.kotlinz.type.lattice.MeetSemilattice
+
+val all = AllMonoid::class.java
+check(Semigroup.op(all, AllMonoid(false), AllMonoid(false)) == AllMonoid(false))
+check(Monoid.op(all, AllMonoid(true), AllMonoid(false)) == AllMonoid(false))
+check(Monoid.mzero(all) == AllMonoid(true))
+
+val lattice = BooleanLattice::class.java
+val a = BooleanLattice(true)
+val b = BooleanLattice(false)
+check(JoinSemilattice.join(lattice, a, b) == a)
+check(MeetSemilattice.meet(lattice, a, b) == b)
+```
+
+`Group` and `Monus` declare `Group.inverse(type, a)` and `Monus.monus(type, a, b)`, respectively.
+`Semiring`, `Ring`, `Field` and `BoundedLattice` also provide helpers for their own operations.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.monoid.SumMonoid

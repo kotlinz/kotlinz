@@ -86,7 +86,7 @@ class WriterT<F, W, A> internal constructor(
                 override fun ask(): WriterT<F, W, R> = lift(monad.ask())
 
                 override fun <A> local(f: (R) -> R, v: K1<K2<T, F, W>, A>): WriterT<F, W, A> =
-                    WriterT(monad, logMonoid, monad.local(f, narrow(v).run))
+                    narrow(v).local(monad, f)
             }
 
         /** Lifts errors and recovery from [monad]. A failed branch loses its log. */
@@ -182,8 +182,11 @@ class WriterT<F, W, A> internal constructor(
     /** Sequences [f], combining logs. */
     infix fun <B> bind(f: (A) -> WriterT<F, W, B>): WriterT<F, W, B> = instance().bind(f, this)
 
-    internal fun <B> mapResult(f: (Pair<A, W>) -> Pair<B, W>): WriterT<F, W, B> =
+    internal fun <B> mapRun(f: (Pair<A, W>) -> Pair<B, W>): WriterT<F, W, B> =
         WriterT(monad, logMonoid, logClass, monad.fmap(f, run))
+
+    internal fun <R> local(reader: MonadReader<F, R>, f: (R) -> R): WriterT<F, W, A> =
+        WriterT(monad, logMonoid, logClass, reader.local(f, run))
 
     // MonadWriter
     /** Exposes the log alongside the value. */
@@ -195,6 +198,9 @@ class WriterT<F, W, A> internal constructor(
     /** Swaps the base monad using [nt]; [target] is the monad of the new base. */
     fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): WriterT<G, W, A> =
         WriterT(target, logMonoid, logClass, nt(run))
+
+    internal fun <B> mapResult(base: Monad<F>, f: (A) -> B): WriterT<F, W, B> =
+        WriterT(base, logMonoid, logClass, base.fmap({ (value, log) -> Pair(f(value), log) }, run))
 
     private fun instance() = WriterTInstance(monad, logMonoid, logClass)
 

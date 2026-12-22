@@ -147,7 +147,7 @@ class RWST<F, R, W, S, A>(
 
     // MonadReader / MonadWriter
     /** Runs this computation with an environment modified by [f]. */
-    fun local(f: (R) -> R): RWST<F, R, W, S, A> = instance().local(f, this)
+    fun local(f: (R) -> R): RWST<F, R, W, S, A> = RWST(monad, logMonoid) { r, s -> run(f(r), s) }
     /** Exposes the log alongside the value. */
     fun listen(): RWST<F, R, W, S, Pair<A, W>> = instance().listen(this)
     /** Transforms the log with [f]. */
@@ -158,7 +158,6 @@ class RWST<F, R, W, S, A>(
     fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): RWST<G, R, W, S, A> {
         return object: RWSTMFunctor<F, G, R, W, S> {
             override val target = target
-            override val logMonoid = this@RWST.logMonoid
         }.hoist(nt, this)
     }
 

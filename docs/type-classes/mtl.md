@@ -9,9 +9,9 @@ These classes describe *capabilities* of a monad independently of the concrete t
 | `MonadReader<T, R>` | read an environment `R` | `Reader<R, _>`, `ReaderT<F, R, _>`, `RWS`, `RWST` |
 | `MonadState<T, S>` | read and write a state `S` | `State<S, _>`, `StateT<F, S, _>`, `RWS`, `RWST` |
 | `MonadWriter<T, W>` | append to an output `W` | `Writer<W, _>`, `WriterT<F, W, _>`, `RWS`, `RWST` |
-| `MonadTrans<F, T>` | lift a base computation | every transformer |
+| `MonadTrans<F, T>` | lift a base computation | every transformer except `IndexedStateT` |
 | `MFunctor` | swap the base monad | ten transformers (see [instance list](#monadtrans-and-mfunctor)) |
-| `MonadIO<T>` | run an `IO` action | `IO` and most transformers over a `MonadIO` base |
+| `MonadIO<T>` | run an `IO` action | `IO` and all transformers over a `MonadIO` base except `FreeT`, `SelectT` and `IndexedStateT` |
 | `MonadCont<T>` | capture the current continuation (`callCC`) | `Cont<R, _>`, `ContT<R, F, _>` |
 | `MonadLogic<T>` | split, interleave and prune backtracking searches | `LogicT<F, _>` (and `Logic`) |
 
@@ -189,6 +189,9 @@ check(program.listen().run.first == Pair(42, listOf("start", "doubling 21")))
 check(program.censor { it.reversed() }.run.second == listOf("doubling 21", "start"))
 ```
 
+For `MaybeT` and `EitherT`, see [Censoring logs on failure](#censoring-logs-on-failure) before using
+`censor` to redact sensitive output.
+
 ## RWS: all three at once
 
 `RWS<R, W, S, A>` combines `MonadReader`, `MonadWriter` and `MonadState` in one data type. Its primitives live on
@@ -228,8 +231,20 @@ a transformer with a [natural transformation](../category-theory.md). The `K1` e
 (`MaybeTMonadTrans<F> : MonadTrans<F, K1<MaybeT.T, F>>`). `MFunctor` instances take the monad of the target base as
 `target`.
 
-Every transformer has a `MonadTrans` instance and a companion `lift(monad, v)`. `MFunctor` is provided for `MaybeT`,
-`EitherT`, `ReaderT`, `StateT`, `WriterT`, `IdentityT`, `RWST`, `IorT`, `AccumT` and `FreeT`.
+Every transformer except `IndexedStateT` provides a `MonadTrans` instance with `lift(v)`. The companion helper
+`IndexedStateT.lift(monad, v)` preserves the state type.
+
+Most companions provide `lift(monad, v)`. The [signature table](../transformers.md#companion-helpers)
+lists the helpers that require additional arguments.
+
+- `WriterT.lift(monad, logMonoid, v)` uses a `MonoidOf<W>` to supply the empty log. For a log type that implements
+  `Monoid`, use `WriterT.lift(monad, type, v)` with its `Class<W>`. `RWST` accepts the same two forms.
+- `AccumT` requires a monoid class and `IorT` requires a semigroup dictionary or class after the base monad.
+- `FreeT.lift(functor, monad, v)` takes the instruction `Functor<F>` before the base `Monad<M>` and computation
+  `v: K1<M, A>`.
+
+`MFunctor` is provided for `MaybeT`, `EitherT`, `ReaderT`, `StateT`, `WriterT`, `IdentityT`, `RWST`, `IorT`,
+`AccumT` and `FreeT`.
 The first nine expose the member `hoist(target, nt)`. For a `FreeT<F, M, A>` program, call
 `program.hoistFreeT(monadN, nt)` with the target monad `monadN` and a natural transformation from `M` to `N`.
 
@@ -321,6 +336,32 @@ val program = WriterT.narrow(state.state { n -> Pair(n, n + 1) })
 check(State.narrow(program.run).run(1) == Pair(Pair(1, emptyList<String>()), 2))
 ```
 
+### Censoring logs on failure
+
+The lifted `MonadWriter.censor` applies the transformation on `Just` in `MaybeT` and `Right` in `EitherT`.
+On `None` or `Left`, `pass` uses the identity function, so any log written before the failure remains
+unchanged.
+
+To redact logs in both cases, call the underlying writer's `censor` on `program.run`. The writer treats
+the whole `Either` (or `Maybe`) as its value, so it can transform the log regardless of the result.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.eithert.EitherT
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.writer.Writer
+
+val base = Writer.instance(MonoidOf("") { a, b -> a + b })
+
+fun redact(result: Either<String, Int>): Pair<Either<String, Int>, String> {
+  val program = EitherT(base, base.writer(Pair(result, "secret")))
+  return Writer.narrow(base.censor({ "[redacted]" }, program.run)).run
+}
+
+check(redact(Either.Right(42)) == Pair(Either.Right<String, Int>(42), "[redacted]"))
+check(redact(Either.Left("error")) == Pair(Either.Left<String, Int>("error"), "[redacted]"))
+```
+
 ## MonadIO
 
 <!-- nocheck -->
@@ -328,9 +369,14 @@ check(State.narrow(program.run).run(1) == Pair(Pair(1, emptyList<String>()), 2))
 interface MonadIO<T>: Monad<T> { fun <A> liftIO(v: IO<A>): K1<T, A> }
 ```
 
-`liftIO` runs an [`IO`](../effects.md) action anywhere in a stack whose bottom is `IO`, without counting `lift`
-calls. `IOMonadIO` is the identity; each transformer instance narrows `monad` to `MonadIO<F>` and lifts once, so the
-instances compose through arbitrary depth. Transformers have a companion `liftIO(monad, io)`.
+On a `MonadIO` instance, `liftIO(io)` embeds an [`IO`](../effects.md) action through a stack in which each layer provides
+`MonadIO`. `IOMonadIO` returns the action unchanged. Each transformer instance lifts the result of the base
+instance's `liftIO(io)` once. `FreeT`, `SelectT` and `IndexedStateT` provide neither a `MonadIO` instance nor a
+companion `liftIO`.
+
+Most [companions](../transformers.md#companion-helpers) provide `liftIO(monadIO, io)`. `WriterT`, `RWST`,
+`AccumT` and `IorT` require the same extra argument as `lift`. For example, call
+`WriterT.liftIO(monadIO, logMonoid, io)` or `WriterT.liftIO(monadIO, type, io)`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO

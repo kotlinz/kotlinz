@@ -103,7 +103,7 @@ class Writer<W, A> internal constructor(
     infix fun <B> bind(f: (A) -> Writer<W, B>): Writer<W, B> = monad.bind(f, this)
     private val monad = WriterInstance(logMonoid, logClass)
 
-    internal fun <B> mapResult(f: (Pair<A, W>) -> Pair<B, W>): Writer<W, B> =
+    internal fun <B> mapRun(f: (Pair<A, W>) -> Pair<B, W>): Writer<W, B> =
         Writer(logMonoid, logClass, f(run))
 
     // MonadWriter
@@ -133,6 +133,9 @@ class Writer<W, A> internal constructor(
     override fun equals(other: Any?): Boolean = other is Writer<*, *> && run == other.run
     override fun hashCode(): Int = run.hashCode()
     override fun toString(): String = "Writer(run=$run)"
+
+    internal fun <B> mapResult(f: (A) -> B): Writer<W, B> =
+        Writer(logMonoid, logClass, Pair(f(run.first), run.second))
 
     private fun <V, B> mapComponents(f: (W) -> V, g: (A) -> B): Pair<B, V> {
         val (value, log) = run

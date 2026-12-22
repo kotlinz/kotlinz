@@ -62,6 +62,16 @@ class TransformerFxReplayTest : DescribeSpec({
             program.run(Unit, 0) shouldBe listKOf(Triple(10, 1, StringMonoid("a")), Triple(20, 2, StringMonoid("b")))
         }
 
+        it("keeps dictionary-backed AccumT output separate across branches") {
+            val program = AccumT.fxReplay(list, log) {
+                AccumT.add(list, log, "x=").bind()
+                val x = AccumT.lift(list, log, listKOf("a", "b")).bind()
+                AccumT.add(list, log, x).bind()
+                AccumT.look(list, log).bind()
+            }
+            program.run(">") shouldBe listKOf(">x=a" to "x=a", ">x=b" to "x=b")
+        }
+
         it("lets AccumT read the initial input but returns only each branch's new output") {
             val program = AccumT.fxReplay(list, type) {
                 val x = AccumT.lift(list, type, listKOf("a", "b")).bind()

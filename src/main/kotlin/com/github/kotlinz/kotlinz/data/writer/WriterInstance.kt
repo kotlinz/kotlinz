@@ -8,11 +8,8 @@ internal class WriterInstance<W>(
   private val logMonoid: MonoidOf<W>,
   private val type: Class<W>? = null
 ) : MonadWriter<K1<Writer.T, W>, W> {
-  override fun <A, B> fmap(f: (A) -> B, v: K1<K1<Writer.T, W>, A>): Writer<W, B> {
-    val writer = Writer.narrow(v)
-    val (value, w) = writer.run
-    return Writer(logMonoid, type, Pair(f(value), w))
-  }
+  override fun <A, B> fmap(f: (A) -> B, v: K1<K1<Writer.T, W>, A>): Writer<W, B> =
+    Writer.narrow(v).mapResult(f)
 
   override fun <A> pure(v: A): Writer<W, A> = Writer(logMonoid, type, Pair(v, logMonoid.empty))
 
@@ -38,10 +35,10 @@ internal class WriterInstance<W>(
   override fun <A> writer(v: Pair<A, W>): Writer<W, A> = Writer(logMonoid, type, v)
 
   override fun <A> listen(v: K1<K1<Writer.T, W>, A>): Writer<W, Pair<A, W>> =
-    Writer.narrow(v).mapResult { pair -> Pair(pair, pair.second) }
+    Writer.narrow(v).mapRun { pair -> Pair(pair, pair.second) }
 
   override fun <A> pass(v: K1<K1<Writer.T, W>, Pair<A, (W) -> W>>): Writer<W, A> =
-    Writer.narrow(v).mapResult { (pair, w) -> Pair(pair.first, pair.second(w)) }
+    Writer.narrow(v).mapRun { (pair, w) -> Pair(pair.first, pair.second(w)) }
 
   override fun tell(w: W): Writer<W, Unit> = writer(Pair(Unit, w))
 }

@@ -3,8 +3,6 @@ package com.github.kotlinz.kotlinz.optics
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.forget.ForgetStrong
-import com.github.kotlinz.kotlinz.data.function.Function1
-import com.github.kotlinz.kotlinz.data.function.Function1Strong
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
@@ -69,11 +67,17 @@ fun <A, B, C> Lens.Companion.second(): Lens<Pair<C, A>, Pair<C, B>, A, B> = obje
  * Focuses on the entry at [key]. A missing key is [Maybe.None], while a present key is [Maybe.Just],
  * even when its value is null. Setting [Maybe.Just] inserts or replaces the entry, and setting
  * [Maybe.None] removes it. Updates preserve the comparator of a [SortedMap] and the reference
- * equality of keys in an [IdentityHashMap].
+ * equality of keys in an [IdentityHashMap]. Reads scan [LinkedHashMap] entries to preserve access order.
  */
 fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe<V>> =
   Lens(
-    get = { map -> if (map.containsKey(key)) Maybe.Just(map.getValue(key)) else Maybe.None() },
+    get = { map ->
+      when {
+        !map.containsKey(key) -> Maybe.None()
+        map is LinkedHashMap<K, V> -> Maybe.Just(map.entries.first { key == it.key }.value)
+        else -> Maybe.Just(map.getValue(key))
+      }
+    },
     set = { map, entry ->
       val copy = when (map) {
         is SortedMap<K, V> -> TreeMap(map)
@@ -96,8 +100,7 @@ fun <S, T, A, B> Lens<S, T, A, B>.get(s: S): A =
 fun <S, T, A, B> Lens<S, T, A, B>.set(b: B): (S) -> T = modify { b }
 
 /** Modifies the focus with [f]. */
-fun <S, T, A, B> Lens<S, T, A, B>.modify(f: (A) -> B): (S) -> T =
-  Function1.narrow(runStrong(object : Function1Strong {}, Function1(f))).run
+fun <S, T, A, B> Lens<S, T, A, B>.modify(f: (A) -> B): (S) -> T = over(f)
 
 /** Composes with [other], focusing first through this lens and then through [other]. */
 infix fun <S, T, A, B, C, D> Lens<S, T, A, B>.andThen(other: Lens<A, B, C, D>): Lens<S, T, C, D> = object : Lens<S, T, C, D> {
