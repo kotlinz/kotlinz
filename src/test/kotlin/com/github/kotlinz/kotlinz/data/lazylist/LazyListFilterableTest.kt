@@ -25,6 +25,35 @@ class LazyListFilterableTest : DescribeSpec({
                 (xs mapFilter even) shouldBe lazyListOf(0, 1, 2)
                 (xs collect { if (it > 2) "n$it" else null }) shouldBe lazyListOf("n3", "n4")
             }
+            it("should skip a long rejected prefix without overflowing the stack") {
+                val source = LazyList.fromList((1..100_000).toList())
+                source.filter { it == 100_000 }.head() shouldBe Maybe.Just(100_000)
+            }
+            it("should evaluate only through each requested match and reuse previous results") {
+                var advances = 0
+                val source = LazyList.iterate(1) {
+                    advances++
+                    it + 1
+                }
+                val visited = mutableListOf<Int>()
+                val result = source.mapFilter {
+                    visited.add(it)
+                    even(it)
+                }
+
+                visited shouldBe emptyList<Int>()
+                repeat(2) { result.head() shouldBe Maybe.Just(1) }
+                advances shouldBe 1
+                visited shouldBe listOf(1, 2)
+                repeat(2) { result.take(2).toList() shouldBe listOf(1, 2) }
+                advances shouldBe 3
+                visited shouldBe listOf(1, 2, 3, 4)
+            }
+            it("should preserve nullable Just values and skip None in catMaybes") {
+                val filterable = object : LazyListFilterable {}
+                val values = lazyListOf<Maybe<Int?>>(Maybe.None(), Maybe.Just(null), Maybe.Just(2), Maybe.None())
+                filterable.catMaybes(values).toList() shouldBe listOf(null, 2)
+            }
             it("should filter infinite lists lazily") {
                 (LazyList.iterate(0) { it + 1 } filter { it % 1000 == 999 }).take(3).toList() shouldBe listOf(999, 1999, 2999)
             }
