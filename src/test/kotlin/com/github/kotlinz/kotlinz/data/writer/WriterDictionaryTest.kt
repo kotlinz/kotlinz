@@ -1,7 +1,9 @@
 package com.github.kotlinz.kotlinz.data.writer
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -36,6 +38,14 @@ class WriterDictionaryTest : DescribeSpec({
 
             mapped.type shouldBe logType
             mapped.logMonoid shouldBe source.logMonoid
+        }
+
+        it("passes a list log dictionary to generic MonadWriter code") {
+            fun <F> logSteps(writer: MonadWriter<F, List<String>>): K1<F, Unit> =
+                writer.bind({ writer.tell(listOf("finish")) }, writer.tell(listOf("start")))
+
+            val result = Writer.narrow(logSteps(Writer.instance(logs)))
+            result.run shouldBe Pair(Unit, listOf("start", "finish"))
         }
 
         it("combines typed logs in sequencing order") {

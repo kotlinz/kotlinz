@@ -93,9 +93,8 @@ check(result == Either.Right<String, Int>(2))
 
 ## Instance interfaces vs. companion and member helpers
 
-Every type-class instance is a **public interface** named `<DataType><TypeClass>`, for example `MaybeFunctor`,
-`EitherMonad<L>`, `ListKTraversable`, `StateMonadState<S>`. Implementations are default methods, so you obtain an
-instance with an anonymous object:
+Many instances use a public interface named `<DataType><TypeClass>`, such as `MaybeFunctor` or `ListKMonad`.
+When the interface provides all the required methods and properties, an anonymous object suffices:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.ListK
@@ -110,6 +109,29 @@ check(pairs == listKOf(1, 10, 2, 20))
 Some `<DataType>Applicative` interfaces (for example `EitherApplicative`, `IdentityApplicative`, `StateApplicative`)
 do not extend the matching `<DataType>Functor`, so they cannot be instantiated on their own. Use the `Monad`
 instance (`object : EitherMonad<String> {}`) wherever an `Applicative` is expected.
+
+For dictionary-backed instances, supply the operations when you create the instance:
+
+- The concrete class `ValidatedApplicativeOf<E>` takes a `SemigroupOf<E>` in its constructor. Call
+  `ValidatedApplicativeOf(errors)` to specify how to combine validation errors.
+- The companion factory `Writer.instance(logs)` takes a `MonoidOf<W>` and returns a `MonadWriter<K1<Writer.T, W>, W>`.
+
+For example, `WriterMonadWriter<W>` requires `W` to implement `Monoid<*, W>`. With the factory, the dictionary
+supplies the empty log and concatenation, so generic code can use a plain `List<String>`:
+
+```kotlin
+import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.writer.Writer
+import com.github.kotlinz.kotlinz.type.monad.MonadWriter
+
+fun <F> logSteps(writer: MonadWriter<F, List<String>>): K1<F, Unit> =
+    writer.bind({ writer.tell(listOf("finish")) }, writer.tell(listOf("start")))
+
+val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
+val result = Writer.narrow(logSteps(Writer.instance(logs)))
+check(result.run == Pair(Unit, listOf("start", "finish")))
+```
 
 Pass instances explicitly whenever a function is generic in the type constructor (`traverse`, `Free.foldMap`,
 transformers, `Compose`, `Kleisli`, ...).
@@ -131,7 +153,7 @@ check(viaLift == Maybe.Just(3))
 ```
 
 Not every instance has a helper. If a member or companion function is missing (for example `MonadRec.tailRecM`, or
-`Kleisli`'s `Strong` instance), instantiate the interface directly.
+`Kleisli`'s `Strong` instance), call the operation on the type-class instance directly.
 
 ## Passing monoids and semigroups: `Class<M>`
 

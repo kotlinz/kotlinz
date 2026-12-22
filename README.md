@@ -104,8 +104,9 @@ fun main() {
 For the generic example below, [build from source](#from-source). It uses `ListK`, which is absent
 from the `0.3.0` tag.
 
-Type-class instances are public interfaces (`MaybeMonad`, `ListKTraversable`, `StateMonadState<S>`, ...), so
-generic code takes them as parameters and `narrow` recovers the concrete type:
+Generic code takes a type-class instance and works on `K1<F, A>`. Here, `MaybeFunctor` and `ListKFunctor`
+provide default implementations, so anonymous objects supply the instances. Use `narrow` to recover the
+concrete result:
 
 ```kotlin
 import com.github.kotlinz.kotlinz.K1
@@ -122,7 +123,8 @@ check(Maybe.narrow(describe(object : MaybeFunctor {}, Maybe.Just(1))) == Maybe.J
 check(ListK.narrow(describe(object : ListKFunctor {}, listKOf(1, 2))) == listKOf("#1", "#2"))
 ```
 
-See [Higher-kinded types and conventions](docs/hkt.md) for how the encoding works.
+For dictionary-backed instances, call a constructor such as `ValidatedApplicativeOf(errors)` or a companion
+factory such as `Writer.instance(logs)`. See the [instance examples](docs/hkt.md#instance-interfaces-vs-companion-and-member-helpers).
 
 ## Configuration
 
