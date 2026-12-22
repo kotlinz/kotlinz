@@ -126,7 +126,7 @@ class RWS<R, W, S, A>(
   private val monad = object: RWSMonad<R, W, S> { override val logMonoid = this@RWS.logMonoid }
 
   /** Runs this computation with an environment modified by [f]. */
-  fun local(f: (R) -> R): RWS<R, W, S, A> = monadReader<R, W, S>(logMonoid).local(f, this)
+  fun local(f: (R) -> R): RWS<R, W, S, A> = RWS(logMonoid) { r, s -> run(f(r), s) }
   /** Runs the computation and returns the result value and the log. */
   fun eval(r: R, s: S): Pair<A, W> = run(r, s).let { Pair(it.first, it.third) }
   /** Runs the computation and returns the final state and the log. */
