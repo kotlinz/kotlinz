@@ -53,7 +53,8 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `IorT.fx` | `fx` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `WriterT.fxReplay`, `RWST.fxReplay`, `AccumT.fxReplay` | `fxReplay` | inner monad and a `MonoidOf<W>` dictionary or monoid class |
 | `IorT.fxReplay` | `fxReplay` | inner monad and `SemigroupOf` dictionary or semigroup class |
-| `ListK.fx`, `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
+| `ListK.fx` | Iterative depth-first replay | |
+| `NonEmptyList.fx`, `LazyList.fx`, `Chain.fx`, `Tree.fx`, `Free.fx`, `Freer.fx`, `Select.fx`, `Logic.fx` | `fxReplay` | |
 | `ListT.fx`, `LogicT.fx`, `SelectT.fx` | `fxReplay` | inner monad |
 | `FreeT.fx` | `fxReplay` | functor and inner monad |
 
@@ -261,6 +262,7 @@ the transformer's monad instance.
   `StateT`, `IdentityT`, `WriterT`, `RWST`, `AccumT`, and `IorT`, use `fx` only when the inner monad calls its
   callback at most once per bind. Use `fxReplay` with a branching inner monad such as `ListK`.
 - **`fxReplay` is quadratic.** A block with `n` binds re-runs its prefix for every bound value.
+  `ListK.fx` has the same replay cost but uses an explicit stack to avoid growing the JVM call stack per bind.
 - **The generic `Monad.fx` extension can overflow the stack in long blocks.** Each `.bind()` nests the rest of the block
   inside the monad's `bind`, so repeated binds (for example `repeat(100_000) { m.bind() }`) can throw
   `StackOverflowError` even for `Identity`. Use `MonadRec.tailRecM` or `Free` interpreted into a `MonadRec` for long loops (see
