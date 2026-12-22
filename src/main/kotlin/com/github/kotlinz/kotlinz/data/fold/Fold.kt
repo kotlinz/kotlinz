@@ -21,7 +21,7 @@ import com.github.kotlinz.kotlinz.K3
  * ```
  */
 class Fold<A, B> private constructor(
-  internal val initial: Any?,
+  internal val initial: () -> Any?,
   internal val step: (Any?, A) -> Any?,
   internal val done: (Any?) -> B
 ): K3<Fold.T, Unit, A, B> {
@@ -31,9 +31,19 @@ class Fold<A, B> private constructor(
     /** Downcasts a higher-kinded representation back to [Fold]. */
     fun <A, B> narrow(v: K1<K2<T, Unit, A>, B>): Fold<A, B> = v as Fold<A, B>
 
-    /** Builds a fold from an [initial] state, a [step] function and an [extract] function. */
-    @Suppress("UNCHECKED_CAST")
+    /**
+     * Reuses the same [initial] value across runs, scans and composed branches.
+     * Use [withInitializer] for state that [step] mutates in place.
+     */
     fun <S, A, B> of(initial: S, step: (S, A) -> S, extract: (S) -> B): Fold<A, B> =
+      withInitializer({ initial }, step, extract)
+
+    /**
+     * Calls [initial] once per branch at the start of each [run] or [scan].
+     * Return a fresh accumulator each time to isolate mutable state.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun <S, A, B> withInitializer(initial: () -> S, step: (S, A) -> S, extract: (S) -> B): Fold<A, B> =
       Fold(initial, { s, a -> step(s as S, a) }, { s -> extract(s as S) })
 
     /** A fold that ignores its inputs and returns [b]. */
@@ -41,10 +51,10 @@ class Fold<A, B> private constructor(
   }
 
   /** Folds every input and returns the result. */
-  fun run(inputs: Iterable<A>): B = done(inputs.fold(initial, step))
+  fun run(inputs: Iterable<A>): B = done(inputs.fold(initial(), step))
   /** Returns the result after each prefix of the inputs, starting with the empty prefix. */
   fun scan(inputs: Iterable<A>): List<B> = buildList {
-    var state = initial
+    var state = initial()
     add(done(state))
     inputs.forEach { input ->
       state = step(state, input)

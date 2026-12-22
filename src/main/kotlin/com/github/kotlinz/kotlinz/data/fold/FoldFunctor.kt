@@ -8,6 +8,6 @@ import com.github.kotlinz.kotlinz.type.Functor
 interface FoldFunctor<A>: Functor<K2<Fold.T, Unit, A>> {
   override fun <B, C> fmap(f: (B) -> C, v: K1<K2<Fold.T, Unit, A>, B>): Fold<A, C> {
     val fold = Fold.narrow(v)
-    return Fold.of(fold.initial, fold.step) { s -> f(fold.done(s)) }
+    return Fold.withInitializer(fold.initial, fold.step) { s -> f(fold.done(s)) }
   }
 }
