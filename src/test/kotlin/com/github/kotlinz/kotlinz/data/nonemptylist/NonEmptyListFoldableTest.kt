@@ -110,6 +110,22 @@ class NonEmptyListFoldableTest : DescribeSpec({
         }
 
         context("as Foldable1") {
+            val foldable = object : NonEmptyListFoldable1 {
+                override fun <A> toList(v: K1<NonEmptyList.T, A>): List<A> = error("Unexpected toList")
+            }
+
+            it("should return the head of a singleton as its last element") {
+                foldable.last(nonEmptyListOf(1)) shouldBe 1
+            }
+
+            it("should preserve a null last element") {
+                foldable.last(nonEmptyListOf(1, 2, null)) shouldBe null
+            }
+
+            it("should read the last element of each shared suffix without materializing it") {
+                nonEmptyListOf(1, 2, 3, 4, 5).extend { foldable.last(it) } shouldBe nonEmptyListOf(5, 5, 5, 5, 5)
+            }
+
             it("should reduce mapped Int values using a maximum semigroup") {
                 val maximum = SemigroupOf<Int>(::maxOf)
 

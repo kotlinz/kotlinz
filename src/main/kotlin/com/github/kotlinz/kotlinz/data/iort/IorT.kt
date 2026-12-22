@@ -7,8 +7,8 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.syntax.fxReplay
+import com.github.kotlinz.kotlinz.syntax.transformerFx
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
@@ -20,7 +20,7 @@ import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
  * Adds warnings that accumulate with [semigroup] next to a result, on top of
  * another monad. A pure [Ior.Left] stops the computation; [Ior.Both] keeps going and prepends its left value.
  * Instances: [IorTFunctor], [IorTApplicative], [IorTMonad], [IorTMonadError] (error type `A`), [IorTMonadTrans],
- * [IorTMonadIO] and [IorTMFunctor].
+ * [IorTMonadIO] and [IorTMFunctor] ([IorTMFunctorOf] for arbitrary warning types).
  *
  * ```kotlin
  * val identity = object : IdentityMonad {}
@@ -66,10 +66,10 @@ class IorT<F, A, B> internal constructor(
         fun <F, A: Semigroup<*, A>, B> join(monad: Monad<F>, type: Class<A>, v: K1<K2<T, F, A>, K1<K2<T, F, A>, B>>): IorT<F, A, B> = instance(monad, type).join(v)
         /** Flattens a nested [IorT], accumulating left values. */
         fun <F, A, B> join(monad: Monad<F>, semigroup: SemigroupOf<A>, v: K1<K2<T, F, A>, K1<K2<T, F, A>, B>>): IorT<F, A, B> = instance(monad, semigroup).join(v)
-        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
-        fun <F, A: Semigroup<*, A>, B> fx(monad: Monad<F>, type: Class<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = narrow(instance(monad, type).fx(block))
-        /** Requires a base monad that calls its bind callback at most once per bind. Use [fxReplay] for branching monads. */
-        fun <F, A, B> fx(monad: Monad<F>, semigroup: SemigroupOf<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = narrow(instance(monad, semigroup).fx(block))
+        /** Runs active `finally` blocks on [Ior.Left]. Requires a single-shot base monad. Use [fxReplay] for branching monads. */
+        fun <F, A: Semigroup<*, A>, B> fx(monad: Monad<F>, type: Class<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = narrow(instance(monad, type).transformerFx(block))
+        /** Runs active `finally` blocks on [Ior.Left]. Requires a single-shot base monad. Use [fxReplay] for branching monads. */
+        fun <F, A, B> fx(monad: Monad<F>, semigroup: SemigroupOf<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = narrow(instance(monad, semigroup).transformerFx(block))
 
         /**
          * Builds an IorT comprehension over a branching base monad.

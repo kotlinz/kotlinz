@@ -12,10 +12,8 @@ internal open class WriterTInstance<F, W>(
     private val logMonoid: MonoidOf<W>,
     private val type: Class<W>? = null
 ) : MonadWriter<K2<WriterT.T, F, W>, W>, MonadTrans<F, K2<WriterT.T, F, W>> {
-    override fun <A, B> fmap(f: (A) -> B, v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, B> {
-        val run = monad.fmap({ (a, w): Pair<A, W> -> Pair(f(a), w) }, WriterT.narrow(v).run)
-        return WriterT(monad, logMonoid, type, run)
-    }
+    override fun <A, B> fmap(f: (A) -> B, v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, B> =
+        WriterT.narrow(v).mapResult(monad, f)
 
     override fun <A> pure(v: A): WriterT<F, W, A> = WriterT(monad, logMonoid, type, monad.pure(Pair(v, logMonoid.empty)))
 

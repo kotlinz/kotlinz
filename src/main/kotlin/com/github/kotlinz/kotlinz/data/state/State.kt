@@ -88,9 +88,9 @@ class State<S, A>(val run: (S) -> Pair<A, S>): K2<State.T, S, A> {
 }
 
 /** Top-level alias of [State.get]: returns the current state. */
-fun <S> get(): State<S, S> = State { Pair(it, it) }
+fun <S> get(): State<S, S> = State.get()
 /** Top-level alias of [State.put]: replaces the state with `s`. */
-fun <S> put(s: S): State<S, Unit> = State { Pair(Unit, s) }
+fun <S> put(s: S): State<S, Unit> = State.put(s)
 
 private class StateFxScope<S>(initial: S) : MonadScope<K1<State.T, S>> {
   var state: S = initial

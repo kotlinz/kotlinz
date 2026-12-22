@@ -1016,6 +1016,20 @@ class ParserTest : DescribeSpec({
         }
 
         context("fx") {
+            it("should share fx depth across public calls and restore it after an exception") {
+                val problem = IllegalStateException("fx callback failed")
+                val throwing = Parser.fx<Char> { throw problem }
+                val nested = (1..96).fold(a) { child, _ -> Parser.fx { child.bind() } }
+                val inner = Parser.char('x') keepRight nested
+                val outer = Parser.fx {
+                    inner.parseAll("xa")
+                }
+
+                outer.parse("") shouldBe ParseResult.Success(ParseResult.DepthLimitExceeded(1, 96), 0)
+                shouldThrow<IllegalStateException> { throwing.parse("a") } shouldBe problem
+                inner.parseAll("xa") shouldBe ParseResult.Success('a', 2)
+            }
+
             it("should bound recursive binds and unwind every active block at the depth limit") {
                 var started = 0
                 var cleaned = 0

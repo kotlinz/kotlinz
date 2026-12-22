@@ -17,6 +17,12 @@ class LatticeTest : DescribeSpec({
             law.assertSatisfyingBoundedLatticeLaw(true.toLattice(), false.toLattice(), true.toLattice())
             law.assertSatisfyingBoundedLatticeLaw(false.toLattice(), true.toLattice(), false.toLattice())
         }
+        it("should join and meet through the semilattice companions") {
+            val a = BooleanLattice(true)
+            val b = BooleanLattice(false)
+            JoinSemilattice.join(clazz, a, b) shouldBe a
+            MeetSemilattice.meet(clazz, a, b) shouldBe b
+        }
         it("should have bounds") {
             BoundedLattice.top(clazz) shouldBe true.toLattice()
             BoundedLattice.bottom(clazz) shouldBe false.toLattice()

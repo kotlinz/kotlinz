@@ -10,5 +10,8 @@ interface TreeComonad: Comonad<Tree.T>, TreeCopointed, TreeFunctor {
     return Tree(tree, tree.children.map { duplicate(it) })
   }
 
-  override fun <A, B> extend(f: (K1<Tree.T, A>) -> B, v: K1<Tree.T, A>): Tree<B> = Tree.narrow(super.extend(f, v))
+  override fun <A, B> extend(f: (K1<Tree.T, A>) -> B, v: K1<Tree.T, A>): Tree<B> {
+    val tree = Tree.narrow(v)
+    return Tree(f(tree), tree.children.map { extend(f, it) })
+  }
 }

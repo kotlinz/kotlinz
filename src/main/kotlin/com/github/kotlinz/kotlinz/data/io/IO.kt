@@ -10,7 +10,7 @@ import com.github.kotlinz.kotlinz.syntax.runFx
  *
  * Describes an effect without performing it; nothing happens until [unsafeRun] is called,
  * and each call re-runs the effect. Exceptions thrown inside are surfaced through the
- * [IOMonadError] instance. Not stack-safe: very deep bind chains may overflow the stack.
+ * [IOMonadError] instance. Composition uses an explicit stack in [unsafeRun].
  *
  * Instances: [IOFunctor], [IOApplicative], [IOApplicativeOps], [IOMonad], [IOMonadOps],
  * [IOMonadError] (with [Throwable] as the error type).
@@ -22,7 +22,9 @@ import com.github.kotlinz.kotlinz.syntax.runFx
  * IO.raiseError<Int>(IllegalStateException()) handleError { -1 } // IO producing -1
  * ```
  */
-class IO<A>(private val run: () -> A): K1<IO.T, A> {
+class IO<A> internal constructor(internal val step: IOStep<A>): K1<IO.T, A> {
+  constructor(run: () -> A): this(IOStep.Delay(run))
+
   class T
 
   companion object {
@@ -84,5 +86,5 @@ class IO<A>(private val run: () -> A): K1<IO.T, A> {
   private val monadError = object: IOMonadError {}
 
   /** Performs the effect and returns its result, rethrowing any exception. */
-  fun unsafeRun(): A = run()
+  fun unsafeRun(): A = step.runLoop()
 }

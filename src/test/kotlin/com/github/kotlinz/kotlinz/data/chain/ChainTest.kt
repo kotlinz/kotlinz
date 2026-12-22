@@ -75,6 +75,24 @@ class ChainTest : DescribeSpec({
                 foldable.firstOrNone(chainOf(null, 1)) shouldBe Maybe.Just<Int?>(null)
                 values.reads shouldBe 1
             }
+            it("should share one cursor across repeated firstOrNone and uncons calls") {
+                val values = listOf(1, null, 3)
+                val linked = TraversalCountingLinkedList(values)
+                val rest = values.fold(Chain.fromList(linked)) { remaining, expected ->
+                    val appended = remaining.append(4).append(5)
+                    foldable.firstOrNone(appended) shouldBe Maybe.Just(expected)
+                    foldable.firstOrNone(remaining) shouldBe Maybe.Just(expected)
+                    foldable.firstOrNone(remaining) shouldBe Maybe.Just(expected)
+                    val (head, tail) = (remaining.uncons() as Maybe.Just).value
+                    head shouldBe expected
+                    tail
+                }
+
+                foldable.firstOrNone(rest) shouldBe Maybe.None()
+                linked.steps shouldBe values.size
+                linked.iteratorStarts shouldBe 1
+                linked.indexedReads shouldBe 0
+            }
             it("should stop reading at the first Just even when it contains null") {
                 val values = CountingList()
                 val result = foldable.firstMap(Chain.fromList(values)) {
@@ -120,6 +138,15 @@ class ChainTest : DescribeSpec({
                 values.reverseSteps shouldBe 2
                 values.indexedReads shouldBe 0
                 rest.uncons() shouldBe Maybe.Just(Pair(2, Chain.one(3)))
+            }
+            it("should fold a shared linked list remainder twice without advancing its split cursor") {
+                val values = TraversalCountingLinkedList(listOf(0, 1, 2))
+                val (_, rest) = (values.toChain().uncons() as Maybe.Just).value
+
+                foldable.foldr("", { x, acc -> acc + x }, rest + rest) shouldBe "2121"
+                values.steps shouldBe 1
+                values.reverseSteps shouldBe 4
+                rest.uncons() shouldBe Maybe.Just(Pair(1, Chain.one(2)))
             }
             it("should traverse and sequence") {
                 xs.traverse(maybe, positive) shouldBe Maybe.Just(xs)
@@ -220,6 +247,26 @@ class ChainTest : DescribeSpec({
             }
         }
 
+        context("iterator") {
+            it("should preserve nullable elements across repeated hasNext calls and mixed nodes") {
+                val linked = LinkedList(listOf(3, null)).toChain()
+                val chain = Chain.one<Int?>(null) + chainOf(1, null) + linked.prepend(2).append(null)
+                val iterator = chain.iterator()
+
+                listOf(null, 1, null, 2, 3, null, null).forEach { expected ->
+                    iterator.hasNext().shouldBeTrue()
+                    iterator.hasNext().shouldBeTrue()
+                    iterator.next() shouldBe expected
+                }
+                iterator.hasNext() shouldBe false
+                iterator.hasNext() shouldBe false
+                shouldThrow<NoSuchElementException> { iterator.next() }
+            }
+            it("should reject next on an empty chain") {
+                shouldThrow<NoSuchElementException> { Chain.empty<Int>().iterator().next() }
+            }
+        }
+
         context("structure") {
             it("should prepend and append") { chainOf(2).prepend(1).append(3) shouldBe chainOf(1, 2, 3) }
             it("should track size") {
@@ -311,6 +358,9 @@ class ChainTest : DescribeSpec({
                 val deep = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc append i }
                 val deepLeft = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc prepend i }
                 deep.size shouldBe 100_000
+                val iterator = deep.iterator()
+                repeat(deep.size) { check(iterator.next() == it + 1) }
+                iterator.hasNext() shouldBe false
                 deep.foldl(0L) { acc, i -> acc + i } shouldBe 5_000_050_000L
                 deep.foldr(100_000) { i, expected ->
                     check(i == expected)
@@ -356,6 +406,33 @@ class ChainTest : DescribeSpec({
 
                 shared.equals(shared).shouldBeTrue()
                 values.reads shouldBe 0
+            }
+            it("should skip a shared prefix before comparing different suffixes") {
+                val values = object : AbstractList<Int>() {
+                    override val size = 1
+                    override fun get(index: Int): Int = error("Unexpected read of the shared prefix")
+                }
+                var prefix = values.toChain()
+                repeat(30) { prefix += prefix }
+
+                (prefix.append(1) == prefix.append(2)) shouldBe false
+            }
+            it("should skip a shared segment across different concatenation boundaries") {
+                val values = CountingList()
+                val shared = values.subList(0, 2).toChain()
+                val left = chainOf(1, 2) + shared + chainOf(3, 4)
+                val right = Chain.one(1) + (Chain.one(2) + (shared + Chain.one(3).append(4)))
+
+                (left == right).shouldBeTrue()
+                (right == left).shouldBeTrue()
+                values.reads shouldBe 0
+            }
+            it("should compare deeply nested chains in either direction without recursion") {
+                val appended = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc.append(i) }
+                val prepended = (100_000 downTo 1).fold(Chain.empty<Int>()) { acc, i -> acc.prepend(i) }
+
+                (appended == prepended).shouldBeTrue()
+                (prepended == appended).shouldBeTrue()
             }
             it("should compare distinct chains by element order regardless of grouping") {
                 val leftGrouped = (Chain.one(1) + Chain.one(2)) + Chain.one(3)

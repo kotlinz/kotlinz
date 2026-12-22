@@ -24,38 +24,7 @@ internal fun eofParser(): Parser<Unit> = Parser { input, position ->
 internal fun <A> deferParser(f: () -> Parser<A>): Parser<A> {
   val parser by lazy(f)
   return Parser { input, position ->
-    val depth = deferredDepth.get() ?: 0
-    if (depth >= maxDeferredDepth) return@Parser ParseResult.DepthLimitExceeded(position, maxDeferredDepth)
-    withDeferredDepth(depth + 1) { parser.run(input, position) }
-  }
-}
-
-internal fun <A> withFreshDeferredDepth(parse: () -> A): A = withDeferredDepth(0, parse)
-
-internal fun <A> withParseDepth(parse: () -> ParseResult<A>): ParseResult<A> {
-  val previous = parseDepth.get() ?: 0
-  if (previous >= maxParseDepth) return ParseResult.DepthLimitExceeded(0, maxParseDepth)
-  parseDepth.set(previous + 1)
-  return try {
-    parse()
-  } finally {
-    if (previous == 0) parseDepth.remove() else parseDepth.set(previous)
-  }
-}
-
-private const val maxParseDepth = 8
-private val parseDepth = ThreadLocal<Int>()
-
-private const val maxDeferredDepth = 64
-private val deferredDepth = ThreadLocal<Int>()
-
-private inline fun <A> withDeferredDepth(depth: Int, parse: () -> A): A {
-  val previous = deferredDepth.get()
-  deferredDepth.set(depth)
-  try {
-    return parse()
-  } finally {
-    if (previous == null) deferredDepth.remove() else deferredDepth.set(previous)
+    ParseDepth.defer(position) { parser.run(input, position) }
   }
 }
 

@@ -6,12 +6,28 @@ import io.kotest.matchers.shouldBe
 
 class StateMonadStateTest : DescribeSpec({
     describe("State") {
+        val monad = object : StateMonadState<Int> {}
+
         context("as MonadState") {
-            val law = MonadStateLaw(object : StateMonadState<Int> {}) { (it as State<Int, *>).run(3) }
+            val law = MonadStateLaw(monad) { (it as State<Int, *>).run(3) }
             it("should satisfy laws") { law.assertSatisfyingMonadStateLaw(1, 2) { it * 10 } }
         }
 
         context("with primitives") {
+            it("should get the current state through all entry points") {
+                val expected = monad.get().run(7)
+                expected shouldBe Pair(7, 7)
+                State.get<Int>().run(7) shouldBe expected
+                get<Int>().run(7) shouldBe expected
+            }
+
+            it("should replace the state through all entry points") {
+                val expected = monad.put(9).run(7)
+                expected shouldBe Pair(Unit, 9)
+                State.put(9).run(7) shouldBe expected
+                put(9).run(7) shouldBe expected
+            }
+
             it("should modify the state") {
                 State.modify<Int> { it + 1 }.exec(1) shouldBe 2
             }

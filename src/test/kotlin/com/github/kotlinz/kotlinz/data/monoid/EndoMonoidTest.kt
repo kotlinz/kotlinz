@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.monoid
 
+import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
@@ -22,5 +23,19 @@ class EndoMonoidTest : DescribeSpec({
         it("should satisfy right identity") { op(inc, zero).sameAs(inc).shouldBeTrue() }
         it("should satisfy associativity") { op(op(inc, double), square).sameAs(op(inc, op(double, square))).shouldBeTrue() }
         it("should compose right to left") { op(inc, double)(3) shouldBe 7 }
+
+        it("should invoke a deep left-associated foldMap pipeline") {
+            val pipeline = ListK(List(100_000) { inc.value }).foldMap(clazz) { it.toEndoMonoid() }
+            pipeline(0) shouldBe 100_000
+        }
+
+        it("should expose a stack-safe function for a deep right-associated pipeline") {
+            val pipeline = (1..100_000).fold(zero) { acc, _ -> inc.op(inc, acc) }
+            pipeline.value(0) shouldBe 100_000
+        }
+
+        it("should apply nested compositions right to left") {
+            op(op(inc, double), op(square, inc))(2) shouldBe 19
+        }
     }
 })

@@ -24,9 +24,8 @@ export function readmeLinksPlugin(md: MarkdownRenderer): void {
 }
 
 function rewriteHref(href: string, source: string): string {
-  const match = href.match(readmeLinkRE)
-  if (!match) return href
-  const [, file, suffix = ''] = match
+  const [, file, suffix = ''] = href.match(readmeLinkRE) ?? []
+  if (!file) return href
   const target = readmeRewrites[path.posix.join(path.posix.dirname(source), file)]
   return target ? `${path.posix.join(path.posix.dirname(file), path.posix.basename(target))}${suffix}` : href
 }

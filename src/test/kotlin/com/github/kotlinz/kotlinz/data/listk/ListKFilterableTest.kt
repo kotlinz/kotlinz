@@ -27,6 +27,30 @@ class ListKFilterableTest : DescribeSpec({
                 (xs collect { if (it > 2) "n$it" else null }) shouldBe listKOf("n3", "n4")
             }
 
+            it("should invoke the mapFilter callback once per input and keep results in encounter order") {
+                val visited = mutableListOf<Int>()
+                val result = listKOf(4, 1, 2, 3, 4).mapFilter { x ->
+                    visited.add(x)
+                    even(x)
+                }
+
+                visited shouldBe listOf(4, 1, 2, 3, 4)
+                result shouldBe listKOf(2, 1, 2)
+            }
+
+            it("should return an empty list for empty or fully rejected inputs") {
+                listKOf<Int>().mapFilter(even) shouldBe listKOf<Int>()
+                listKOf(1, 3).mapFilter(even) shouldBe listKOf<Int>()
+            }
+
+            it("should preserve Just(null) in mapFilter and catMaybes") {
+                val values = listKOf<Maybe<Int?>>(Maybe.Just(1), Maybe.None(), Maybe.Just(null), Maybe.Just(2))
+                val expected = listKOf(1, null, 2)
+
+                values.mapFilter { it } shouldBe expected
+                ListK.catMaybes(values) shouldBe expected
+            }
+
             it("should drop None elements with catMaybes") {
                 ListK.catMaybes(listKOf(Maybe.Just(1), Maybe.None(), Maybe.Just(3))) shouldBe listKOf(1, 3)
             }

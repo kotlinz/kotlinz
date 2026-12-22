@@ -35,7 +35,9 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   operator fun component1(): A = head
   operator fun component2(): List<A> = tail
 
-  fun copy(head: A = this.head, tail: List<A> = this.tail): NonEmptyList<A> = NonEmptyList(head, tail)
+  fun copy(head: A = this.head, tail: List<A> = this.tail): NonEmptyList<A> =
+    if (tail === this.tail && tail !is SuffixTail<*>) NonEmptyList(ownedTail = tail, head = head)
+    else NonEmptyList(head, tail)
 
   override fun equals(other: Any?): Boolean = other is NonEmptyList<*> && head == other.head && tail == other.tail
   override fun hashCode(): Int = 31 * (head?.hashCode() ?: 0) + tail.hashCode()
@@ -120,7 +122,10 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   private val foldable1 = object: NonEmptyListFoldable1 {}
 
   // Traversable1
-  /** Like [traverse], but only needs an [Apply] because the list is never empty. */
+  /**
+   * Like [traverse], but only needs an [Apply] because the list is never empty.
+   * Calls `f` from right to left and sequences the returned effects from left to right.
+   */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable1.traverse1(apply, f, this)
   private val traversable1 = object: NonEmptyListTraversable1 {}
 

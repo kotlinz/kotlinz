@@ -25,6 +25,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import java.util.IdentityHashMap
 
 class NonEmptyMapTest : DescribeSpec({
     describe("NonEmptyMap") {
@@ -58,8 +59,34 @@ class NonEmptyMapTest : DescribeSpec({
             }
             it("should convert from a Map") {
                 NonEmptyMap.fromMap(mapOf("x" to 1)) shouldBe nonEmptyMapOf("x" to 1)
-                emptyMap<String, Int>().toNonEmptyMapOrNull() shouldBe null
                 m.toMap() shouldBe mapOf("a" to 1, "b" to 2, "c" to 3)
+            }
+            it("should snapshot a map in iteration order") {
+                val source = linkedMapOf("b" to 2, "a" to 1)
+                val snapshot = checkNotNull(NonEmptyMap.fromMap(source))
+                source.clear()
+                snapshot.toMap().toList() shouldBe listOf("b" to 2, "a" to 1)
+            }
+            it("should return null for an empty map") {
+                val source = emptyMap<String, Int>()
+                NonEmptyMap.fromMap(source) shouldBe null
+                source.toNonEmptyMapOrNull() shouldBe null
+            }
+            it("should reject distinct identity keys that compare equal") {
+                val source = IdentityHashMap<String, Int>()
+                source[String(charArrayOf('x'))] = 1
+                source[String(charArrayOf('x'))] = 2
+                source.size shouldBe 2
+                shouldThrow<IllegalArgumentException> { NonEmptyMap.fromMap(source) }
+                shouldThrow<IllegalArgumentException> { source.toNonEmptyMapOrNull() }
+            }
+            it("should snapshot an identity map without key collisions") {
+                val source = IdentityHashMap<String, Int>()
+                source["a"] = 1
+                source["b"] = 2
+                val snapshot = checkNotNull(source.toNonEmptyMapOrNull())
+                source.clear()
+                snapshot.toMap() shouldBe mapOf("a" to 1, "b" to 2)
             }
             it("should add entries") { (nonEmptyMapOf("a" to 1) + ("a" to 5)) shouldBe nonEmptyMapOf("a" to 5) }
         }

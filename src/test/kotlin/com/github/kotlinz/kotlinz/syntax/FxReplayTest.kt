@@ -18,6 +18,16 @@ import io.kotest.matchers.shouldBe
 
 class FxReplayTest : DescribeSpec({
     describe("fxReplay") {
+        it("should replay 10,000 singleton ListK binds without overflowing the stack") {
+            val one = listKOf(1)
+            val result = ListK.fx {
+                var total = 0
+                repeat(10_000) { total += one.bind() }
+                total
+            }
+            result shouldBe listKOf(10_000)
+        }
+
         it("should build every combination of ListK values") {
             val result = ListK.fx {
                 val a = listKOf(1, 2).bind()
@@ -41,6 +51,14 @@ class FxReplayTest : DescribeSpec({
                 Triple(prefix, null, 10),
                 Triple(prefix, null, 20)
             )
+        }
+
+        it("should finish deeper ListK branches before shorter siblings") {
+            val result = ListK.fx {
+                val a = listKOf(1, 2).bind()
+                if (a == 1) listKOf(10, 11).bind() else a
+            }
+            result shouldBe listKOf(10, 11, 2)
         }
 
         it("should drop branches bound to an empty ListK") {

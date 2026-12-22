@@ -36,6 +36,15 @@ class NonEmptyListTest : DescribeSpec({
             entries[nonEmptyListOf(1, 2, 3)] shouldBe "value"
         }
 
+        it("should share the immutable tail when copying only the head") {
+            val original = nonEmptyListOf(1, 2, 3)
+            val copy = original.copy(head = 0)
+
+            copy.head shouldBe 0
+            (copy.tail === original.tail) shouldBe true
+            (copy.copy(tail = copy.tail).tail === original.tail) shouldBe true
+        }
+
         it("should snapshot a replacement tail supplied to copy") {
             val tail = mutableListOf<String?>(null, "last")
             val original = nonEmptyListOf<String?>("head", "original")
@@ -58,10 +67,30 @@ class NonEmptyListTest : DescribeSpec({
         }
 
         context("as Applicative") {
-            it("should apply each function to every value in function order") {
-                val functions = nonEmptyListOf<(Int) -> Int>({ it + 10 }, { it * 2 }, { -it })
+            it("should handle a singleton on either or both sides") {
+                val increment = nonEmptyListOf<(Int) -> Int>({ it + 1 })
 
-                (nonEmptyListOf(1, 2, 3) ap functions) shouldBe nonEmptyListOf(11, 12, 13, 2, 4, 6, -1, -2, -3)
+                (nonEmptyListOf(1) ap increment) shouldBe nonEmptyListOf(2)
+                (nonEmptyListOf(1, 2) ap increment) shouldBe nonEmptyListOf(2, 3)
+                (nonEmptyListOf(1) ap nonEmptyListOf<(Int) -> Int>({ it + 1 }, { -it })) shouldBe nonEmptyListOf(2, -1)
+            }
+
+            it("should invoke each function once per value in function order") {
+                val calls = mutableListOf<String>()
+                fun record(name: String): (Int) -> String = { value -> "$name$value".also { calls.add(it) } }
+                val functions = nonEmptyListOf(record("a"), record("b"), record("c"))
+                val expected = listOf("a1", "a2", "a3", "b1", "b2", "b3", "c1", "c2", "c3")
+
+                (nonEmptyListOf(1, 2, 3) ap functions).toList() shouldBe expected
+                calls shouldBe expected
+            }
+
+            it("should preserve null results and keep the product tail read-only") {
+                val functions = nonEmptyListOf<(Int) -> Int?>({ it.takeUnless { it == 1 } }, { null })
+                val result = nonEmptyListOf(1, 2) ap functions
+
+                shouldThrow<UnsupportedOperationException> { (result.tail as MutableList<Int?>)[0] = 3 }
+                result shouldBe nonEmptyListOf(null, 2, null, null)
             }
         }
 
@@ -88,8 +117,28 @@ class NonEmptyListTest : DescribeSpec({
                 NonEmptyList.join(lists) shouldBe nonEmptyListOf(1, 2, 3, 4, 5, 6)
             }
 
-            it("should bind every element") {
-                nonEmptyListOf(1, 2) bind { nonEmptyListOf(it, it * 10) } shouldBe nonEmptyListOf(1, 10, 2, 20)
+            it("should bind once per element in order and flatten mixed inner lists") {
+                val calls = mutableListOf<Int>()
+                val result = nonEmptyListOf(1, 2, 3) bind {
+                    calls.add(it)
+                    if (it == 2) NonEmptyList.pure(it) else nonEmptyListOf(it, it * 10, it * 100)
+                }
+
+                calls shouldBe listOf(1, 2, 3)
+                result shouldBe nonEmptyListOf(1, 10, 100, 2, 3, 30, 300)
+                shouldThrow<UnsupportedOperationException> { (result.tail as MutableList<Int>).clear() }
+            }
+
+            it("should return the callback result directly for a singleton input") {
+                val inner = nonEmptyListOf(1, 2)
+                val calls = mutableListOf<Int>()
+                val result = NonEmptyList.pure(1) bind {
+                    calls.add(it)
+                    inner
+                }
+
+                calls shouldBe listOf(1)
+                (result === inner) shouldBe true
             }
         }
 
@@ -140,6 +189,17 @@ class NonEmptyListTest : DescribeSpec({
                 tail shouldBe listOf(7, 6)
                 suffixes[1].toList() shouldBe listOf(3, 4, 5, 6)
                 original.toList() shouldBe listOf(1, 2, 3, 4, 5, 6)
+            }
+
+            it("should isolate head-only copies from later suffix mutations") {
+                val suffix = NonEmptyList.narrow(nonEmptyListOf(1, 2, 3, 4).duplicate().tail.first())
+                val copy = suffix.copy(head = 0)
+                val tail = suffix.tail as MutableList<Int>
+
+                tail[0] = 5
+                suffix.toList() shouldBe listOf(2, 5, 4)
+                copy.toList() shouldBe listOf(0, 3, 4)
+                shouldThrow<UnsupportedOperationException> { (copy.tail as MutableList<Int>).clear() }
             }
 
             it("should serialize only the current suffix tail as an ArrayList") {
