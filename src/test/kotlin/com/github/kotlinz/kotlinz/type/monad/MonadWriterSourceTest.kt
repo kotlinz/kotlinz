@@ -5,9 +5,9 @@ import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.rws.RWS
-import com.github.kotlinz.kotlinz.data.rws.RWSMonadWriter
+import com.github.kotlinz.kotlinz.data.rws.RWSMonadWriterWithMonoid
 import com.github.kotlinz.kotlinz.data.rwst.RWST
-import com.github.kotlinz.kotlinz.data.rwst.RWSTMonadWriter
+import com.github.kotlinz.kotlinz.data.rwst.RWSTMonadWriterWithMonoid
 import com.github.kotlinz.kotlinz.data.writer.Writer
 import com.github.kotlinz.kotlinz.data.writert.WriterT
 import io.kotest.core.spec.style.DescribeSpec
@@ -52,7 +52,7 @@ class MonadWriterSourceTest : DescribeSpec({
 
     it("keeps RWS log order and threads state once per run") {
         var calls = 0
-        val instance = object : RWSMonadWriter<Int, String, Int> { override val logMonoid = append }
+        val instance = object : RWSMonadWriterWithMonoid<Int, String, Int> { override val logMonoid = append }
         val source = RWS(prepend) { r: Int, s: Int ->
             calls++
             Triple(r, s + 1, "a")
@@ -70,7 +70,7 @@ class MonadWriterSourceTest : DescribeSpec({
 
     it("keeps RWST log order and threads state and IO once per run") {
         var calls = 0
-        val instance = object : RWSTMonadWriter<IO.T, Int, String, Int> {
+        val instance = object : RWSTMonadWriterWithMonoid<IO.T, Int, String, Int> {
             override val monad = io
             override val logMonoid = append
         }
@@ -107,12 +107,12 @@ class MonadWriterSourceTest : DescribeSpec({
         WriterT.narrow(writerT.listen(lifted)).type shouldBe type
         WriterT.narrow(writerT.pass(lifted fmap withTransform)).type shouldBe type
 
-        val rws = object : RWSMonadWriter<Int, StringMonoid, Int> { override val logMonoid = logs }
+        val rws = object : RWSMonadWriterWithMonoid<Int, StringMonoid, Int> { override val logMonoid = logs }
         val state = RWS.writer<Int, StringMonoid, Int, Int>(type, source.run)
         rws.listen(state).type shouldBe type
         rws.pass(state fmap withTransform).type shouldBe type
 
-        val rwst = object : RWSTMonadWriter<IO.T, Int, StringMonoid, Int> {
+        val rwst = object : RWSTMonadWriterWithMonoid<IO.T, Int, StringMonoid, Int> {
             override val monad = io
             override val logMonoid = logs
         }

@@ -44,7 +44,7 @@ class RWSTTest : DescribeSpec({
 
         context("fmap") {
             val reverse = MonoidOf(StringMonoid("")) { a, b -> StringMonoid(b.value + a.value) }
-            val reverseFunctor = object : RWSTFunctor<Identity.T, Int, StringMonoid, Int> {
+            val reverseFunctor = object : RWSTFunctorWithMonoid<Identity.T, Int, StringMonoid, Int> {
                 override val monad = identity
                 override val logMonoid = reverse
             }
