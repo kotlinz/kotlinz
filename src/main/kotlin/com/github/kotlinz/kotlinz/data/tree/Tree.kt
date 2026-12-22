@@ -42,9 +42,9 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
   operator fun component2(): List<Tree<A>> = children
 
   override fun equals(other: Any?): Boolean =
-    this === other || (other is Tree<*> && root == other.root && children == other.children)
+    other is Tree<*> && (this === other || structurallyEquals(other, IdentityHashMap()))
 
-  override fun hashCode(): Int = 31 * (root?.hashCode() ?: 0) + children.hashCode()
+  override fun hashCode(): Int = hashCode(IdentityHashMap())
 
   override fun toString(): String = "Tree(root=$root, children=$children)"
 
@@ -139,6 +139,21 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
   infix fun <B> zip(m: K1<T, B>): Tree<Pair<A, B>> = zip.zip(this, m)
   /** Combines nodes at the same position with [f], dropping the subtrees present in only one tree. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): Tree<C> = zip.zipWith(f, this, m)
+
+  private fun structurallyEquals(
+    other: Tree<*>,
+    matches: IdentityHashMap<Tree<*>, IdentityHashMap<Tree<*>, Unit>>
+  ): Boolean {
+    if (this === other || matches[this]?.containsKey(other) == true) return true
+    if (root != other.root || children.size != other.children.size) return false
+    if (!children.indices.all { children[it].structurallyEquals(other.children[it], matches) }) return false
+    matches.getOrPut(this) { IdentityHashMap(1) }[other] = Unit
+    return true
+  }
+
+  private fun hashCode(hashes: IdentityHashMap<Tree<A>, Int>): Int = hashes.getOrPut(this) {
+    31 * (root?.hashCode() ?: 0) + children.fold(1) { hash, child -> 31 * hash + child.hashCode(hashes) }
+  }
 
   private fun size(sizes: IdentityHashMap<Tree<A>, Int>): Int = sizes.getOrPut(this) {
     val childCount = children.fold(0) { count, child -> Math.addExact(count, child.size(sizes)) }
