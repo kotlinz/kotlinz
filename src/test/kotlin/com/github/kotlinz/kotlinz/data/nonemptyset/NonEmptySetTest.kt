@@ -11,6 +11,8 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import java.util.Collections
+import java.util.IdentityHashMap
 
 class NonEmptySetTest : DescribeSpec({
     describe("NonEmptySet") {
@@ -39,6 +41,25 @@ class NonEmptySetTest : DescribeSpec({
                 NonEmptySet.fromSet(emptySet<Int>()) shouldBe null
                 setOf(1).toNonEmptySetOrNull() shouldBe nonEmptySetOf(1)
                 emptySet<Int>().toNonEmptySetOrNull() shouldBe null
+            }
+            it("should reject equal elements held separately by an identity set") {
+                val source = Collections.newSetFromMap(IdentityHashMap<String, Boolean>())
+                repeat(2) { source.add(String(charArrayOf('x'))) }
+                source.size shouldBe 2
+
+                shouldThrow<IllegalArgumentException> { NonEmptySet.fromSet(source) }
+                shouldThrow<IllegalArgumentException> { source.toNonEmptySetOrNull() }
+            }
+            it("should preserve iteration order independently of later changes to an identity set") {
+                val source = Collections.newSetFromMap(IdentityHashMap<String, Boolean>())
+                source.addAll(listOf("x", "y"))
+                val expected = source.toList()
+                val converted = NonEmptySet.fromSet(source)
+                val extended = source.toNonEmptySetOrNull()
+
+                source.clear()
+                converted?.toList() shouldBe expected
+                extended?.toList() shouldBe expected
             }
             it("should convert from and to NonEmptyList") {
                 nonEmptyListOf(2, 1, 2).toNonEmptySet() shouldBe nonEmptySetOf(2, 1)
