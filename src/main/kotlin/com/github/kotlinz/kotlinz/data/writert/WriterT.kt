@@ -86,7 +86,7 @@ class WriterT<F, W, A> internal constructor(
                 override fun ask(): WriterT<F, W, R> = lift(monad.ask())
 
                 override fun <A> local(f: (R) -> R, v: K1<K2<T, F, W>, A>): WriterT<F, W, A> =
-                    WriterT(monad, logMonoid, monad.local(f, narrow(v).run))
+                    narrow(v).local(monad, f)
             }
 
         /** Lifts errors and recovery from [monad]. A failed branch loses its log. */
@@ -181,6 +181,9 @@ class WriterT<F, W, A> internal constructor(
     infix fun <B> ap(f: WriterT<F, W, (A) -> B>): WriterT<F, W, B> = instance().ap(f, this)
     /** Sequences [f], combining logs. */
     infix fun <B> bind(f: (A) -> WriterT<F, W, B>): WriterT<F, W, B> = instance().bind(f, this)
+
+    internal fun <R> local(reader: MonadReader<F, R>, f: (R) -> R): WriterT<F, W, A> =
+        WriterT(monad, logMonoid, logClass, reader.local(f, run))
 
     // MonadWriter
     /** Exposes the log alongside the value. */
