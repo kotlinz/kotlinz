@@ -5,8 +5,8 @@ import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.syntax.fxReplay
+import com.github.kotlinz.kotlinz.syntax.transformerFx
 import com.github.kotlinz.kotlinz.type.monad.Monad
 import com.github.kotlinz.kotlinz.type.monad.MonadIO
 import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
@@ -48,9 +48,9 @@ class MaybeT<F, A>(val monad: Monad<F>, val run: K1<F, Maybe<A>>) : K2<MaybeT.T,
         fun <F, A> join(monad: Monad<F>, v: K1<K1<T, F>, K1<K1<T, F>, A>>): MaybeT<F, A> = instance(monad).join(v)
         /**
          * Runs [block] over a single-shot base monad, whose bind callback runs at most once per bind.
-         * Each bind short-circuits on [Maybe.None]. Use [fxReplay] for branching base monads.
+         * Each bind short-circuits on [Maybe.None], running active `finally` blocks. Use [fxReplay] for branching base monads.
          */
-        fun <F, A> fx(monad: Monad<F>, block: suspend MonadScope<K1<T, F>>.() -> A): MaybeT<F, A> = narrow(instance(monad).fx(block))
+        fun <F, A> fx(monad: Monad<F>, block: suspend MonadScope<K1<T, F>>.() -> A): MaybeT<F, A> = instance(monad).transformerFx(block)
 
         /**
          * Builds a MaybeT comprehension over a branching base monad.
