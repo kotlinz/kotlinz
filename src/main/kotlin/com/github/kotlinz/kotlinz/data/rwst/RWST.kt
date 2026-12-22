@@ -155,7 +155,6 @@ class RWST<F, R, W, S, A>(
     fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): RWST<G, R, W, S, A> {
         return object: RWSTMFunctor<F, G, R, W, S> {
             override val target = target
-            override val logMonoid = this@RWST.logMonoid
         }.hoist(nt, this)
     }
 
