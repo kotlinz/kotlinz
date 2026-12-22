@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.lazylist
 
 import com.github.kotlinz.kotlinz.data.lazylist.LazyList.Cell
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import java.util.concurrent.locks.ReentrantLock
 
 internal typealias CellScope = DeepRecursiveScope<LazyList<*>, Cell<*>>
@@ -13,6 +14,21 @@ internal fun <A, B> LazyList<A>.mapLazy(f: (A) -> B): LazyList<B> = LazyList.pen
   when (val s = readCell(this@mapLazy)) {
     is Cell.Cons -> Cell.Cons(f(s.head), s.tail.mapLazy(f))
     is Cell.Nil -> Cell.Nil()
+  }
+}
+
+/** Skips rejected elements until the next result is available. */
+internal fun <A, B> LazyList<A>.mapFilterLazy(f: (A) -> Maybe<B>): LazyList<B> =
+  LazyList.pending { mapFilterCell(this@mapFilterLazy, f) }
+
+private suspend fun <A, B> CellScope.mapFilterCell(source: LazyList<A>, f: (A) -> Maybe<B>): Cell<B> {
+  var current = source
+  while (true) {
+    val cell = readCell(current) as? Cell.Cons ?: return Cell.Nil()
+    when (val mapped = f(cell.head)) {
+      is Maybe.Just -> return Cell.Cons(mapped.value, cell.tail.mapFilterLazy(f))
+      is Maybe.None -> current = cell.tail
+    }
   }
 }
 
