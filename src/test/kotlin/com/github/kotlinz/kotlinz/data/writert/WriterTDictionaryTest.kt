@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.writert
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
@@ -20,6 +21,50 @@ class WriterTDictionaryTest : DescribeSpec({
     val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
 
     describe("WriterT with a log dictionary") {
+        val logType = StringMonoid::class.java
+        val ordinary = MonoidOf.from(logType)
+        val reversed = MonoidOf(StringMonoid()) { a, b -> StringMonoid(b.value + a.value) }
+        val classFunctor = object : WriterTFunctor<Identity.T, StringMonoid> {
+            override val monad = identity
+            override val type = logType
+        }
+
+        it("preserves the source dictionary through both functor instances") {
+            val source = WriterT.writer(identity, reversed, Pair(1, StringMonoid("a")))
+            val next = { value: Int -> WriterT.writer(identity, ordinary, Pair(value, StringMonoid("b"))) }
+
+            listOf(classFunctor, WriterT.instance(identity, ordinary)).forEach { functor ->
+                val mapped = WriterT.narrow(functor.fmap({ it }, source))
+
+                (mapped bind next).run shouldBe Identity(Pair(1, StringMonoid("ba")))
+                mapped.logMonoid shouldBe reversed
+                shouldThrow<IllegalStateException> { mapped.type }
+            }
+        }
+
+        it("keeps the source log class when mapping through a dictionary") {
+            val source = WriterT.writer(identity, logType, Pair(1, StringMonoid("a")))
+            val mapped = WriterT.narrow(WriterT.instance(identity, reversed).fmap(Int::toString, source))
+
+            mapped.type shouldBe logType
+            mapped.logMonoid shouldBe source.logMonoid
+        }
+
+        it("maps the base effect exactly once") {
+            var calls = 0
+            val base = object : IdentityMonad {
+                override fun <A, B> fmap(f: (A) -> B, v: K1<Identity.T, A>): Identity<B> {
+                    calls++
+                    return super.fmap(f, v)
+                }
+            }
+            val source = WriterT.writer(base, logs, Pair(1, listOf("a")))
+            val mapped = WriterT.narrow(WriterT.instance(base, logs).fmap(Int::toString, source))
+
+            calls shouldBe 1
+            mapped.run shouldBe Identity(Pair("1", listOf("a")))
+        }
+
         it("combines typed logs in sequencing order over Identity") {
             val start = WriterT(identity, logs, Identity(Pair(1, listOf("start"))))
             val result = start bind { value -> WriterT.writer(identity, logs, Pair(value + 1, listOf("finish"))) }
@@ -45,7 +90,6 @@ class WriterTDictionaryTest : DescribeSpec({
         }
 
         it("exposes the log class and dictionary when created with a class") {
-            val logType = StringMonoid::class.java
             val program = WriterT.fx(identity, logType) {
                 WriterT.tell(identity, logType, StringMonoid("start")).bind()
                 42
