@@ -125,6 +125,9 @@ class RWS<R, W, S, A>(
   infix fun <B> bind(f: (A) -> RWS<R, W, S, B>): RWS<R, W, S, B> = monad.bind(f, this)
   private val monad = object: RWSMonad<R, W, S> { override val logMonoid = this@RWS.logMonoid }
 
+  internal fun <B> mapResult(f: (Triple<A, S, W>) -> Triple<B, S, W>): RWS<R, W, S, B> =
+    RWS(logMonoid) { r, s -> f(run(r, s)) }
+
   /** Runs this computation with an environment modified by [f]. */
   fun local(f: (R) -> R): RWS<R, W, S, A> = RWS(logMonoid) { r, s -> run(f(r), s) }
   /** Runs the computation and returns the result value and the log. */

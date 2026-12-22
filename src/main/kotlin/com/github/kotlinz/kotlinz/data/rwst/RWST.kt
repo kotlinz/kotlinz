@@ -142,6 +142,9 @@ class RWST<F, R, W, S, A>(
     /** Sequences this computation with [f], threading state and combining logs. */
     infix fun <B> bind(f: (A) -> RWST<F, R, W, S, B>): RWST<F, R, W, S, B> = instance().bind(f, this)
 
+    internal fun <B> mapResult(f: (Triple<A, S, W>) -> Triple<B, S, W>): RWST<F, R, W, S, B> =
+        RWST(monad, logMonoid) { r, s -> monad.fmap(f, run(r, s)) }
+
     // MonadReader / MonadWriter
     /** Runs this computation with an environment modified by [f]. */
     fun local(f: (R) -> R): RWST<F, R, W, S, A> = RWST(monad, logMonoid) { r, s -> run(f(r), s) }
