@@ -16,7 +16,7 @@ class RWSTest : DescribeSpec({
 
         context("fmap") {
             val reverse = MonoidOf(StringMonoid("")) { a, b -> StringMonoid(b.value + a.value) }
-            val reverseFunctor = object : RWSFunctor<Int, StringMonoid, Int> {
+            val reverseFunctor = object : RWSFunctorWithMonoid<Int, StringMonoid, Int> {
                 override val logMonoid = reverse
             }
             val next = RWS.tell<Int, StringMonoid, Int>(type, StringMonoid("b"))
