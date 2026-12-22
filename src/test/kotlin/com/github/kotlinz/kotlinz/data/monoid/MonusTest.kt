@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.type.group.Monus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.IdentityHashMap
 
 class MonusTest : DescribeSpec({
     describe("Natural Monoid") {
@@ -46,6 +47,20 @@ class MonusTest : DescribeSpec({
             Monus.monus(clazz, aab, ac) shouldBe listOf("a", "b").toMultisetMonoid()
             Monus.monus(clazz, ac, aab) shouldBe listOf("c").toMultisetMonoid()
             Monus.monus(clazz, aab, ac).count("c") shouldBe 0
+        }
+        it("should reject equal identity keys before validating counts in either order") {
+            val source = IdentityHashMap<String, Int>().apply {
+                repeat(2) { put(String("private-key".toCharArray()), 1) }
+            }
+            val (first, second) = source.keys.toList()
+            listOf(1 to 2, 0 to 2, 2 to 0, -1 to 2, 2 to -1).forEach { (left, right) ->
+                source[first] = left
+                source[second] = right
+
+                val message = "MultisetMonoid requires distinct keys"
+                shouldThrow<IllegalArgumentException> { MultisetMonoid(source) }.message shouldBe message
+                shouldThrow<IllegalArgumentException> { aab.copy(source) }.message shouldBe message
+            }
         }
         listOf(0, -1).forEach { count ->
             it("should reject a count of $count without exposing keys") {

@@ -139,7 +139,7 @@ class RWST<F, R, W, S, A>(
 
     // MonadReader / MonadWriter
     /** Runs this computation with an environment modified by [f]. */
-    fun local(f: (R) -> R): RWST<F, R, W, S, A> = instance().local(f, this)
+    fun local(f: (R) -> R): RWST<F, R, W, S, A> = RWST(monad, logMonoid) { r, s -> run(f(r), s) }
     /** Exposes the log alongside the value. */
     fun listen(): RWST<F, R, W, S, Pair<A, W>> = instance().listen(this)
     /** Transforms the log with [f]. */

@@ -77,6 +77,29 @@ class FoldTest : DescribeSpec({
       }
     }
 
+    context("mutable state") {
+      val sizes = Fold.withInitializer({ mutableListOf<Int>() }, { s, a: Int -> s.apply { add(a) } }) { it.size }
+
+      it("should start each run and scan with fresh state") {
+        sizes.run(listOf(1, 2)) shouldBe 2
+        sizes.run(emptyList()) shouldBe 0
+        sizes.scan(listOf(1, 2)) shouldBe listOf(0, 1, 2)
+        sizes.scan(listOf(3)) shouldBe listOf(0, 1)
+      }
+
+      it("should initialize both branches independently on every run") {
+        val paired = sizes zip sizes
+        paired.run(listOf(1, 2)) shouldBe Pair(2, 2)
+        paired.run(emptyList()) shouldBe Pair(0, 0)
+      }
+
+      it("should preserve the initializer when mapping inputs and results") {
+        val mapped = (sizes fmap { it * 2 }) lmap { s: String -> s.length }
+        mapped.run(listOf("ab", "c")) shouldBe 4
+        mapped.run(emptyList()) shouldBe 0
+      }
+    }
+
     context("running") {
       it("should scan every prefix") { Fold.list<Int>().scan(listOf(1, 2)) shouldBe listOf(emptyList(), listOf(1), listOf(1, 2)) }
 

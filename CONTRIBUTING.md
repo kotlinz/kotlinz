@@ -20,6 +20,8 @@ matches the generated Maven POM version.
 The tag build also lists changes since the previous version tag in its job summary.
 Kotlin compiler warnings in library and lens processor sources, as well as in
 the lens processor consumer tests and their generated code, fail the build.
+Library tests also treat warnings as errors, except for unchecked casts
+(`UNCHECKED_CAST`). These remain visible as warnings throughout the library test suite.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
 
 Run `./gradlew lintKotlin` to check Kotlin sources and Gradle Kotlin scripts for
@@ -40,10 +42,12 @@ from a clone with full history and tags to test release notes generation locally
 ## Documentation checks
 
 The [guides](docs/README.md) are built with VitePress. Use a Node.js LTS release
-with npm to preview changes locally and check the production build.
+with npm to type-check the VitePress configuration and link plugin, check the
+production build, and preview changes locally.
 
 ```sh
 npm ci
+npm run docs:typecheck
 npm run docs:build
 npm run docs:dev
 ```

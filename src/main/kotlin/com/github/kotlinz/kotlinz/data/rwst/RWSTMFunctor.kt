@@ -18,11 +18,11 @@ interface RWSTMFunctor<F, G, R, W: Monoid<*, W>, S> : RWSTMFunctorWithMonoid<F, 
 interface RWSTMFunctorWithMonoid<F, G, R, W, S> : MFunctor<F, G, K4<RWST.T, F, R, W, S>, K4<RWST.T, G, R, W, S>> {
     /** The monad of the target base `G`. */
     val target: Monad<G>
-    /** Supplies the identity and combination operation for the log. */
+    /** Required by the instance. Hoisting preserves the source computation's log dictionary. */
     val logMonoid: MonoidOf<W>
 
     override fun <A> hoist(nt: NaturalTransformation<F, G>, v: K1<K4<RWST.T, F, R, W, S>, A>): RWST<G, R, W, S, A> {
         val rwst = RWST.narrow(v)
-        return RWST(target, logMonoid) { r, s -> nt(rwst.run(r, s)) }
+        return RWST(target, rwst.logMonoid) { r, s -> nt(rwst.run(r, s)) }
     }
 }

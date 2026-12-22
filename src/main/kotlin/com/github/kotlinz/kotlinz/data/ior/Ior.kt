@@ -5,7 +5,6 @@ import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.group.Semigroup
@@ -64,7 +63,7 @@ sealed class Ior<A, B>: K2<Ior.T, A, B> {
     /** Builds an [Ior] with monad comprehension syntax, accumulating left values. */
     fun <A: Semigroup<*, A>, B> fx(type: Class<A>, block: suspend MonadScope<K1<T, A>>.() -> B): Ior<A, B> = fx(SemigroupOf.from(type), block)
     /** Builds an [Ior] with monad comprehension syntax, accumulating left values. */
-    fun <A, B> fx(semigroup: SemigroupOf<A>, block: suspend MonadScope<K1<T, A>>.() -> B): Ior<A, B> = narrow(IorInstance(semigroup).fx(block))
+    fun <A, B> fx(semigroup: SemigroupOf<A>, block: suspend MonadScope<K1<T, A>>.() -> B): Ior<A, B> = IorFx<A, B>(semigroup).run(block)
 
     // ApplicativeOps
     /** Lifts a unary function to operate on [Ior] values. */

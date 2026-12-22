@@ -189,7 +189,7 @@ class Function1Test : DescribeSpec({
                 }
             }
             val w = Function1<Either<Either<Int, Int>, Int>, Either<Either<Int, Int>, Int>> { e ->
-                val n = if (e is Either.Left && e.value is Either.Left) (e.value as Either.Left).value * 2 else 0
+                val n = if (e is Either.Left && e.value is Either.Left) e.value.value * 2 else 0
                 Either.Left<Either<Int, Int>, Int>(Either.Left(n))
             }
 

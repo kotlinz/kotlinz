@@ -8,7 +8,7 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  * A [Foldable] that always contains at least one element, so it can be reduced without an initial
  * value and mapped into a [Semigroup] (no identity element needed).
  *
- * All operations default to the non-empty [toList]; instances may override them for efficiency.
+ * The default reductions use the first element visited by [foldl] or [foldr] as the accumulator.
  *
  * Laws:
  * - Non-emptiness: `toList(v).isNotEmpty()`
@@ -20,9 +20,18 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  */
 interface Foldable1<T>: Foldable<T> {
   /** Left-associative reduction: `f(f(a1, a2), a3)`. */
-  fun <A> reduceLeft(f: (A, A) -> A, v: K1<T, A>): A = toList(v).reduce(f)
+  @Suppress("UNCHECKED_CAST")
+  fun <A> reduceLeft(f: (A, A) -> A, v: K1<T, A>): A =
+    foldl<A, Any?>(Uninitialized, { acc, a ->
+      if (acc === Uninitialized) a else f(acc as A, a)
+    }, v) as A
+
   /** Right-associative reduction: `f(a1, f(a2, a3))`. */
-  fun <A> reduceRight(f: (A, A) -> A, v: K1<T, A>): A = toList(v).reduceRight(f)
+  @Suppress("UNCHECKED_CAST")
+  fun <A> reduceRight(f: (A, A) -> A, v: K1<T, A>): A =
+    foldr<A, Any?>(Uninitialized, { a, acc ->
+      if (acc === Uninitialized) a else f(a, acc as A)
+    }, v) as A
 
   /**
    * Maps every element to the semigroup `S` and combines the results left to right.
@@ -43,3 +52,5 @@ interface Foldable1<T>: Foldable<T> {
   /** Returns the last element. */
   fun <A> last(v: K1<T, A>): A = reduceLeft({ _, b -> b }, v)
 }
+
+private object Uninitialized

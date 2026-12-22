@@ -72,11 +72,11 @@ class Reader<R, A>(val run: (R) -> A) : K2<Reader.T, R, A> {
     private val monad = object: ReaderMonad<R> {}
 
     /** Runs this computation with an environment modified by [f]. */
-    fun local(f: (R) -> R): Reader<R, A> = Reader { r -> run(f(r)) }
+    fun local(f: (R) -> R): Reader<R, A> = monadReader<R>().local(f, this)
 }
 
 /** Returns the environment itself; same as [Reader.Companion.ask]. */
-fun <R> ask(): Reader<R, R> = Reader { it }
+fun <R> ask(): Reader<R, R> = Reader.ask()
 
 private class ReaderFxScope<R>(private val environment: R) : MonadScope<K1<Reader.T, R>> {
     override suspend fun <A> K1<K1<Reader.T, R>, A>.bind(): A = Reader.narrow(this).run(environment)

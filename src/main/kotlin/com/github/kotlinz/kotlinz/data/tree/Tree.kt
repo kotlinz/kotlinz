@@ -10,6 +10,7 @@ import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.group.Semigroup
+import java.util.IdentityHashMap
 
 /**
  * A rose tree: a [root] value with an ordered list of [children] subtrees.
@@ -84,8 +85,12 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
   fun levels(): List<List<A>> = generateSequence(listOf(this)) { level -> level.flatMap { it.children }.ifEmpty { null } }
     .map { level -> level.map { it.root } }
     .toList()
-  /** The number of nodes. */
-  fun size(): Int = 1 + children.sumOf { it.size() }
+
+  /**
+   * Counts nodes, including each occurrence of a shared subtree.
+   * @throws ArithmeticException if the count exceeds [Int.MAX_VALUE].
+   */
+  fun size(): Int = size(IdentityHashMap())
 
   // Monad
   /** Applies [f] to every node. */
@@ -134,6 +139,11 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
   infix fun <B> zip(m: K1<T, B>): Tree<Pair<A, B>> = zip.zip(this, m)
   /** Combines nodes at the same position with [f], dropping the subtrees present in only one tree. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): Tree<C> = zip.zipWith(f, this, m)
+
+  private fun size(sizes: IdentityHashMap<Tree<A>, Int>): Int = sizes.getOrPut(this) {
+    val childCount = children.fold(0) { count, child -> Math.addExact(count, child.size(sizes)) }
+    Math.incrementExact(childCount)
+  }
 
   private fun collect(out: MutableList<A>) {
     out.add(root)

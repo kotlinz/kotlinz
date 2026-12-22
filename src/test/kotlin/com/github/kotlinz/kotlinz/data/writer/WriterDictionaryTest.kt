@@ -10,6 +10,34 @@ class WriterDictionaryTest : DescribeSpec({
     val logs = MonoidOf<List<String>>(emptyList()) { left, right -> left + right }
 
     describe("Writer with a log dictionary") {
+        val logType = StringMonoid::class.java
+        val ordinary = MonoidOf.from(logType)
+        val reversed = MonoidOf(StringMonoid()) { a, b -> StringMonoid(b.value + a.value) }
+        val classFunctor = object : WriterFunctor<StringMonoid> {
+            override val type = logType
+        }
+
+        it("preserves the source dictionary through both functor instances") {
+            val source = Writer.writer(reversed, Pair(1, StringMonoid("a")))
+            val next = { value: Int -> Writer.writer(ordinary, Pair(value, StringMonoid("b"))) }
+
+            listOf(classFunctor, Writer.instance(ordinary)).forEach { functor ->
+                val mapped = Writer.narrow(functor.fmap({ it }, source))
+
+                (mapped bind next).run shouldBe Pair(1, StringMonoid("ba"))
+                mapped.logMonoid shouldBe reversed
+                shouldThrow<IllegalStateException> { mapped.type }
+            }
+        }
+
+        it("keeps the source log class when mapping through a dictionary") {
+            val source = Writer.writer(logType, Pair(1, StringMonoid("a")))
+            val mapped = Writer.narrow(Writer.instance(reversed).fmap(Int::toString, source))
+
+            mapped.type shouldBe logType
+            mapped.logMonoid shouldBe source.logMonoid
+        }
+
         it("combines typed logs in sequencing order") {
             val start = Writer(logs, Pair(1, listOf("start")))
             val result = start bind { value -> Writer.writer(logs, Pair(value + 1, listOf("finish"))) }
@@ -35,7 +63,6 @@ class WriterDictionaryTest : DescribeSpec({
         }
 
         it("exposes the log class and dictionary when created with a class") {
-            val logType = StringMonoid::class.java
             val program = Writer.fx(logType) {
                 Writer.tell(logType, StringMonoid("start")).bind()
                 42

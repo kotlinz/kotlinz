@@ -180,6 +180,25 @@ class ListZipperTest : DescribeSpec({
                 if (edited.index == edited.size - 1) edited else (edited.right() as Maybe.Just).value
             }
 
+        it("should convert dense edits and pending focus changes without altering saved positions") {
+            val values = List(513) { index -> if (index % 3 == 0) null else index }
+            val original = ListZipper.fromList(List<Int?>(values.size) { -1 })!!
+            val positions = editPositions(original, values)
+            val middle = values.size / 2
+            val edited = positions.last()
+
+            fun assertConversions(zipper: ListZipper<Int?>, expected: List<Int?>) {
+                zipper.toList() shouldBe expected
+                zipper.toNonEmptyList().toList() shouldBe expected
+            }
+
+            assertConversions(edited.moveTo(middle).set(null), values.toMutableList().apply { set(middle, null) })
+            assertConversions(edited.start().set(42), listOf(42) + values.drop(1))
+            assertConversions(edited, values)
+            assertConversions(positions[middle], values.take(middle) + List(values.size - middle) { -1 })
+            assertConversions(original, List(values.size) { -1 })
+        }
+
         context("as Functor") {
             it("should satisfy laws") { FunctorLaw(object : ListZipperFunctor {}).assertSatisfyingFunctorLaw(z, { it + 1 }, { it * 2 }) }
             it("should keep the focus position") { (z fmap { it * 2 }) shouldBe ListZipper(listOf(2, 4), 6, listOf(8, 10)) }
@@ -336,6 +355,23 @@ class ListZipperTest : DescribeSpec({
             it("should traverse keeping the focus position") {
                 z.traverse(maybe, positive) shouldBe Maybe.Just(z)
                 z.set(-1).traverse1(maybe, positive) shouldBe Maybe.None()
+            }
+            it("should visit dense edits and the pending focus from right to left in both traversals") {
+                val values = listOf(null, 1, 2, 3, null, 5, 6)
+                val original = ListZipper.fromList(List<Int?>(values.size) { -1 })!!
+                val edited = editPositions(original, values).last().moveTo(3).set(42)
+                val visited = mutableListOf<Int?>()
+                val visit = { value: Int? ->
+                    visited.add(value)
+                    Maybe.Just(value)
+                }
+                val expected = listOf(6, 5, null, 42, 2, 1, null)
+
+                edited.traverse(maybe, visit) shouldBe Maybe.Just(edited)
+                visited shouldBe expected
+                visited.clear()
+                edited.traverse1(maybe, visit) shouldBe Maybe.Just(edited)
+                visited shouldBe expected
             }
             val zipper = ListZipper.of(1, 2, 3).moveTo(1)
             val io = object : IOMonad {}

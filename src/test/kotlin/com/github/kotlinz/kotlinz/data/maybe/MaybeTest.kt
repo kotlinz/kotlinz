@@ -3,9 +3,20 @@ package com.github.kotlinz.kotlinz.data.maybe
 import com.github.kotlinz.kotlinz.law.MonadLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.lang.reflect.Modifier
 
 class MaybeTest : DescribeSpec({
     describe("Maybe") {
+        it("should store only the payload on Maybe values") {
+            fun instanceFields(type: Class<*>) = type.declaredFields
+                .filterNot { Modifier.isStatic(it.modifiers) }
+                .map { it.name }
+
+            instanceFields(Maybe::class.java) shouldBe emptyList<String>()
+            instanceFields(Maybe.None::class.java) shouldBe emptyList<String>()
+            instanceFields(Maybe.Just::class.java) shouldBe listOf("value")
+        }
+
         context("as Monad") {
             val law = MonadLaw(object : MaybeMonad {})
 
