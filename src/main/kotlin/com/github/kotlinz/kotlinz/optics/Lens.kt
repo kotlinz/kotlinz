@@ -69,11 +69,17 @@ fun <A, B, C> Lens.Companion.second(): Lens<Pair<C, A>, Pair<C, B>, A, B> = obje
  * Focuses on the entry at [key]. A missing key is [Maybe.None], while a present key is [Maybe.Just],
  * even when its value is null. Setting [Maybe.Just] inserts or replaces the entry, and setting
  * [Maybe.None] removes it. Updates preserve the comparator of a [SortedMap] and the reference
- * equality of keys in an [IdentityHashMap].
+ * equality of keys in an [IdentityHashMap]. Reads scan [LinkedHashMap] entries to preserve access order.
  */
 fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe<V>> =
   Lens(
-    get = { map -> if (map.containsKey(key)) Maybe.Just(map.getValue(key)) else Maybe.None() },
+    get = { map ->
+      when {
+        !map.containsKey(key) -> Maybe.None()
+        map is LinkedHashMap<K, V> -> Maybe.Just(map.entries.first { key == it.key }.value)
+        else -> Maybe.Just(map.getValue(key))
+      }
+    },
     set = { map, entry ->
       val copy = when (map) {
         is SortedMap<K, V> -> TreeMap(map)
