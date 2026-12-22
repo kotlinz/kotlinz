@@ -12,7 +12,6 @@ interface WriterTMonadReader<F, W: Monoid<*, W>, R> : MonadReader<K2<WriterT.T, 
 
     override fun ask(): WriterT<F, W, R> = lift(monad.ask())
 
-    override fun <A> local(f: (R) -> R, v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, A> {
-        return WriterT(monad, type, monad.local(f, WriterT.narrow(v).run))
-    }
+    override fun <A> local(f: (R) -> R, v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, A> =
+        WriterT.narrow(v).local(monad, f)
 }

@@ -17,7 +17,10 @@ class ReaderMonadReaderTest : DescribeSpec({
 
         context("with primitives") {
             it("should ask the environment") {
-                Reader.ask<Int>().run(42) shouldBe 42
+                val expected = monad.ask().run(42)
+                expected shouldBe 42
+                Reader.ask<Int>().run(42) shouldBe expected
+                ask<Int>().run(42) shouldBe expected
             }
 
             it("should project the environment with reader") {
@@ -25,7 +28,25 @@ class ReaderMonadReaderTest : DescribeSpec({
             }
 
             it("should modify the environment with local") {
-                monad.local({ it * 2 }, Reader.ask<Int>()).run(21) shouldBe 42
+                val read = Reader.reader<Int, String> { "value=$it" }
+                val double: (Int) -> Int = { it * 2 }
+                val expected = monad.local(double, read).run(21)
+                expected shouldBe "value=42"
+                read.local(double).run(21) shouldBe expected
+            }
+
+            it("should transform the environment once per run of local") {
+                var calls = 0
+                val scoped = Reader.ask<Int>().local {
+                    calls++
+                    it + 1
+                }
+
+                calls shouldBe 0
+                scoped.run(3) shouldBe 4
+                calls shouldBe 1
+                scoped.run(5) shouldBe 6
+                calls shouldBe 2
             }
 
             it("should scope the modified environment to the wrapped computation") {

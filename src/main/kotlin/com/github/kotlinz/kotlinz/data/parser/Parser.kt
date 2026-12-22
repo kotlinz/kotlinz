@@ -386,9 +386,7 @@ class Parser<A> private constructor(
    * At most eight [parse] or [parseAll] calls may be active on the same thread.
    * Further calls return [ParseResult.DepthLimitExceeded] at offset zero of their input.
    */
-  fun parse(input: String): ParseResult<A> = withParseDepth {
-    withFreshDeferredDepth { run(input, 0) }
-  }
+  fun parse(input: String): ParseResult<A> = ParseDepth.parse { run(input, 0) }
 
   /**
    * Runs with the given nonnegative [workLimit], also charging any enclosing budgets.

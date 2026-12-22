@@ -44,7 +44,7 @@ class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.
     /** Creates a map from [head] and further [tail] entries; later entries win on duplicate keys. */
     fun <K, V> of(head: Pair<K, V>, vararg tail: Pair<K, V>): NonEmptyMap<K, V> = NonEmptyMap(linkedMapOf(head, *tail))
     /**
-     * Copies [map] in iteration order, returning `null` if it is empty.
+     * Copies [map] in iteration order using structural key equality, returning `null` if empty.
      *
      * @throws IllegalArgumentException if distinct source keys compare equal in the [LinkedHashMap] snapshot.
      */
@@ -129,8 +129,8 @@ class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.
 /** Creates a [NonEmptyMap] from [head] and further [tail] entries. */
 fun <K, V> nonEmptyMapOf(head: Pair<K, V>, vararg tail: Pair<K, V>): NonEmptyMap<K, V> = NonEmptyMap.of(head, *tail)
 /**
- * Takes a snapshot in iteration order via [NonEmptyMap.fromMap], or returns `null` for an empty map.
+ * Takes a snapshot in iteration order via [NonEmptyMap.fromMap], returning `null` if empty.
  *
- * @throws IllegalArgumentException if distinct source keys compare equal in the snapshot.
+ * @throws IllegalArgumentException if distinct source keys compare equal in the [LinkedHashMap] snapshot.
  */
 fun <K, V> Map<K, V>.toNonEmptyMapOrNull(): NonEmptyMap<K, V>? = NonEmptyMap.fromMap(this)

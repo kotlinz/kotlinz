@@ -36,6 +36,41 @@ class TryTest : DescribeSpec({
             }
         }
 
+        context("lifting functions") {
+            it("should capture exceptions thrown by a unary function") {
+                val parse = { input: String -> input.toInt() }
+                val invalid = Try.Success("invalid")
+
+                Try.liftA(parse)(invalid).shouldBeInstanceOf<Try.Failure<Int>>().error.shouldBeInstanceOf<NumberFormatException>()
+                Try.liftM(parse)(invalid).shouldBeInstanceOf<Try.Failure<Int>>().error.shouldBeInstanceOf<NumberFormatException>()
+            }
+
+            it("should preserve argument order when combining successes") {
+                val first = Try.Success(7)
+                val second = Try.Success(2)
+                val third = Try.Success(3)
+                val digits = { x: Int, y: Int, z: Int -> "$x$y$z" }
+
+                Try.liftM2 { x: Int, y: Int -> x - y }(first, second) shouldBe Try.Success(5)
+                Try.liftA3(digits)(first, second, third) shouldBe Try.Success("723")
+                Try.liftM3(digits)(first, second, third) shouldBe Try.Success("723")
+            }
+
+            it("should keep the first failure and skip the ternary function") {
+                val first = IllegalArgumentException("first")
+                val second = IllegalStateException("second")
+                var calls = 0
+                val add = { x: Int, y: Int, z: Int ->
+                    calls++
+                    x + y + z
+                }
+
+                Try.liftA3(add)(Try.Success(1), Try.Failure(first), Try.Failure(second)) shouldBe Try.Failure<Int>(first)
+                Try.liftM3(add)(Try.Success(1), Try.Failure(first), Try.Failure(second)) shouldBe Try.Failure<Int>(first)
+                calls shouldBe 0
+            }
+        }
+
         context("applicative composition") {
             it("should combine two successful values in argument order") {
                 val subtract = Try.liftA2 { left: Int, right: Int -> left - right }
@@ -192,7 +227,7 @@ class TryTest : DescribeSpec({
 
         context("bind") {
             it("should catch an exception thrown by the function") {
-                val result = Try.pure(1) bind { x: Int -> Try.pure(x / 0) }
+                val result = Try.pure(0) bind { x: Int -> Try.pure(1 / x) }
                 (result is Try.Failure).shouldBeTrue()
             }
         }

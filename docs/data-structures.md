@@ -24,8 +24,12 @@ and `Filterable` / `Witherable` in [Align and Filterable](type-classes/align-fil
 A lazy, possibly infinite list whose cells are computed on demand. Successful cell evaluations are memoized.
 If evaluation throws an exception, the next access that needs the cell retries the evaluation. `fmap`, `bind`, `filter`,
 `take`, `zip` and friends are lazy; operations that must see every element (`foldl`, `traverse`, `toList`,
-`equals`, `hashCode`) only terminate on finite lists. `toString` never forces evaluation: unevaluated cells print
-as `?`.
+`hashCode`) only terminate on finite lists. `toString` never forces evaluation: unevaluated cells print as `?`.
+
+`equals` returns `false` at the first unequal pair of elements or when one list ends before the other.
+It returns `true` when both lists end together or when both reach the same tail by reference. This makes
+self-comparison immediate, even for infinite lists. Comparing two independent infinite lists with equal
+elements may run forever.
 
 Builders: `LazyList.empty()`, `LazyList.cons(head) { tail }`, `LazyList.defer { ... }`, `lazyListOf(...)`,
 `List.toLazyList()`, `LazyList.iterate(seed, f)`, `LazyList.repeat(value)` and `LazyList.unfold(seed, f)`.
@@ -38,6 +42,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 
 val naturals = LazyList.iterate(0) { it + 1 }
 
+check(LazyList.repeat(1) != LazyList.repeat(2))
 check((naturals fmap { it * it }).take(4).toList() == listOf(0, 1, 4, 9))
 check(naturals.filter { it % 3 == 0 }.drop(1).head() == Maybe.Just(3))
 check(naturals.takeWhile { it < 3 }.toList() == listOf(0, 1, 2))
@@ -188,10 +193,10 @@ instances act on the values with the keys fixed (`Functor<K1<NonEmptyMap.T, K>>`
 union; there is no `Zip` / `Align`, because a key intersection may be empty. `union` combines the values of
 shared keys, keeping this map's keys first.
 
-`NonEmptyMap.fromMap` and `Map.toNonEmptyMapOrNull()` return `null` for an empty map. Otherwise, they copy
-the entries in iteration order so later changes to the source map do not affect the snapshot. If distinct
-source keys compare equal in the destination `LinkedHashMap`, as can happen with an `IdentityHashMap`,
-both functions throw `IllegalArgumentException`.
+`NonEmptyMap.fromMap(map)` and `map.toNonEmptyMapOrNull()` return `null` for an empty map. Otherwise,
+they copy the entries in iteration order, so later changes to the source map do not affect the snapshot.
+If distinct source keys are equal under structural equality, as can happen with an `IdentityHashMap`,
+both conversions throw `IllegalArgumentException` to avoid losing an entry.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.ior.Ior

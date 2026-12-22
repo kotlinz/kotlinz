@@ -20,9 +20,20 @@ and `fx` on their companions. The `LogicT` companion helpers take a base monad. 
 
 ## IO
 
-`IO { ... }` suspends a computation; nothing happens until `unsafeRun()`, and every run re-executes the effect.
-Exceptions are surfaced through `MonadError<Throwable>` (`handleError`, `handleErrorWith`, `attempt`). See
-[Data types](data-types.md#io) for the basics.
+[`IO { ... }`](data-types.md#io) suspends a computation; nothing happens until `unsafeRun()`, and every run re-executes the effect.
+Without a handler, `unsafeRun()` rethrows the failure. The `MonadError<Throwable>` helpers catch any
+`Throwable` from the effect, including `Error`. Like the effect itself, recovery runs only when you call
+`unsafeRun()`.
+
+- Use `handleError` to supply a fallback value or `handleErrorWith` to run a fallback `IO`.
+- Use `attempt()` to get an `IO<Either<Throwable, A>>` that returns `Left` on failure and `Right` on success.
+
+If the fallback also fails, the same handler does not run again. To capture that failure, call
+`attempt()` on the result of `handleErrorWith`, as in `(primary handleErrorWith { backup }).attempt()`.
+
+`unsafeRun()` evaluates `fmap`, `bind`, `join`, `ap` and error handlers iteratively, keeping pending work on
+an explicit stack. Deep chains of these operations are stack-safe. Recursion inside a thunk or callback,
+including nested calls to `unsafeRun()`, still uses the JVM stack.
 
 `MonadIO<T>` is the class of monads that can embed an `IO` with `liftIO`. `IOMonadIO` provides this instance for
 `IO`. Transformers with [`MonadIO` support](transformers.md#monadtrans-mfunctor-and-monadio) provide an instance
@@ -47,11 +58,17 @@ check(IO.raiseError<Int>(IllegalStateException("boom")).attempt().unsafeRun() is
 
 ## Resource
 
-`Resource<A>` pairs an acquisition with its release. `Resource.make(acquire, release)` builds one from an `IO` and a
-release function, and `use(f)` acquires the value, runs `f`, and **always** releases it, even when `f` throws.
-Resources composed with `bind` (or `fx`) are acquired in order and released in reverse order. If acquiring a later
-resource fails, the earlier ones are still released; if a release fails after another failure, its exception is
-attached to the original one as suppressed. `Resource.liftIO` embeds an `IO` that needs no release.
+`Resource.make(acquire, release)` pairs an acquisition `IO` with a release function. `Resource.liftIO` embeds
+an `IO` that needs no release. Prefer `use(f)` for automatic cleanup. Running the returned `IO` acquires the
+value, runs `f` and its resulting `IO`, then releases the value even if either step throws.
+
+For manual cleanup, `resource.allocate.unsafeRun()` returns a `Pair<A, IO<Unit>>`. After a successful
+acquisition, the caller must run the second element (`release.unsafeRun()`) when finished with the value.
+
+Resources composed with `bind` or `fx` are acquired in order and released in reverse order. If acquisition
+fails, both `use` and `allocate` release the resources already acquired. Cleanup continues even if a release
+throws. The acquisition or use failure remains primary, with release failures attached as suppressed
+exceptions. If only cleanup fails, the first release failure is primary.
 Both `use` and `allocate` evaluate deep chains of `bind`, `fmap` and `ap` with bounded JVM stack use.
 
 ```kotlin
@@ -133,10 +150,16 @@ Each parse allows up to `Parser.defaultWorkLimit` (1,000,000) work units across 
 Each parser invocation costs one unit. `Parser.string` also charges one unit per character
 comparison, including the comparison that detects a mismatch. An empty literal or one that
 cannot fit in the remaining input uses only its invocation unit.
-Pass `workLimit` to `parse` or `parseAll` to set a different limit for that run. Explicit limits also
-apply to nested parses, whose work counts toward every enclosing budget. Nested calls without
-an explicit limit share the active budget. If the next invocation or comparison would exceed a
-limit, the parse returns `ParseResult.WorkLimitExceeded(position, limit)` immediately, including
+
+For example, `Parser.string("let").parse("let", workLimit = 4)` succeeds with one invocation and
+three comparisons. With `workLimit = 3`, it returns `ParseResult.WorkLimitExceeded(2, 3)` before
+comparing the `t`. Allow extra work for `parseAll`, which runs `this keepLeft eof()` to check for trailing input.
+
+Pass a nonnegative `workLimit` to `parse` or `parseAll`. A negative limit throws `IllegalArgumentException`
+before parsing starts. Explicit limits also apply to nested parses, whose work counts toward every
+enclosing budget. Nested calls without an explicit limit share the active budget.
+If the next invocation or comparison would exceed a limit, the parse returns
+`ParseResult.WorkLimitExceeded(position, limit)` immediately, including
 inside alternatives and repetitions. The position is the offset of the invocation or comparison.
 
 The parser's `Alternative` identity and associativity laws compare parse results for the same input
@@ -185,7 +208,8 @@ The next deferred call returns `ParseResult.DepthLimitExceeded(position, 64)` at
 The same outcome reports limits on active `parse` and `parseAll` calls (8) and active `fx` evaluations (96).
 Alternatives and repetitions propagate depth exhaustion immediately.
 If you hit this limit, reduce the input's nesting or express repeated grammar elements with
-`Parser.many` where applicable. Increasing `workLimit` only changes the invocation budget.
+`Parser.many` where applicable. Increasing `workLimit` allows more parser invocations and character
+comparisons but leaves all three depth limits unchanged.
 
 The example below uses `fx` because a parser yields at most one result per run:
 
@@ -299,7 +323,7 @@ re-runs for every result.
 
 ## Limitations
 
-- `IO` and `LogicT` are not stack-safe for very deep `bind` chains.
-- `IO` has no concurrency, cancellation or asynchronous boundaries; it is a synchronous thunk.
+- `LogicT` is not stack-safe for very deep `bind` chains.
+- `IO` has no concurrency, cancellation or asynchronous boundaries. It runs synchronously.
 - `Ref` operations are atomic individually, but a sequence of them is not a transaction.
 - `Gen` has no shrinking; it is a generator, not a property-testing framework.

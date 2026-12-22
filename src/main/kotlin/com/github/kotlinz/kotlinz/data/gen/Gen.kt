@@ -17,7 +17,7 @@ import com.github.kotlinz.kotlinz.syntax.runFx
  * ```kotlin
  * val point = Gen.fx { Pair(Gen.choose(0, 9).bind(), Gen.boolean().bind()) }
  * point.sample(42L) == point.sample(42L) // true
- * Gen.listOf(3, Gen.oneOf(Gen.pure("a"), Gen.pure("b"))).sample(1L) // e.g. [b, a, a]
+ * Gen.listOf(3, Gen.oneOf(Gen.pure("a"), Gen.pure("b"))).sample(1L) // [b, b, a]
  * ```
  *
  * @property state the underlying seed-threading computation.

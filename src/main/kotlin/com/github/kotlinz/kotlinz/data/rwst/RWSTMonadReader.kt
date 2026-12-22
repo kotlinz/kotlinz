@@ -8,8 +8,6 @@ import com.github.kotlinz.kotlinz.type.monad.MonadReader
 interface RWSTMonadReader<F, R, W, S> : MonadReader<K4<RWST.T, F, R, W, S>, R>, RWSTMonad<F, R, W, S> {
     override fun ask(): RWST<F, R, W, S, R> = RWST(monad, logMonoid) { r, s -> monad.pure(Triple(r, s, logMonoid.empty)) }
 
-    override fun <A> local(f: (R) -> R, v: K1<K4<RWST.T, F, R, W, S>, A>): RWST<F, R, W, S, A> {
-        val rwst = RWST.narrow(v)
-        return RWST(monad, logMonoid) { r, s -> rwst.run(f(r), s) }
-    }
+    override fun <A> local(f: (R) -> R, v: K1<K4<RWST.T, F, R, W, S>, A>): RWST<F, R, W, S, A> =
+        RWST.narrow(v).local(f)
 }
