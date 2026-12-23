@@ -154,6 +154,23 @@ class GenTest : DescribeSpec({
                 runs shouldBe 3
             }
 
+            it("should resume from the last successful seed after a failed bind on every run") {
+                val gen = Gen.fx {
+                    val first = Gen.long().bind()
+                    val second = try {
+                        Gen.long().fmap<Long> { error("boom") }.bind()
+                    } catch (_: IllegalStateException) {
+                        Gen.long().bind()
+                    }
+                    listOf(first, second)
+                }
+                val seed = Seed(42L)
+                val (first, next) = seed.next()
+                val (second, finalSeed) = next.next()
+
+                repeat(2) { gen.run(seed) shouldBe Pair(listOf(first, second), finalSeed) }
+            }
+
             it("should catch generator exceptions at bind and run the finalizer") {
                 var finalized = false
                 val gen = Gen.fx {
