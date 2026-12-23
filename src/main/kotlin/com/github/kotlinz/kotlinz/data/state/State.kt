@@ -3,7 +3,7 @@ package com.github.kotlinz.kotlinz.data.state
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.runFx
+import com.github.kotlinz.kotlinz.syntax.StateFxScope
 
 /**
  * A stateful computation: a function `S -> Pair<A, S>` that produces a value and a new state.
@@ -36,8 +36,7 @@ class State<S, A>(val run: (S) -> Pair<A, S>): K2<State.T, S, A> {
     private fun <S> monad() = object: StateMonad<S> {}
     /** Builds a State using monad comprehension syntax. */
     fun <S, A> fx(block: suspend MonadScope<K1<T, S>>.() -> A): State<S, A> = State { initial ->
-      val scope = StateFxScope(initial)
-      Pair(scope.runFx(block), scope.state)
+      StateScope(initial).run(block)
     }
 
     // ApplicativeOps
@@ -92,13 +91,6 @@ fun <S> get(): State<S, S> = State.get()
 /** Top-level alias of [State.put]: replaces the state with `s`. */
 fun <S> put(s: S): State<S, Unit> = State.put(s)
 
-private class StateFxScope<S>(initial: S) : MonadScope<K1<State.T, S>> {
-  var state: S = initial
-    private set
-
-  override suspend fun <A> K1<K1<State.T, S>, A>.bind(): A {
-    val (value, nextState) = State.narrow(this).run(state)
-    state = nextState
-    return value
-  }
+private class StateScope<S>(initial: S) : StateFxScope<K1<State.T, S>, S>(initial) {
+  override fun <A> transition(value: K1<K1<State.T, S>, A>) = State.narrow(value).run
 }
