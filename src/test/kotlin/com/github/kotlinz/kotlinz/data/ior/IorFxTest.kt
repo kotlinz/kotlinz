@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.ior
 
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -54,6 +55,33 @@ class IorFxTest : DescribeSpec({
                 }
             }
             result shouldBe Ior.left<String, Int>("stop")
+        }
+
+        it("keeps only warnings before the first Left when the block catches the signal") {
+            val result = Ior.fx(warnings) {
+                Ior.both("first", 1).bind()
+                Ior.both("second", 2).bind()
+                try {
+                    Ior.left<String, Int>("stop").bind()
+                } catch (_: RuntimeException) {
+                    Ior.both("late", 3).bind()
+                }
+            }
+            result shouldBe Ior.left<String, Int>("first;second;stop")
+        }
+
+        it("propagates an exception raised during cleanup after a Left") {
+            val failure = IllegalStateException("cleanup failed")
+            val thrown = shouldThrow<IllegalStateException> {
+                Ior.fx(warnings) {
+                    try {
+                        Ior.left<String, Int>("stop").bind()
+                    } finally {
+                        throw failure
+                    }
+                }
+            }
+            (thrown === failure) shouldBe true
         }
 
         it("runs the finalizer and returns Right when there are no warnings") {

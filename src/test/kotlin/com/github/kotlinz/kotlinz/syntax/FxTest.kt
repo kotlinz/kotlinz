@@ -143,6 +143,27 @@ class FxTest : DescribeSpec({
             (thrown === failure) shouldBe true
         }
 
+        it("should let an outer signal escape a nested scope that has already failed") {
+            var continued = false
+            val result = Either.fx<String, Int> {
+                try {
+                    Either.Left<String, Int>("outer").bind()
+                } catch (outer: RuntimeException) {
+                    Maybe.fx {
+                        try {
+                            Maybe.None<Int>().bind()
+                        } finally {
+                            throw outer
+                        }
+                    }
+                    continued = true
+                    42
+                }
+            }
+            result shouldBe Either.Left<String, Int>("outer")
+            continued shouldBe false
+        }
+
         it("should propagate unrelated exceptions from Maybe and Either blocks") {
             val failure = IllegalArgumentException("invalid input")
             val fromMaybe = shouldThrow<IllegalArgumentException> { Maybe.fx<Int> { throw failure } }
