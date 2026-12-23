@@ -458,6 +458,34 @@ class ChainTest : DescribeSpec({
                 (right == left).shouldBeTrue()
                 values.reads shouldBe 0
             }
+            it("should compare independently doubled elements only once per equality check") {
+                var comparisons = 0
+                class Element {
+                    override fun equals(other: Any?): Boolean {
+                        check(++comparisons <= 2)
+                        return other is Element
+                    }
+                    override fun hashCode(): Int = 0
+                }
+                fun doubled() = (1..30).fold(Chain.one(Element())) { chain, _ -> chain + chain }
+                val left = doubled()
+                val right = doubled()
+
+                (left == right).shouldBeTrue()
+                comparisons shouldBe 1
+                (left == right).shouldBeTrue()
+                comparisons shouldBe 2
+            }
+            it("should reuse differently grouped segments only when both nodes match") {
+                val values = CountingList()
+                val left = values.subList(0, 3).toChain()
+                val right = Chain.one(0) + chainOf(1, 2)
+
+                (left + left == right + right).shouldBeTrue()
+                values.reads shouldBe 3
+                (left + left + left == right + right + chainOf(0, 9, 2)) shouldBe false
+                values.reads shouldBe 8
+            }
             it("should hash and compare deeply nested chains in either direction without recursion") {
                 val appended = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc.append(i) }
                 val prepended = (100_000 downTo 1).fold(Chain.empty<Int>()) { acc, i -> acc.prepend(i) }

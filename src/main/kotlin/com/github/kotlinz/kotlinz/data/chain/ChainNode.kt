@@ -95,12 +95,15 @@ internal class ChainIterator<A>(root: ChainNode<A>): Iterator<A> {
       if (left.size != right.size) return false
       val a = ChainIterator(left)
       val b = ChainIterator(right)
+      val seen = HashSet<Pair<ChainNode<*>, ChainNode<*>>>()
       var remaining = left.size
       while (remaining > 0) {
         val x = a.pendingNode()
         val y = b.pendingNode()
+        // Nodes use identity equality. A pair can recur only after both segments
+        // have been consumed, and any mismatch returns before then.
         when {
-          x != null && x === y -> {
+          x != null && y != null && (x === y || (x.size == y.size && !seen.add(x to y))) -> {
             a.stack.removeLast()
             b.stack.removeLast()
             remaining -= x.size
