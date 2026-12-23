@@ -4,12 +4,15 @@
   "type": "module",
   "scripts": {
     "docs:dev": "vitepress dev docs",
+    "docs:format": "prettier --write \"docs/.vitepress/*.{ts,mts}\"",
+    "docs:format:check": "prettier --check \"docs/.vitepress/*.{ts,mts}\"",
     "docs:typecheck": "tsc -p docs/.vitepress",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "prettier": "3.10.3",
     "typescript": "~7.0.2",
     "vitepress": "^1.6.4"
   },
