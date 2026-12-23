@@ -312,6 +312,49 @@ class ResourceTest : DescribeSpec({
                     log shouldBe listOf("start fx", "acquire a", "acquire b", "recover", "finally", "release a")
                 }
 
+                it("should reacquire an exclusive resource after a failed composite bind during $operation") {
+                    var held = false
+                    val lock = Resource.make(IO { check(!held); held = true }) {
+                        IO { held = false; log += "unlock" }
+                    }
+                    val broken = lock bind { Resource.liftIO(IO<Int> { error("failed") }) }
+                    val program = Resource.fx {
+                        tracked("outer").bind()
+                        try {
+                            broken.bind()
+                        } catch (_: IllegalStateException) {
+                            log += "recover"
+                            lock.bind()
+                            42
+                        }
+                    }
+
+                    run(program) shouldBe 42
+                    held shouldBe false
+                    log shouldBe listOf("acquire outer", "unlock", "recover", "unlock", "release outer")
+                }
+
+                it("should suppress rollback failures in reverse order before recovery during $operation") {
+                    val failure = IllegalStateException("acquire")
+                    val releases = listOf("a", "b").map(::IllegalArgumentException)
+                    val (a, b) = releases.map { error ->
+                        Resource.make(IO.pure(Unit)) { IO { log += "release ${error.message}"; throw error } }
+                    }
+                    val broken = a bind { b } bind { Resource.liftIO(IO<Int> { throw failure }) }
+                    val program = Resource.fx {
+                        try {
+                            broken.bind()
+                        } catch (error: IllegalStateException) {
+                            (error === failure) shouldBe true
+                            error.suppressed.toList() shouldBe releases.asReversed()
+                            42
+                        }
+                    }
+
+                    run(program) shouldBe 42
+                    log shouldBe listOf("release b", "release a")
+                }
+
                 it("should run finally and release in reverse order after an uncaught failure during $operation") {
                     val acquisitionFailure = IllegalStateException("acquire c")
                     val releaseFailure = IllegalArgumentException("release b")
