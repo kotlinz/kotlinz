@@ -173,7 +173,11 @@ check(evaluations == 1)
 ### IO
 
 A suspended side effect. Nothing runs until `unsafeRun()`, and running twice runs the effect twice.
-`Monad`, `MonadError<Throwable>`, `MonadIO`. Like `Eval`, `bind` is not trampolined.
+`Monad`, `MonadError<Throwable>`, `MonadIO`.
+
+[`unsafeRun()`](effects.md#io) uses an explicit stack to evaluate deep chains of `bind` and `fmap`.
+Recursive calls to `unsafeRun()` inside a callback still use the JVM stack.
+
 Define acquisition and release with `Resource.make`, then use `Resource.use` to create an `IO` that
 acquires the resource, runs your effect, and releases the resource. See [Resource](effects.md#resource)
 for examples and [Ref](effects.md#ref) for mutable references.
