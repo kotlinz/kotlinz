@@ -43,15 +43,18 @@ from a clone with full history and tags to test release notes generation locally
 ## Documentation checks
 
 The [guides](docs/README.md) are built with VitePress. Use a Node.js LTS release
-with npm to type-check the VitePress configuration and link plugin, check the
+with npm to check formatting and types in the VitePress configuration and link plugin, check the
 production build, and preview changes locally.
 
 ```sh
 npm ci
+npm run docs:format:check
 npm run docs:typecheck
 npm run docs:build
 npm run docs:dev
 ```
+
+Run `npm run docs:format` to apply Prettier fixes to the VitePress TypeScript files.
 
 To check generated API documentation, run `./gradlew dokkaGeneratePublicationHtml`.
 The output is in `build/dokka/html`. If you change the Pages workflow, run
