@@ -63,8 +63,12 @@ check(evaluated.toString() == "LazyList(0, ?)")
 check(LazyList.fx { lazyListOf(1, 2).bind() * 10 } == lazyListOf(10, 20))
 ```
 
-`LazyList.fx` uses `fxReplay` (multi-shot), like `ListK`. `bind` skips empty inner lists iteratively, so
-filtering-style binds over long or infinite lists do not overflow the stack.
+`LazyList.fx` and `ListK.fx` both replay earlier choices for each branch. `LazyList.fx` uses generic
+`Monad.fxReplay`. For long `ListK` comprehensions, `ListK.fx` uses iterative depth-first replay to avoid
+the recursive stack growth of `Monad.fxReplay` on `ListK`.
+
+`LazyList.bind` skips empty inner lists iteratively, so filtering-style binds over long or infinite
+lists do not overflow the stack.
 
 ## Chain
 

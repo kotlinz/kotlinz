@@ -160,8 +160,9 @@ val pairs = ListK.fx {
 check(pairs == listKOf("1x", "1y", "2x", "2y"))
 ```
 
-`fx` is available on the companions of most monads; multi-shot monads such as `ListK` use `fxReplay`
-automatically. See [fx](docs/fx.md) for the details and caveats.
+Most monads provide `fx` on their companions. Like generic `Monad.fxReplay`, `ListK.fx` reruns the block
+for each choice, replaying earlier values. For long `ListK` comprehensions, use `ListK.fx`. Its iterative
+depth-first replay avoids the recursive stack growth of `Monad.fxReplay` on `ListK`. See [fx](docs/fx.md).
 
 ### Traversable
 

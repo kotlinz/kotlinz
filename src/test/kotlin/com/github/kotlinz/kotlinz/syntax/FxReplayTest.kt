@@ -17,7 +17,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class FxReplayTest : DescribeSpec({
-    describe("fxReplay") {
+    describe("ListK.fx") {
         it("should replay 10,000 singleton ListK binds without overflowing the stack") {
             val one = listKOf(1)
             val result = ListK.fx {
@@ -73,7 +73,9 @@ class FxReplayTest : DescribeSpec({
         it("should keep bound values that are lists themselves") {
             ListK.fx { listKOf(listOf(1, 2), listOf(3)).bind() } shouldBe listKOf(listOf(1, 2), listOf(3))
         }
+    }
 
+    describe("fxReplay") {
         it("should build every combination of NonEmptyList values") {
             val result = NonEmptyList.fx {
                 val a = nonEmptyListOf(1, 2).bind()
