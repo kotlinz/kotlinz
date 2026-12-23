@@ -27,14 +27,14 @@ class ContTest : DescribeSpec({
         }
 
         context("callCC") {
-            it("should escape with the value passed to the continuation") {
-                val c = callCC<Int, Int, Int> { exit -> exit(10) bind { Cont.pure<Int, Int>(it + 100) } }
-                c.eval() shouldBe 10
+            it("should skip the bind and resume the outer continuation") {
+                val c = callCC<String, Int, Unit> { exit -> exit(10) bind { error("Unexpected bind after escape") } }
+                c.run { "result: $it" } shouldBe "result: 10"
             }
 
             it("should continue when the continuation is not called") {
-                val c = callCC<Int, Int, Int> { exit -> Cont.pure(5) }
-                (c fmap { it * 2 }).eval() shouldBe 10
+                val c = callCC<Int, Int, Int> { Cont.pure(5) }
+                c.run { it * 2 } shouldBe 10
             }
         }
     }

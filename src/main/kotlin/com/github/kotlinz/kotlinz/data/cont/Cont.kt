@@ -64,5 +64,5 @@ fun <A> Cont<A, A>.eval(): A = run { it }
 
 /** Call with current continuation: passes [f] an escape function that aborts the rest of the computation with its argument. */
 fun <R, A, B> callCC(f: ((A) -> Cont<R, B>) -> Cont<R, A>): Cont<R, A> {
-  return Cont { k -> f { a -> Cont<R, B> { k(a) } }.run(k) }
+  return object: ContMonadCont<R> {}.callCC<A, B> { exit -> f { a -> Cont.narrow(exit(a)) } }
 }
