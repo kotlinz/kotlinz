@@ -399,6 +399,37 @@ class ChainTest : DescribeSpec({
                 wrapped.hashCode() shouldBe values.hashCode()
                 concatenated.hashCode() shouldBe values.hashCode()
             }
+            it("should hash a repeatedly doubled singleton once per call") {
+                var calls = 0
+                val element = object {
+                    override fun hashCode(): Int {
+                        check(++calls <= 1)
+                        return 1
+                    }
+                }
+                var doubled = Chain.one(element)
+                repeat(30) { doubled += doubled }
+
+                doubled.hashCode()
+                calls shouldBe 1
+            }
+            it("should observe mutable elements in shared segments on each hash call") {
+                val value = mutableListOf(1)
+                val shared = chainOf(value)
+                val chain = shared + Chain.one(mutableListOf(2)) + shared
+
+                chain.hashCode() shouldBe listOf(listOf(1), listOf(2), listOf(1)).hashCode()
+                value.add(3)
+                chain.hashCode() shouldBe listOf(listOf(1, 3), listOf(2), listOf(1, 3)).hashCode()
+            }
+            it("should hash a shared linked list remainder in order across different groupings") {
+                val (_, rest) = (LinkedList(listOf(0, null, 2)).toChain().uncons() as Maybe.Just).value
+                val prefix = chainOf<Int?>(1, 3)
+                val expected = listOf(1, 3, null, 2, null, 2).hashCode()
+
+                ((prefix + rest) + rest).hashCode() shouldBe expected
+                (prefix + (rest + rest)).hashCode() shouldBe expected
+            }
             it("should compare a chain to itself without reading shared elements") {
                 val values = CountingList()
                 val leaf = Chain.fromList(values.subList(0, 2))
@@ -427,10 +458,13 @@ class ChainTest : DescribeSpec({
                 (right == left).shouldBeTrue()
                 values.reads shouldBe 0
             }
-            it("should compare deeply nested chains in either direction without recursion") {
+            it("should hash and compare deeply nested chains in either direction without recursion") {
                 val appended = (1..100_000).fold(Chain.empty<Int>()) { acc, i -> acc.append(i) }
                 val prepended = (100_000 downTo 1).fold(Chain.empty<Int>()) { acc, i -> acc.prepend(i) }
 
+                val expectedHash = (1..100_000).toList().hashCode()
+                appended.hashCode() shouldBe expectedHash
+                prepended.hashCode() shouldBe expectedHash
                 (appended == prepended).shouldBeTrue()
                 (prepended == appended).shouldBeTrue()
             }
