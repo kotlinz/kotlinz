@@ -28,9 +28,14 @@ class ContMonadContTest : DescribeSpec({
             Cont.narrow(safeDiv(monad, 10, 0)).run { it } shouldBe "division by zero"
         }
 
-        it("should resume the outer continuation after escaping") {
-            val block = monad.callCC { exit: (Int) -> K1<K1<Cont.T, Any?>, Int> -> monad.bind({ x: Int -> Cont.pure<Any?, Int>(x + 1000) }, exit(1)) }
-            (block fmap { it + 1 }).run { it } shouldBe 2
+        it("should resume the outer continuation with or without escaping") {
+            val normal = monad.callCC<Int, Unit> { monad.pure(5) }
+            val escaped = monad.callCC<Int, Unit> { exit ->
+                monad.bind({ error("Unexpected bind after escape") }, exit(10))
+            }
+
+            normal.run { "result: $it" } shouldBe "result: 5"
+            escaped.run { "result: $it" } shouldBe "result: 10"
         }
     }
 })
