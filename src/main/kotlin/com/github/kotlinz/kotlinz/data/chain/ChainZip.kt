@@ -16,5 +16,8 @@ interface ChainZip: Zip<Chain.T>, ChainSemialign {
     return Chain.fromList(List(size) { f(leftIterator.next(), rightIterator.next()) })
   }
 
-  override fun <A, B> zip(a: K1<Chain.T, A>, b: K1<Chain.T, B>): Chain<Pair<A, B>> = Chain.narrow(super.zip(a, b))
+  override fun <A, B> zip(a: K1<Chain.T, A>, b: K1<Chain.T, B>): Chain<Pair<A, B>> =
+    combineSegments(Chain.narrow(a), Chain.narrow(b), keepSuffix = false) { left, right ->
+      zipWith(::Pair, left, right)
+    }
 }
