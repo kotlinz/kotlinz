@@ -19,6 +19,7 @@ import com.github.kotlinz.kotlinz.law.TraversableLaw
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 
 class ListZipperTest : DescribeSpec({
     describe("ListZipper") {
@@ -179,6 +180,36 @@ class ListZipperTest : DescribeSpec({
                 val edited = zipper.set(value)
                 if (edited.index == edited.size - 1) edited else (edited.right() as Maybe.Just).value
             }
+
+        context("hashCode") {
+            it("should match fresh zippers and standard list hashes after dense edits") {
+                val values = List(513) { index -> if (index % 3 == 0) null else index }
+                val original = ListZipper.fromList(List<Int?>(values.size) { -1 })!!
+                val edited = editPositions(original, values).last()
+
+                listOf(0, values.size / 2, values.lastIndex).forEach { index ->
+                    val lefts = values.take(index)
+                    val rights = values.drop(index + 1)
+                    val fresh = ListZipper(lefts, values[index], rights)
+                    val moved = edited.moveTo(index)
+
+                    moved shouldBe fresh
+                    moved.hashCode() shouldBe fresh.hashCode()
+                    moved.lefts.hashCode() shouldBe lefts.hashCode()
+                    moved.rights.hashCode() shouldBe rights.hashCode()
+                }
+            }
+            it("should recompute side hashes when elements change") {
+                val element = mutableListOf(1)
+                val zipper = ListZipper.of(element, emptyList<Int>()).end()
+                val before = zipper.hashCode()
+
+                element.add(2)
+
+                zipper.hashCode() shouldBe ListZipper.of(listOf(1, 2), emptyList<Int>()).end().hashCode()
+                zipper.hashCode() shouldNotBe before
+            }
+        }
 
         it("should convert dense edits and pending focus changes without altering saved positions") {
             val values = List(513) { index -> if (index % 3 == 0) null else index }
