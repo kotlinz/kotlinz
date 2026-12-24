@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "docs:dev": "vitepress dev docs",
+    "docs:lint": "oxlint --deny-warnings docs/.vitepress",
     "docs:format": "prettier --write \"docs/.vitepress/*.{ts,mts}\"",
     "docs:format:check": "prettier --check \"docs/.vitepress/*.{ts,mts}\"",
     "docs:typecheck": "tsc -p docs/.vitepress",
@@ -12,6 +13,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "oxlint": "1.99.0",
     "prettier": "3.10.3",
     "typescript": "~7.0.2",
     "vitepress": "^1.6.4"
