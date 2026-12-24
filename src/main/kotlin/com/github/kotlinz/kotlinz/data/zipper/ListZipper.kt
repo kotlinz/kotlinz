@@ -193,6 +193,9 @@ private class ZipperSlice<A>(
   fun <B> mapRange(f: (A) -> B): List<B> =
     fold(ArrayList<B>(size), reversed = false) { result, value -> result.apply { add(f(value)) } }
 
+  override fun hashCode(): Int =
+    fold(1, reversed = false) { hash, value -> 31 * hash + value.hashCode() }
+
   override fun get(index: Int): A {
     if (index !in indices) throw IndexOutOfBoundsException("Index: $index, size: $size")
     return elements[offset + index]
