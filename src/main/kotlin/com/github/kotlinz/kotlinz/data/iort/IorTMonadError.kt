@@ -14,12 +14,13 @@ interface IorTMonadErrorOf<F, A> : MonadError<K2<IorT.T, F, A>, A>, IorTMonadOf<
     override fun <B> raiseError(e: A): IorT<F, A, B> = IorT(monad, semigroup, type, monad.pure(Ior.Left(e)))
 
     override fun <B> handleErrorWith(f: (A) -> K1<K2<IorT.T, F, A>, B>, v: K1<K2<IorT.T, F, A>, B>): IorT<F, A, B> {
+        val source = IorT.narrow(v)
         val run = monad.bind({ ior: Ior<A, B> ->
             when (ior) {
                 is Ior.Left -> IorT.narrow(f(ior.value)).run
                 else -> monad.pure(ior)
             }
-        }, IorT.narrow(v).run)
-        return IorT(monad, semigroup, type, run)
+        }, source.run)
+        return IorT(monad, source.semigroup, source.sourceType, run)
     }
 }
