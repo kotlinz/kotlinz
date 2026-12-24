@@ -28,11 +28,29 @@ class WriterClassMonoidTest : DescribeSpec({
             (writer bind { Writer(logClass, Pair(it + 1, second)) }).run shouldBe Pair(2, combined)
         }
 
-        it("ap combines logs without evaluating the identity") {
-            val function = Writer(logClass, Pair({ n: Int -> n + 1 }, first))
+        it("all ap entry points apply once and combine logs without evaluating the identity") {
+            var calls = 0
+            val increment = { n: Int ->
+                calls++
+                n + 1
+            }
+            val function = Writer(logClass, Pair(increment, first))
             val argument = Writer(logClass, Pair(1, second))
 
-            instance.ap(function, argument).run shouldBe Pair(2, combined)
+            val member = argument ap function
+            calls shouldBe 1
+            member.run shouldBe Pair(2, combined)
+            member.type shouldBe logClass
+
+            val classResult = instance.ap(function, argument)
+            calls shouldBe 2
+            classResult.run shouldBe member.run
+            classResult.type shouldBe logClass
+
+            val dictionary = Writer.instance(argument.logMonoid)
+            val dictionaryResult = Writer.narrow(dictionary.ap(function, argument))
+            calls shouldBe 3
+            dictionaryResult.run shouldBe member.run
         }
 
         it("bind combines logs without evaluating the identity") {
