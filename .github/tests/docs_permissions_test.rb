@@ -29,6 +29,11 @@ unless dokka && !dokka.key?('if') && !build.key?('if')
   abort 'The docs build must run Dokka on pull requests.'
 end
 
+lint = build.fetch('steps').find { |step| step['run'] == 'npm run docs:lint' }
+unless lint && !lint.key?('if') && !lint['continue-on-error']
+  abort 'The docs build must enforce lint on pull requests.'
+end
+
 unless deploy['if'] == "github.event_name != 'pull_request'"
   abort 'The docs deploy job must exclude pull requests.'
 end
