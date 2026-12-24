@@ -20,5 +20,8 @@ interface ChainSemialign: Semialign<Chain.T>, ChainFunctor {
     })
   }
 
-  override fun <A, B> align(a: K1<Chain.T, A>, b: K1<Chain.T, B>): Chain<Ior<A, B>> = Chain.narrow(super.align(a, b))
+  override fun <A, B> align(a: K1<Chain.T, A>, b: K1<Chain.T, B>): Chain<Ior<A, B>> =
+    combineSegments(Chain.narrow(a), Chain.narrow(b), keepSuffix = true) { left, right ->
+      alignWith({ it }, left, right)
+    }
 }
