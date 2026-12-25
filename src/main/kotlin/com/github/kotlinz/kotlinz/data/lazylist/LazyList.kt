@@ -78,7 +78,11 @@ class LazyList<A> private constructor(
     /** The infinite list `seed, f(seed), f(f(seed)), ...`. */
     fun <A> iterate(seed: A, f: (A) -> A): LazyList<A> = cons(seed) { iterate(f(seed), f) }
     /** The infinite list repeating [value]. */
-    fun <A> repeat(value: A): LazyList<A> = iterate(value) { it }
+    fun <A> repeat(value: A): LazyList<A> {
+      lateinit var list: LazyList<A>
+      list = of { Cell.Cons(value, list) }
+      return list
+    }
     /** Builds a list from [seed], stopping when [f] returns [Maybe.None]. */
     fun <S, A> unfold(seed: S, f: (S) -> Maybe<Pair<A, S>>): LazyList<A> = of {
       when (val next = f(seed)) {
