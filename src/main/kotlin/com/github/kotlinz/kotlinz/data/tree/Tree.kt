@@ -127,7 +127,7 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
   // Comonad
   /** Returns the [root]. */
   fun extract(): A = comonad.extract(this)
-  /** Replaces every node with the subtree rooted at it. */
+  /** Replaces every node with its original subtree, preserving shared references. */
   fun duplicate(): Tree<K1<T, A>> = comonad.duplicate(this)
   /** Applies [f] to the subtree rooted at every node. */
   fun <B> extend(f: (K1<T, A>) -> B): Tree<B> = comonad.extend(f, this)

@@ -107,6 +107,30 @@ class TreeTest : DescribeSpec({
             it("should satisfy associativity") { law.associativity(t, f, g).shouldBeTrue() }
             it("should graft trees") { (tree(1, Tree.leaf(2)) bind f) shouldBe tree(1, Tree.leaf(10), tree(2, Tree.leaf(20))) }
             it("should flatten with join") { Tree.join(Tree.leaf(tree(1, Tree.leaf(2)))) shouldBe tree(1, Tree.leaf(2)) }
+            it("should preserve shared children at every level when joining") {
+                val inner: K1<Tree.T, Int> = Tree.leaf(1)
+                val outer = (1..24).fold(Tree.leaf(inner)) { child, _ -> tree(inner, child, child) }
+
+                var joined = Tree.join(outer)
+                joined.size() shouldBe 33_554_431
+                repeat(24) {
+                    joined.children.size shouldBe 2
+                    (joined.children[0] === joined.children[1]).shouldBeTrue()
+                    joined = joined.children[0]
+                }
+                joined shouldBe Tree.leaf(1)
+            }
+            it("should graft inner children first and reuse shared descendants across branches") {
+                val shared = Tree.leaf<K1<Tree.T, Int>>(Tree.leaf(5))
+                val left = tree(Tree.leaf(3), shared)
+                val right = tree(Tree.leaf(4), shared)
+                val outer = tree(tree(1, Tree.leaf(2)), left, right, left.copy())
+
+                val joined = Tree.join(outer)
+                joined.flatten() shouldBe listOf(1, 2, 3, 5, 4, 5, 3, 5)
+                (joined.children[1] !== joined.children[3]).shouldBeTrue()
+                (joined.children[1].children.single() === joined.children[2].children.single()).shouldBeTrue()
+            }
             it("should replay fx for every node") {
                 Tree.fx { tree(1, Tree.leaf(2)).bind() * 10 } shouldBe tree(10, Tree.leaf(20))
             }

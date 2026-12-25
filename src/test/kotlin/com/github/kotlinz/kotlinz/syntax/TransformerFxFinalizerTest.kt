@@ -9,6 +9,7 @@ import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.iort.IorT
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.data.maybet.MaybeT
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
@@ -54,24 +55,56 @@ class TransformerFxFinalizerTest : DescribeSpec({
             } shouldBe failure
         }
 
+        it("accumulates IorT warnings from successful finalizers") {
+            val result = IorT.fx(identity, warnings) {
+                try {
+                    IorT.both(identity, warnings, "before", 1).bind()
+                } finally {
+                    IorT.both(identity, warnings, "cleanup", Unit).bind()
+                }
+            }
+            result.run shouldBe Identity(Ior.Both("before;cleanup", 1))
+        }
+
         it("retains class-backed IorT warnings when unwinding") {
             val events = mutableListOf<String>()
             val result = IorT.fx(identity, type) {
                 IorT.both(identity, type, StringMonoid("warn;"), Unit).bind()
-                events.record { IorT.raiseError<Identity.T, StringMonoid, Int>(identity, type, StringMonoid("stop")).bind() }
+                try {
+                    events.record { IorT.raiseError<Identity.T, StringMonoid, Int>(identity, type, StringMonoid("stop")).bind() }
+                } finally {
+                    events.add(IorT.both(identity, type, StringMonoid("cleanup;"), "cleanup").bind())
+                }
             }
             result.run shouldBe Identity(Ior.Left<StringMonoid, Int>(StringMonoid("warn;stop")))
-            events shouldBe listOf("inner", "outer")
+            events shouldBe listOf("inner", "outer", "cleanup")
         }
 
         it("retains dictionary-backed IorT warnings when unwinding") {
             val events = mutableListOf<String>()
             val result = IorT.fx(identity, warnings) {
-                IorT.both(identity, warnings, "warn", Unit).bind()
-                events.record { IorT.raiseError<Identity.T, String, Int>(identity, warnings, "stop").bind() }
+                IorT.both(identity, warnings, "before", Unit).bind()
+                try {
+                    events.record { IorT.raiseError<Identity.T, String, Int>(identity, warnings, "stop").bind() }
+                } finally {
+                    events.add(IorT.both(identity, warnings, "cleanup", "cleanup").bind())
+                }
             }
-            result.run shouldBe Identity(Ior.Left<String, Int>("warn;stop"))
-            events shouldBe listOf("inner", "outer")
+            result.run shouldBe Identity(Ior.Left<String, Int>("before;stop"))
+            events shouldBe listOf("inner", "outer", "cleanup")
+        }
+    }
+
+    describe("fx over Maybe") {
+        it("leaves the block suspended when the base monad skips its callback") {
+            val maybe = object : MaybeMonad {}
+            val events = mutableListOf<String>()
+            val result = MaybeT.fx(maybe) {
+                events.add("started")
+                events.record { MaybeT.lift(maybe, Maybe.None<Int>()).bind() }
+            }
+            result.run shouldBe Maybe.None<Maybe<Int>>()
+            events shouldBe listOf("started")
         }
     }
 
@@ -99,10 +132,18 @@ class TransformerFxFinalizerTest : DescribeSpec({
         it("defers cleanup and accumulates warnings independently on each run of IorT") {
             val events = mutableListOf<String>()
             val program = IorT.fx(io, warnings) {
-                IorT.both(io, warnings, "warn", Unit).bind()
-                events.record { IorT.raiseError<IO.T, String, Int>(io, warnings, "stop").bind() }
+                IorT.both(io, warnings, "first", Unit).bind()
+                IorT.both(io, warnings, "second", Unit).bind()
+                try {
+                    events.record { IorT.raiseError<IO.T, String, Int>(io, warnings, "stop").bind() }
+                } finally {
+                    IorT(io, warnings, IO {
+                        events.add("cleanup")
+                        Ior.both("cleanup", Unit)
+                    }).bind()
+                }
             }
-            events.checkRuns(IO.narrow(program.run), Ior.Left<String, Int>("warn;stop"))
+            events.checkRuns(IO.narrow(program.run), Ior.Left<String, Int>("first;second;stop"), listOf("inner", "outer", "cleanup"))
         }
     }
 })

@@ -82,6 +82,42 @@ class IorTTest : DescribeSpec({
         }
 
         context("as MonadError") {
+            val reverse = SemigroupOf<StringMonoid> { a, b -> StringMonoid(b.value + a.value) }
+            val errors = object : IorTMonadErrorOf<Identity.T, StringMonoid> {
+                override val monad = identity
+                override val semigroup = reverse
+            }
+            val next = IorT.both(identity, type, w("b"), 2)
+
+            it("keeps the source warning dictionary through recovery and attempt") {
+                val source = IorT.both(identity, reverse, w("a"), 1)
+                val handled = id.handleErrorWith({ error("unexpected recovery") }, source)
+
+                listOf(handled, IorT.narrow(id.attempt(source))).forEach { result ->
+                    (result bind { next }).run shouldBe Identity(Ior.Both(w("ba"), 2))
+                    result.semigroup shouldBe reverse
+                    shouldThrow<IllegalStateException> { result.type }
+                }
+            }
+
+            it("keeps the source warning class through recovery and attempt") {
+                val source = IorT.both(identity, type, w("a"), 1)
+                val handled = errors.handleErrorWith({ error("unexpected recovery") }, source)
+
+                listOf(handled, IorT.narrow(errors.attempt(source))).forEach { result ->
+                    (result bind { next }).run shouldBe Identity(Ior.Both(w("ab"), 2))
+                    result.type shouldBe type
+                }
+            }
+
+            it("recovers a Left with the handler's warnings and the source combination order") {
+                val source = IorT.left<Identity.T, StringMonoid, Int>(identity, reverse, w("error"))
+                val recovered = id.handleErrorWith({ IorT.both(identity, type, w("handled"), it.value.length) }, source)
+
+                recovered.run shouldBe Identity(Ior.Both(w("handled"), 5))
+                (recovered bind { next }).run shouldBe Identity(Ior.Both(w("bhandled"), 2))
+            }
+
             it("should satisfy laws") { MonadErrorLaw(id, observe).assertSatisfyingMonadErrorLaw(w("e"), 1) }
         }
 

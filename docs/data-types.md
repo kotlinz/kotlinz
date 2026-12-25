@@ -173,7 +173,11 @@ check(evaluations == 1)
 ### IO
 
 A suspended side effect. Nothing runs until `unsafeRun()`, and running twice runs the effect twice.
-`Monad`, `MonadError<Throwable>`, `MonadIO`. Like `Eval`, `bind` is not trampolined.
+`Monad`, `MonadError<Throwable>`, `MonadIO`.
+
+[`unsafeRun()`](effects.md#io) uses an explicit stack to evaluate deep chains of `bind` and `fmap`.
+Recursive calls to `unsafeRun()` inside a callback still use the JVM stack.
+
 Define acquisition and release with `Resource.make`, then use `Resource.use` to create an `IO` that
 acquires the resource, runs your effect, and releases the resource. See [Resource](effects.md#resource)
 for examples and [Ref](effects.md#ref) for mutable references.
@@ -351,7 +355,12 @@ check(pair.run { (x, y) -> x - y } == Pair(3, 1))
 ### ListK
 
 A wrapper around `List<A>` (`ListK(list)`, `listKOf(...)`, `list.toListK()`; the list is in `.value`). `Monad`,
-`Traversable`, `Alternative`, `MonadPlus`, `MonadZip`, `Filterable` / `Witherable` and `Align` / `Zip`. Its `fx` uses `fxReplay` (see [fx](fx.md)).
+`Traversable`, `Alternative`, `MonadPlus`, `MonadZip`, `Filterable` / `Witherable` and `Align` / `Zip`.
+
+`ListK.fx` and generic `Monad.fxReplay` both rerun the block for each choice, replaying previously bound
+values. `ListK.fx` uses iterative depth-first replay, keeping pending branches on an explicit stack.
+With `ListKMonad`, `Monad.fxReplay` recurses at each new bind, so even a long sequence of singleton
+binds can overflow the JVM call stack. Use `ListK.fx` for long comprehensions (see [fx](fx.md)).
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.listKOf

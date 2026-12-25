@@ -54,7 +54,21 @@ data class Person(val name: String)
 
 class PersonLensesKt
 
+@GenerateLenses
+data class Domain(val com: String)
+
+@GenerateLenses
+data class AliasConflict(val KotlinzLens: String)
+
 class GeneratedLensTest : FunSpec({
+  test("generated properties can share the optics package root or lens import alias") {
+    val original = Domain("a")
+
+    check(DomainLenses.com.get(original) == "a")
+    check(DomainLenses.com.set("b")(original) == Domain("b"))
+    check(AliasConflictLenses.KotlinzLens.get(AliasConflict("a")) == "a")
+  }
+
   test("generated lenses coexist with a class named after the JVM file facade") {
     val original = Person("Ann")
 

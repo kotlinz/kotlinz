@@ -42,6 +42,13 @@ class NonEmptySetTest : DescribeSpec({
                 setOf(1).toNonEmptySetOrNull() shouldBe nonEmptySetOf(1)
                 emptySet<Int>().toNonEmptySetOrNull() shouldBe null
             }
+            it("should return null when the source is cleared just before iteration") {
+                val backing = mutableSetOf(1)
+                val source = object : Set<Int> by backing {
+                    override fun iterator(): Iterator<Int> = backing.apply { clear() }.iterator()
+                }
+                NonEmptySet.fromSet(source) shouldBe null
+            }
             it("should reject equal elements held separately by an identity set") {
                 val source = Collections.newSetFromMap(IdentityHashMap<String, Boolean>())
                 repeat(2) { source.add(String(charArrayOf('x'))) }

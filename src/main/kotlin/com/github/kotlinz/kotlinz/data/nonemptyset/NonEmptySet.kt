@@ -43,10 +43,11 @@ class NonEmptySet<A> private constructor(elements: Set<A>): K1<NonEmptySet.T, A>
      * @throws IllegalArgumentException if distinct source elements compare equal in a [LinkedHashSet].
      */
     fun <A> fromSet(set: Set<A>): NonEmptySet<A>? {
-      if (set.isEmpty()) return null
-      val copy = LinkedHashSet(set)
-      require(copy.size == set.size) { "Distinct source elements compare equal in a LinkedHashSet" }
-      return NonEmptySet(copy)
+      val snapshot = LinkedHashSet<A>()
+      set.forEach { element ->
+        require(snapshot.add(element)) { "Distinct source elements compare equal in a LinkedHashSet" }
+      }
+      return if (snapshot.isEmpty()) null else NonEmptySet(snapshot)
     }
     /** The union semigroup as a first-class dictionary. */
     fun <A> semigroup(): SemigroupOf<NonEmptySet<A>> = SemigroupOf { a, b -> a + b }
