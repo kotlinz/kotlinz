@@ -406,6 +406,25 @@ class ListZipperTest : DescribeSpec({
             }
             val zipper = ListZipper.of(1, 2, 3).moveTo(1)
             val io = object : IOMonad {}
+            it("should reuse the traversed snapshot on the first move from each focus") {
+                val values = listOf(1, null, 3)
+                val expected = listOf(10, null, 30)
+                val visit = { value: Int? -> IO { value?.times(10) } }
+                values.indices.forEach { index ->
+                    val input = ListZipper.fromList(values)!!.moveTo(index)
+                    listOf(input.traverse(io, visit), input.traverse1(io, visit)).forEach { effect ->
+                        val result = ListZipper.narrow(IO.narrow(effect).unsafeRun())
+                        result.index shouldBe index
+                        result.toList() shouldBe expected
+                        val snapshot = checkNotNull(result.updatedElements())
+                        val target = if (index == 0) 1 else index - 1
+                        val moved = result.moveTo(target)
+                        moved.index shouldBe target
+                        moved.focus shouldBe expected[target]
+                        (moved.updatedElements() === snapshot) shouldBe true
+                    }
+                }
+            }
             val traversals: Map<String, ((Int) -> IO<Int>) -> K1<IO.T, K1<ListZipper.T, Int>>> = mapOf(
                 "traverse" to { callback -> zipper.traverse(io, callback) },
                 "traverse1" to { callback -> zipper.traverse1(io, callback) }

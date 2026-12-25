@@ -11,5 +11,11 @@ interface TreeZip: Zip<Tree.T>, TreeSemialign {
     return Tree(f(left.root, right.root), left.children.zip(right.children) { x, y -> zipWith(f, x, y) })
   }
 
-  override fun <A, B> zip(a: K1<Tree.T, A>, b: K1<Tree.T, B>): Tree<Pair<A, B>> = Tree.narrow(super.zip(a, b))
+  override fun <A, B> zip(a: K1<Tree.T, A>, b: K1<Tree.T, B>): Tree<Pair<A, B>> {
+    val pairs = TreePairCache<A, B, Pair<A, B>>()
+    fun pair(left: Tree<A>, right: Tree<B>): Tree<Pair<A, B>> = pairs.getOrPut(left, right) {
+      Tree(Pair(left.root, right.root), left.children.zip(right.children, ::pair))
+    }
+    return pair(Tree.narrow(a), Tree.narrow(b))
+  }
 }

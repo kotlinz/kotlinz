@@ -22,6 +22,18 @@ class AccumTMonoidOfTest : DescribeSpec({
         val append = MonoidOf("") { a, b -> a + b }
         val prepend = MonoidOf("") { a, b -> b + a }
 
+        it("uses an explicit String dictionary for pure, bind and lift") {
+            val instance = object : AccumTMonadTransWithMonoid<Identity.T, String> {
+                override val monad = identity
+                override val logMonoid = prepend
+            }
+            instance.pure(1).run(">") shouldBe Identity(Pair(1, ""))
+            instance.lift(Identity(2)).run(">") shouldBe Identity(Pair(2, ""))
+            val first = AccumT.add(identity, prepend, "a")
+            val program = instance.bind({ AccumT.accum(identity, prepend) { Pair(it, "b") } }, first)
+            program.run(">") shouldBe Identity(Pair("a>", "ba"))
+        }
+
         it("reads the full accumulator and returns only new output") {
             val program = AccumT.add(identity, append, "a") bind { AccumT.look(identity, append) }
             program.run(">") shouldBe Identity(Pair(">a", "a"))

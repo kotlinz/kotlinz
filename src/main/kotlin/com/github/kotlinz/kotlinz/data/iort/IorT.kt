@@ -66,10 +66,10 @@ class IorT<F, A, B> internal constructor(
         fun <F, A: Semigroup<*, A>, B> join(monad: Monad<F>, type: Class<A>, v: K1<K2<T, F, A>, K1<K2<T, F, A>, B>>): IorT<F, A, B> = instance(monad, type).join(v)
         /** Flattens a nested [IorT], accumulating left values. */
         fun <F, A, B> join(monad: Monad<F>, semigroup: SemigroupOf<A>, v: K1<K2<T, F, A>, K1<K2<T, F, A>, B>>): IorT<F, A, B> = instance(monad, semigroup).join(v)
-        /** Runs active `finally` blocks on [Ior.Left]. Requires a single-shot base monad. Use [fxReplay] for branching monads. */
-        fun <F, A: Semigroup<*, A>, B> fx(monad: Monad<F>, type: Class<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = narrow(instance(monad, type).transformerFx(block))
-        /** Runs active `finally` blocks on [Ior.Left]. Requires a single-shot base monad. Use [fxReplay] for branching monads. */
-        fun <F, A, B> fx(monad: Monad<F>, semigroup: SemigroupOf<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = narrow(instance(monad, semigroup).transformerFx(block))
+        /** Runs active `finally` blocks on [Ior.Left], ignoring warnings bound after failure. Requires a single-shot base monad. Use [fxReplay] for branching monads. */
+        fun <F, A: Semigroup<*, A>, B> fx(monad: Monad<F>, type: Class<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = instance(monad, type).transformerFx(block)
+        /** Runs active `finally` blocks on [Ior.Left], ignoring warnings bound after failure. Requires a single-shot base monad. Use [fxReplay] for branching monads. */
+        fun <F, A, B> fx(monad: Monad<F>, semigroup: SemigroupOf<A>, block: suspend MonadScope<K2<T, F, A>>.() -> B): IorT<F, A, B> = instance(monad, semigroup).transformerFx(block)
 
         /**
          * Builds an IorT comprehension over a branching base monad.

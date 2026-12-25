@@ -57,7 +57,7 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     }
 
     val propertiesByName = model.declarations.filterIsInstance<KSPropertyDeclaration>()
-      .filter { it.extensionReceiver == null && it.isAccessible() }
+      .filter { it.extensionReceiver == null && it.isAccessible() && !it.hasProhibitedGetter() }
       .associateBy { it.simpleName.asString() }
     val properties = constructor.parameters.mapNotNull { propertiesByName[it.name?.asString()] }
     val useNamedArguments = properties.size != constructor.parameters.size
@@ -121,11 +121,15 @@ private fun renderLenses(
     appendLine("package " + packageName.split('.').joinToString(".") { it.escaped() })
     appendLine()
   }
+  val names = properties.map { it.simpleName.asString() }
+  val lensAlias = generateSequence("KotlinzLens") { "${it}_" }
+    .first { it !in names && it.escaped() != sourceType.substringBefore('.') }
+  appendLine("import $opticsPackage.Lens as $lensAlias")
+  appendLine()
   optInMarkers.forEach { marker ->
     appendLine("@" + marker.split('.').joinToString(".") { it.escaped() })
   }
   appendLine("$visibility object ${objectName.escaped()} {")
-  val names = properties.map { it.simpleName.asString() }
   val members = names.map { it.escaped() }
   // Internal getters can have a module suffix after '$'.
   val getterNames = names.map { it.jvmGetterName().substringBefore('$') }
@@ -150,8 +154,8 @@ private fun renderLenses(
     appendLine("  )")
   }
   appendLine()
-  appendLine("  private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $opticsPackage.Lens<S, S, A, A> =")
-  appendLine("    $opticsPackage.Lens(get, set)")
+  appendLine("  private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $lensAlias<S, S, A, A> =")
+  appendLine("    $lensAlias(get, set)")
   appendLine("}")
 }
 
@@ -161,6 +165,14 @@ private fun String.jvmGetterName(): String =
 
 private fun KSDeclaration.isAccessible(): Boolean =
   getVisibility() in setOf(Visibility.PUBLIC, Visibility.INTERNAL)
+
+private fun KSPropertyDeclaration.hasProhibitedGetter(): Boolean {
+  val deprecated = getter?.annotations?.firstOrNull {
+    it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.Deprecated"
+  } ?: return false
+  val level = deprecated.arguments.firstOrNull { it.name?.asString() == "level" }?.value as? KSClassDeclaration
+  return level?.simpleName?.asString() in setOf("ERROR", "HIDDEN")
+}
 
 private fun String.escaped(): String = "`$this`"
 

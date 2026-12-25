@@ -95,7 +95,7 @@ class WriterT<F, W, A> internal constructor(
                 override fun <A> raiseError(e: E): WriterT<F, W, A> = lift(monad.raiseError(e))
 
                 override fun <A> handleErrorWith(f: (E) -> K1<K2<T, F, W>, A>, v: K1<K2<T, F, W>, A>): WriterT<F, W, A> =
-                    WriterT(monad, logMonoid, monad.handleErrorWith({ e -> narrow(f(e)).run }, narrow(v).run))
+                    narrow(v).handleErrorWith(monad, f)
             }
 
         /** Lifts IO through [monad] with an empty log. */
@@ -187,6 +187,9 @@ class WriterT<F, W, A> internal constructor(
 
     internal fun <R> local(reader: MonadReader<F, R>, f: (R) -> R): WriterT<F, W, A> =
         WriterT(monad, logMonoid, logClass, reader.local(f, run))
+
+    internal fun <E> handleErrorWith(errors: MonadError<F, E>, f: (E) -> K1<K2<T, F, W>, A>): WriterT<F, W, A> =
+        WriterT(monad, logMonoid, logClass, errors.handleErrorWith({ e -> narrow(f(e)).run }, run))
 
     // MonadWriter
     /** Exposes the log alongside the value. */
