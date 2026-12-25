@@ -11,12 +11,23 @@ import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.util.Collections
 import java.util.LinkedList
+import java.util.concurrent.CopyOnWriteArrayList
 
 class NonEmptyListTest : DescribeSpec({
     describe("NonEmptyList") {
         it("should preserve a null head when converting from a list") {
             NonEmptyList.fromList(listOf<String?>(null, "x")) shouldBe nonEmptyListOf(null, "x")
             NonEmptyList.fromList(emptyList<String?>()) shouldBe null
+        }
+
+        it("should keep the head and tail together when the source loses its first element") {
+            val source = object : CopyOnWriteArrayList<Int>(listOf(1, 2, 3)) {
+                override fun get(index: Int): Int = super.get(index).also { if (index == 0) removeAt(0) }
+                override fun toArray(): Array<Any?> = super.toArray().also { removeAt(0) }
+            }
+
+            NonEmptyList.fromList(source) shouldBe nonEmptyListOf(1, 2, 3)
+            source.size shouldBe 2
         }
 
         it("should snapshot the constructor tail and preserve hash-map lookup") {

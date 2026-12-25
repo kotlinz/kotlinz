@@ -78,8 +78,12 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
     private val monadOps = object: NonEmptyListMonadOps {}
 
     /** Converts a [List] to a [NonEmptyList], returning `null` when the list is empty. */
-    fun <A> fromList(list: List<A>): NonEmptyList<A>? =
-      if (list.isEmpty()) null else NonEmptyList(list.first(), list.drop(1))
+    fun <A> fromList(list: List<A>): NonEmptyList<A>? {
+      val snapshot = ArrayList(list)
+      if (snapshot.isEmpty()) return null
+      val head = snapshot.removeAt(0)
+      return NonEmptyList(ownedTail = Collections.unmodifiableList(snapshot), head = head)
+    }
 
     // Traversable
     /** Turns a [NonEmptyList] of effects into an effect of a [NonEmptyList]. */
