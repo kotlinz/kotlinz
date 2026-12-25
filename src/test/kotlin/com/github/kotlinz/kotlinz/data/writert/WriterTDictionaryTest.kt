@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.writert
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.either.EitherMonadError
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
 import com.github.kotlinz.kotlinz.data.io.IO
@@ -27,6 +28,41 @@ class WriterTDictionaryTest : DescribeSpec({
         val classFunctor = object : WriterTFunctor<Identity.T, StringMonoid> {
             override val monad = identity
             override val type = logType
+        }
+
+        context("error recovery over Either") {
+            val base = object : EitherMonadError<String> {}
+            val classErrors = object : WriterTMonadError<K1<Either.T, String>, StringMonoid, String> {
+                override val monad = base
+                override val type = logType
+            }
+            val next = WriterT.writer(base, ordinary, Pair(2, StringMonoid("b")))
+
+            it("keeps the source log dictionary through recovery and attempt with either instance") {
+                val source = WriterT.writer(base, reversed, Pair(1, StringMonoid("a")))
+                listOf(classErrors, WriterT.monadError(base, ordinary)).forEach { errors ->
+                    val handled = errors.handleErrorWith({ error("unexpected recovery") }, source)
+
+                    listOf(handled, errors.attempt(source)).forEach { value ->
+                        val result = WriterT.narrow(value)
+                        (result bind { next }).run shouldBe Either.Right<String, Pair<Int, StringMonoid>>(Pair(2, StringMonoid("ba")))
+                        result.logMonoid shouldBe reversed
+                        shouldThrow<IllegalStateException> { result.type }
+                    }
+                }
+            }
+
+            it("keeps the source log class through recovery and attempt") {
+                val source = WriterT.writer(base, logType, Pair(1, StringMonoid("a")))
+                val errors = WriterT.monadError(base, reversed)
+                val handled = errors.handleErrorWith({ error("unexpected recovery") }, source)
+
+                listOf(handled, errors.attempt(source)).forEach { value ->
+                    val result = WriterT.narrow(value)
+                    (result bind { next }).run shouldBe Either.Right<String, Pair<Int, StringMonoid>>(Pair(2, StringMonoid("ab")))
+                    result.type shouldBe logType
+                }
+            }
         }
 
         it("preserves the source dictionary through both functor instances") {
@@ -158,16 +194,17 @@ class WriterTDictionaryTest : DescribeSpec({
 
         it("keeps recovery logs and discards the failed branch's log") {
             val base = TransformerBases.eitherT
+            val reverse = MonoidOf<List<String>>(emptyList()) { left, right -> right + left }
             val errors = WriterT.monadError(base, logs)
-            val failed = errors.bind({ errors.raiseError<Int>("boom") }, WriterT.tell(base, logs, listOf("failed")))
+            val failed = WriterT.tell(base, reverse, listOf("failed")) bind { WriterT.narrow(errors.raiseError<Int>("boom")) }
             val recovered = WriterT.narrow(errors.handleErrorWith({ error ->
                 WriterT.writer(base, logs, Pair(0, listOf(error)))
             }, failed))
             val program = recovered bind { value -> WriterT.writer(base, logs, Pair(value + 1, listOf("done"))) }
 
             TransformerBases.runEither(program.run) shouldBe
-                Identity(Either.Right<String, Pair<Int, List<String>>>(Pair(1, listOf("boom", "done"))))
-            recovered.logMonoid shouldBe logs
+                Identity(Either.Right<String, Pair<Int, List<String>>>(Pair(1, listOf("done", "boom"))))
+            recovered.logMonoid shouldBe reverse
         }
 
         it("lifts IO with an empty log") {
