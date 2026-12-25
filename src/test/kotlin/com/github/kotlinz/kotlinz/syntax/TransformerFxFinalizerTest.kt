@@ -9,6 +9,7 @@ import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.iort.IorT
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.data.maybet.MaybeT
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
@@ -91,6 +92,19 @@ class TransformerFxFinalizerTest : DescribeSpec({
             }
             result.run shouldBe Identity(Ior.Left<String, Int>("before;stop"))
             events shouldBe listOf("inner", "outer", "cleanup")
+        }
+    }
+
+    describe("fx over Maybe") {
+        it("leaves the block suspended when the base monad skips its callback") {
+            val maybe = object : MaybeMonad {}
+            val events = mutableListOf<String>()
+            val result = MaybeT.fx(maybe) {
+                events.add("started")
+                events.record { MaybeT.lift(maybe, Maybe.None<Int>()).bind() }
+            }
+            result.run shouldBe Maybe.None<Maybe<Int>>()
+            events shouldBe listOf("started")
         }
     }
 
