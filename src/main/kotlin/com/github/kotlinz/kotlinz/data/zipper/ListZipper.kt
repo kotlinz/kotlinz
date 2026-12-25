@@ -60,7 +60,10 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
     /** A zipper focused on [head], with [tail] to its right. */
     fun <A> of(head: A, vararg tail: A): ListZipper<A> = ListZipper(listOf(), head, tail.asList())
     /** A zipper focused on the first element of [list], or `null` when it is empty. */
-    fun <A> fromList(list: List<A>): ListZipper<A>? = if (list.isEmpty()) null else fromList(list, 0)
+    fun <A> fromList(list: List<A>): ListZipper<A>? {
+      val elements = ZipperElements.from(list)
+      return if (elements.size == 0) null else focusedAt(0, elements)
+    }
     /** A zipper focused on the head of [list]. */
     fun <A> fromNonEmptyList(list: NonEmptyList<A>): ListZipper<A> = ListZipper(listOf(), list.head, list.tail)
 
