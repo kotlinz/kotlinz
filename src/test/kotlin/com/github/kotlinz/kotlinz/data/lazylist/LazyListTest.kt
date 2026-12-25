@@ -350,6 +350,17 @@ class LazyListTest : DescribeSpec({
                 list.drop(1).head()
                 list.toString() shouldBe "LazyList(1, <cycle>)"
             }
+            it("should reuse a single lazy cell throughout a large repeated prefix") {
+                val ones = LazyList.repeat(1)
+                val values = ones.asSequence().take(1_000_000)
+                ones.toString() shouldBe "LazyList(?)"
+
+                values.count { it == 1 } shouldBe 1_000_000
+                val first = ones.step
+                ones.cells().take(1_000_000).all { it === first } shouldBe true
+                ones.head() shouldBe Maybe.Just(1)
+                ones.toString() shouldBe "LazyList(1, <cycle>)"
+            }
             it("should drop, takeWhile and repeat") {
                 naturals.drop(5).take(2).toList() shouldBe listOf(5, 6)
                 naturals.takeWhile { it < 3 }.toList() shouldBe listOf(0, 1, 2)
