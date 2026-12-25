@@ -61,4 +61,4 @@ Contributing to the library? See [Architecture for contributors](architecture.md
   `Identity`, `Eval` or `State`. [`Parser.fx`](effects.md#parser) handles sequential binds in a loop with
   constant stack usage. Nested `Parser.fx` calls still have a depth limit.
 - Recursion schemes are not stack-safe. `Free.foldMap` is stack-safe when the target monad implements `MonadRec`.
-- `IO` and `Eval` `bind` chains are not trampolined.
+- Deep chains of [`Eval`](data-types.md#eval) `bind` calls can overflow the JVM stack. For loops, use `MonadRec.tailRecM`.
