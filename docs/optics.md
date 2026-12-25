@@ -136,6 +136,8 @@ The processor generates same-type lenses for public and internal primary-constru
 properties, preserving nullable types and internal visibility. Annotated classes,
 their enclosing declarations, and their primary constructors must be public or
 internal. The processor supports non-generic data classes.
+If a model carries a Kotlin opt-in marker, the generated lens object carries the
+same marker. Callers can use `@OptIn` locally to access the lenses.
 
 Setters pass all accessible constructor properties to `copy`. If a class has
 inaccessible constructor properties and a custom `copy` overload that accepts
