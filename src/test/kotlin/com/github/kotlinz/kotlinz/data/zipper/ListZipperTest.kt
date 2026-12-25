@@ -20,6 +20,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import java.util.concurrent.CopyOnWriteArrayList
 
 class ListZipperTest : DescribeSpec({
     describe("ListZipper") {
@@ -28,6 +29,17 @@ class ListZipperTest : DescribeSpec({
         val positive = { x: Int -> if (x > 0) Maybe.Just(x) else Maybe.None<Int>() }
 
         context("snapshot storage") {
+            it("should return null when the source is cleared just before the snapshot") {
+                val source = object : CopyOnWriteArrayList<Int>(listOf(1, 2, 3)) {
+                    override fun toArray(): Array<Any?> {
+                        clear()
+                        return super.toArray()
+                    }
+                }
+
+                ListZipper.fromList(source) shouldBe null
+            }
+
             it("should snapshot both sides at construction") {
                 val lefts = mutableListOf(1, 2)
                 val rights = mutableListOf(4, 5)
