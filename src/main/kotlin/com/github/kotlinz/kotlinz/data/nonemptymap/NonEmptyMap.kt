@@ -49,10 +49,12 @@ class NonEmptyMap<K, V> private constructor(entries: Map<K, V>): K2<NonEmptyMap.
      * @throws IllegalArgumentException if distinct source keys compare equal in the snapshot.
      */
     fun <K, V> fromMap(map: Map<K, V>): NonEmptyMap<K, V>? {
-      if (map.isEmpty()) return null
-      val snapshot = LinkedHashMap(map)
-      require(snapshot.size == map.size) { "Distinct source keys compare equal in NonEmptyMap" }
-      return NonEmptyMap(snapshot)
+      val snapshot = LinkedHashMap<K, V>()
+      map.forEach { (key, value) ->
+        require(key !in snapshot) { "Distinct source keys compare equal in NonEmptyMap" }
+        snapshot[key] = value
+      }
+      return if (snapshot.isEmpty()) null else NonEmptyMap(snapshot)
     }
     /** The union semigroup, combining the values of shared keys with [values]. */
     fun <K, V> semigroup(values: SemigroupOf<V>): SemigroupOf<NonEmptyMap<K, V>> = SemigroupOf { a, b -> a.union(b, values.combine) }

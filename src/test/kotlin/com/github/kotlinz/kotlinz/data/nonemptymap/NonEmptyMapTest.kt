@@ -72,10 +72,16 @@ class NonEmptyMapTest : DescribeSpec({
                 NonEmptyMap.fromMap(source) shouldBe null
                 source.toNonEmptyMapOrNull() shouldBe null
             }
+            it("should return null when the source is cleared just before iteration") {
+                val backing = mutableMapOf("a" to 1)
+                val source = object : Map<String, Int> by backing {
+                    override val entries: Set<Map.Entry<String, Int>> get() = backing.apply { clear() }.entries
+                }
+                NonEmptyMap.fromMap(source) shouldBe null
+            }
             it("should reject distinct identity keys that compare equal") {
-                val source = IdentityHashMap<String, Int>()
-                source[String(charArrayOf('x'))] = 1
-                source[String(charArrayOf('x'))] = 2
+                val source = IdentityHashMap<String, Int?>()
+                repeat(2) { source[String(charArrayOf('x'))] = null }
                 source.size shouldBe 2
                 shouldThrow<IllegalArgumentException> { NonEmptyMap.fromMap(source) }
                 shouldThrow<IllegalArgumentException> { source.toNonEmptyMapOrNull() }
