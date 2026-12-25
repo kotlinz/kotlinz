@@ -60,9 +60,11 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
     /** A zipper focused on [head], with [tail] to its right. */
     fun <A> of(head: A, vararg tail: A): ListZipper<A> = ListZipper(listOf(), head, tail.asList())
     /** A zipper focused on the first element of [list], or `null` when it is empty. */
-    fun <A> fromList(list: List<A>): ListZipper<A>? = if (list.isEmpty()) null else focusedAt(0, ZipperElements.from(list))
+    fun <A> fromList(list: List<A>): ListZipper<A>? = if (list.isEmpty()) null else fromList(list, 0)
     /** A zipper focused on the head of [list]. */
     fun <A> fromNonEmptyList(list: NonEmptyList<A>): ListZipper<A> = ListZipper(listOf(), list.head, list.tail)
+
+    internal fun <A> fromList(list: List<A>, index: Int): ListZipper<A> = focusedAt(index, ZipperElements.from(list))
 
     private val comonad = object: ListZipperComonad {}
     private val traversable = object: ListZipperTraversable1 {}
@@ -157,7 +159,7 @@ class ListZipper<A>(lefts: List<A>, val focus: A, rights: List<A>): K1<ListZippe
    */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse1(apply, f, this)
 
-  private fun updatedElements(): ZipperElements<A>? {
+  internal fun updatedElements(): ZipperElements<A>? {
     val elements = leftSlice.elements
     if (rightSlice.elements !== elements || leftSlice.offset != 0 ||
       rightSlice.offset != index + 1 || rightSlice.size != elements.size - rightSlice.offset
