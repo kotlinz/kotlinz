@@ -18,6 +18,51 @@ class IOInterpreterTest : DescribeSpec({
             io.unsafeRun() shouldBe depth
         }
 
+        it("should evaluate deeply nested fx blocks") {
+            val io = (1..depth).fold(IO.pure(0)) { previous, _ ->
+                IO.fx { previous.bind() + 1 }
+            }
+            io.unsafeRun() shouldBe depth
+        }
+
+        it("should unwind nested fx blocks before resuming the enclosing catch") {
+            val failure = IllegalStateException()
+            var cleanups = 0
+            val nested = (1..depth).fold(IO.raiseError<Int>(failure)) { previous, _ ->
+                IO.fx {
+                    try {
+                        previous.bind()
+                    } finally {
+                        cleanups++
+                    }
+                }
+            }
+            val io = IO.fx {
+                try {
+                    nested.bind()
+                } catch (caught: IllegalStateException) {
+                    (caught === failure) shouldBe true
+                    IO.pure(cleanups).bind()
+                }
+            } handleError { -1 }
+
+            io.unsafeRun() shouldBe depth
+        }
+
+        it("should restart nested fx blocks and their effects on every run") {
+            var starts = 0
+            var effects = 0
+            val inner = IO.fx {
+                val run = ++starts
+                run to IO { ++effects }.bind()
+            }
+            val outer = IO.fx { inner.bind() }
+
+            (starts to effects) shouldBe (0 to 0)
+            outer.unsafeRun() shouldBe (1 to 1)
+            outer.unsafeRun() shouldBe (2 to 2)
+        }
+
         it("should evaluate deep mixed chains") {
             val increment = IO.pure { n: Int -> n + 1 }
             val io = (1..depth).fold(IO.pure(0)) { acc, index ->

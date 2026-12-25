@@ -18,6 +18,7 @@ internal open class FxCoroutine<T, A>(
   private lateinit var result: K1<T, A>
 
   override val context = EmptyCoroutineContext
+  protected val failed: Boolean get() = failure != null
 
   fun run(): K1<T, A> {
     block.startCoroutine(this, this)

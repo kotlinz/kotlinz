@@ -1,11 +1,38 @@
 package com.github.kotlinz.kotlinz.data.chain
 
+import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class ChainSegmentsTest : DescribeSpec({
     describe("Chain segment reuse") {
+        it("should share every level when joining a doubled outer chain") {
+            val outer = doubled<K1<Chain.T, Int>>(Chain.one(1))
+
+            Chain.join(outer).checkDoubling(1)
+        }
+
+        it("should preserve order and skip empty chains across shared segments") {
+            val segment = chainOf<K1<Chain.T, Int>>(chainOf(1, 2), Chain.empty(), Chain.one(3))
+            val outer = segment.append(Chain.one(4)) + segment
+
+            Chain.join(outer).toList() shouldBe listOf(1, 2, 3, 4, 1, 2, 3)
+        }
+
+        it("should reject overflow when joining shared segments") {
+            val inner = doubled(1)
+
+            shouldThrow<ArithmeticException> { Chain.join(Chain.one<K1<Chain.T, Int>>(inner).append(inner)) }
+        }
+
+        it("should join deeply nested concatenations without recursion on the JVM stack") {
+            val deep = (1..50_000).fold(Chain.empty<K1<Chain.T, Int>>()) { chain, i -> chain.append(Chain.one(i)) }
+
+            Chain.join(deep).last() shouldBe 50_000
+        }
+
         it("should share every level of a doubled chain paired with itself or an independent chain") {
             val left = doubled(1)
             val right = doubled("a")
@@ -55,10 +82,12 @@ class ChainSegmentsTest : DescribeSpec({
         it("should invoke callbacks at every logical position of repeated segments") {
             val segment = chainOf(1, 2)
             val values = segment + segment
+            var bound = 0
             var zipped = 0
             var aligned = 0
             val instance = object : ChainSemialign {}
 
+            (values bind { Chain.one(++bound) }) shouldBe chainOf(1, 2, 3, 4)
             values.zipWith(values) { _, _ -> ++zipped } shouldBe chainOf(1, 2, 3, 4)
             instance.alignWith({ ++aligned }, values, values) shouldBe chainOf(1, 2, 3, 4)
         }

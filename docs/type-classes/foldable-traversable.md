@@ -10,6 +10,8 @@ two-parameter versions `Bifoldable` / `Bitraversable`.
 interface Foldable<T> {
   fun <A, B> foldl(initial: B, f: (B, A) -> B, v: K1<T, A>): B
   fun <A, B> foldr(initial: B, f: (A, B) -> B, v: K1<T, A>): B
+  fun <A> firstOrNone(v: K1<T, A>): Maybe<A>
+  fun <A, B> firstMap(v: K1<T, A>, f: (A) -> Maybe<B>): Maybe<B>
   fun <A, M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M, v: K1<T, A>): M
   fun <A, R> foldMap(monoid: MonoidOf<R>, f: (A) -> R, v: K1<T, A>): R
   fun <A> toList(v: K1<T, A>): List<A>
@@ -86,10 +88,25 @@ check(numbers.foldMap(StringMonoid::class.java) { it.toString().toStringMonoid()
 check(Maybe.None<Int>().foldl(42) { acc, x -> acc + x } == 42)
 
 val foldable: Foldable<ListK.T> = object : ListKFoldable {}
+check(foldable.firstOrNone(numbers) == Maybe.Just(1))
+check(foldable.firstOrNone(listKOf<Int>()) == Maybe.None<Int>())
+val firstEven = foldable.firstMap(numbers) { n ->
+  if (n % 2 == 0) Maybe.Just(n) else Maybe.None<Int>()
+}
+check(firstEven == Maybe.Just(2))
 check(foldable.length(numbers) == 4)
 check(foldable.toList(numbers) == listOf(1, 2, 3, 4))
 check(foldable.isEmpty(listKOf<Int>()))
 ```
+
+`firstOrNone` returns the first element in fold order wrapped in `Maybe.Just`, or `Maybe.None` for an empty
+structure. `firstMap` applies the mapper in fold order until it returns a `Maybe.Just`. If every result is
+`Maybe.None`, the search returns `Maybe.None`.
+
+The default implementations use `foldl` and visit every element, even after `firstMap` stops calling the
+mapper. `ListKFoldable` and `LazyListFoldable` stop traversing as soon as they find a result. On an infinite
+[`LazyList`](../data-structures.md#lazylist), `firstOrNone` forces only the first cell and `firstMap` terminates
+only if it finds a match.
 
 For a result type that implements `Monoid<*, M>`, pass its [class token](../hkt.md#passing-monoids-and-semigroups-classm)
 to `foldMap` as above. For plain values such as `Int`, pass a

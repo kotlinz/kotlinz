@@ -46,11 +46,12 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Tuple2.fx` | `fx` | `MonoidOf<S>` dictionary or monoid class |
 | `RWS.fx` | Synchronous `runFx` | `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
 | `Ior.fx` | Ior-specific | `SemigroupOf` dictionary or semigroup class |
-| `MaybeT.fx`, `EitherT.fx`, `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
+| `MaybeT.fx`, `EitherT.fx` | `transformerFx` | inner monad |
+| `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
 | `MaybeT.fxReplay`, `EitherT.fxReplay`, `ReaderT.fxReplay`, `StateT.fxReplay`, `IdentityT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
 | `RWST.fx`, `AccumT.fx` | `fx` | inner monad followed by `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
-| `IorT.fx` | `fx` | inner monad and `SemigroupOf` dictionary or semigroup class |
+| `IorT.fx` (both overloads) | `transformerFx` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `WriterT.fxReplay`, `RWST.fxReplay`, `AccumT.fxReplay` | `fxReplay` | inner monad and a `MonoidOf<W>` dictionary or monoid class |
 | `IorT.fxReplay` | `fxReplay` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `ListK.fx` | Iterative depth-first replay | |
@@ -131,6 +132,41 @@ check(rws.run(2, 5) == Triple(10, 7, ListMonoid(listOf("r=2 s=5"))))
 Both `RWS.fx` and `RWST.fx` support plain log values such as `List<String>` through a
 `MonoidOf<W>` dictionary. See the [ordered list log example](transformers.md#rwst).
 
+## Short-circuiting transformer binds
+
+`MaybeT.fx`, `EitherT.fx` and both overloads of `IorT.fx` use `transformerFx`. When the base monad
+delivers a transformer-level `None` (`MaybeT`) or `Left` (`EitherT` or `IorT`), the runner resumes
+the block with that value and signals a short-circuit at `.bind()`. This unwinds active `finally`
+blocks from the innermost to the outermost.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.maybet.MaybeT
+
+val identity = object : IdentityMonad {}
+var cleaned = false
+val result = MaybeT.fx(identity) {
+  try {
+    MaybeT.none<Identity.T, Int>(identity).bind()
+  } finally {
+    cleaned = true
+  }
+}
+check(result.run == Identity(Maybe.None<Int>()))
+check(cleaned)
+```
+
+Generic `Monad.fx` on a transformer instance resumes only through the transformer's success callback.
+A transformer-level `None` or `Left` skips that callback, leaving the block suspended. Even with the
+companion helpers, if the **base monad** skips its own callback, the block stays suspended and its
+`finally` blocks do not run.
+
+These helpers require a single-shot base monad that calls its callback at most once per bind.
+With a lazy base such as `IO`, each `unsafeRun()` starts the block afresh. Cleanup runs when that
+run reaches the short-circuit, not when the comprehension is built.
+
 ## Lazy monads
 
 The lazy companion helpers marked synchronous `runFx` evaluate each bound computation directly at its
@@ -145,7 +181,8 @@ each bound generator synchronously, so its exception is thrown at the `.bind()` 
 
 `State.fx` and `Reader.fx` defer the block until the computation runs. Each run starts a fresh coroutine.
 `IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
-`.bind()` in the block runs the bound `IO` synchronously:
+`.bind()` runs the bound `IO` synchronously in the same interpreter loop. This keeps deeply nested
+`IO.fx` blocks stack-safe.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO

@@ -30,10 +30,36 @@ class EitherTTest : DescribeSpec({
         }
 
         context("as Monad over IO") {
-            val law = ObservedMonadLaw(object : EitherTMonad<IO.T, String> { override val monad = io }) { IO.narrow((it as EitherT<IO.T, *, *>).run).unsafeRun() }
+            val transformer = object : EitherTMonad<IO.T, String> { override val monad = io }
+            val law = ObservedMonadLaw(transformer) { IO.narrow((it as EitherT<IO.T, *, *>).run).unsafeRun() }
             val f = { x: Int -> EitherT.lift<IO.T, String, Int>(io, IO { x + 1 }) }
 
             it("should satisfy laws") { law.assertSatisfyingMonadLaw(1, EitherT.pure(io, 1), f, f) }
+
+            fun checkApplication(function: Either<String, (Int) -> Int>, expected: Either<String, Int>, order: List<String>) {
+                val events = mutableListOf<String>()
+                val base = object : IOMonad {}
+                val wrapped = EitherT(base, IO { events += "function"; function })
+                val argument = EitherT<IO.T, String, Int>(base, IO { events += "argument"; Either.Right(1) })
+                val applied = transformer.ap(wrapped, argument)
+                val bound = transformer.bind({ g -> transformer.fmap(g, argument) }, wrapped)
+
+                events shouldBe emptyList<String>()
+                listOf(applied, bound).forEach { result ->
+                    result.monad shouldBe io
+                    IO.narrow(result.run).unsafeRun() shouldBe expected
+                    events shouldBe order
+                    events.clear()
+                }
+            }
+
+            it("should preserve the original Left and skip the argument in both ap and bind") {
+                checkApplication(Either.Left("function error"), Either.Left("function error"), listOf("function"))
+            }
+
+            it("should run each effect once in function-first order in both ap and bind") {
+                checkApplication(Either.Right { it + 1 }, Either.Right(2), listOf("function", "argument"))
+            }
         }
 
         context("as MonadError") {

@@ -91,8 +91,8 @@ sealed class Try<A>: K1<Try.T, A> {
 
   // MonadError
   /** Recovers from [Failure] with another Try. */
-  /** Recovers from [Failure] with a plain value. */
   infix fun handleErrorWith(f: (Throwable) -> Try<A>): Try<A> = monadError.handleErrorWith(f, this)
+  /** Recovers from [Failure] with a plain value. */
   infix fun handleError(f: (Throwable) -> A): Try<A> = narrow(monadError.handleError(f, this))
   /** Exposes the outcome as an [Either] inside a [Success]. */
   fun attempt(): Try<Either<Throwable, A>> = narrow(monadError.attempt(this))

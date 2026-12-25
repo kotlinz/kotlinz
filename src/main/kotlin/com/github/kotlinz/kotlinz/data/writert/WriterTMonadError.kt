@@ -12,7 +12,6 @@ interface WriterTMonadError<F, W: Monoid<*, W>, E> : MonadError<K2<WriterT.T, F,
 
     override fun <A> raiseError(e: E): WriterT<F, W, A> = lift(monad.raiseError(e))
 
-    override fun <A> handleErrorWith(f: (E) -> K1<K2<WriterT.T, F, W>, A>, v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, A> {
-        return WriterT(monad, type, monad.handleErrorWith({ e -> WriterT.narrow(f(e)).run }, WriterT.narrow(v).run))
-    }
+    override fun <A> handleErrorWith(f: (E) -> K1<K2<WriterT.T, F, W>, A>, v: K1<K2<WriterT.T, F, W>, A>): WriterT<F, W, A> =
+        WriterT.narrow(v).handleErrorWith(monad, f)
 }
