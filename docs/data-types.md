@@ -351,7 +351,12 @@ check(pair.run { (x, y) -> x - y } == Pair(3, 1))
 ### ListK
 
 A wrapper around `List<A>` (`ListK(list)`, `listKOf(...)`, `list.toListK()`; the list is in `.value`). `Monad`,
-`Traversable`, `Alternative`, `MonadPlus`, `MonadZip`, `Filterable` / `Witherable` and `Align` / `Zip`. Its `fx` uses `fxReplay` (see [fx](fx.md)).
+`Traversable`, `Alternative`, `MonadPlus`, `MonadZip`, `Filterable` / `Witherable` and `Align` / `Zip`.
+
+`ListK.fx` and generic `Monad.fxReplay` both rerun the block for each choice, replaying previously bound
+values. `ListK.fx` uses iterative depth-first replay, keeping pending branches on an explicit stack.
+With `ListKMonad`, `Monad.fxReplay` recurses at each new bind, so even a long sequence of singleton
+binds can overflow the JVM call stack. Use `ListK.fx` for long comprehensions (see [fx](fx.md)).
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.listk.listKOf
