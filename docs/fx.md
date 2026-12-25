@@ -145,7 +145,8 @@ each bound generator synchronously, so its exception is thrown at the `.bind()` 
 
 `State.fx` and `Reader.fx` defer the block until the computation runs. Each run starts a fresh coroutine.
 `IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
-`.bind()` in the block runs the bound `IO` synchronously:
+`.bind()` runs the bound `IO` synchronously in the same interpreter loop. This keeps deeply nested
+`IO.fx` blocks stack-safe.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO
