@@ -111,8 +111,12 @@ private fun renderLenses(
     appendLine("package " + packageName.split('.').joinToString(".") { it.escaped() })
     appendLine()
   }
-  appendLine("$visibility object ${objectName.escaped()} {")
   val names = properties.map { it.simpleName.asString() }
+  val lensAlias = generateSequence("KotlinzLens") { "${it}_" }
+    .first { it !in names && it.escaped() != sourceType.substringBefore('.') }
+  appendLine("import $opticsPackage.Lens as $lensAlias")
+  appendLine()
+  appendLine("$visibility object ${objectName.escaped()} {")
   val members = names.map { it.escaped() }
   // Internal getters can have a module suffix after '$'.
   val getterNames = names.map { it.jvmGetterName().substringBefore('$') }
@@ -137,8 +141,8 @@ private fun renderLenses(
     appendLine("  )")
   }
   appendLine()
-  appendLine("  private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $opticsPackage.Lens<S, S, A, A> =")
-  appendLine("    $opticsPackage.Lens(get, set)")
+  appendLine("  private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $lensAlias<S, S, A, A> =")
+  appendLine("    $lensAlias(get, set)")
   appendLine("}")
 }
 
