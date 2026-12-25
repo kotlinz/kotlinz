@@ -16,7 +16,5 @@ interface ListZipperTraversable: Traversable<ListZipper.T>, ListZipperFunctor, L
 /** Traverses all elements of [zipper] in list order with an [Apply], then restores the focus position. */
 internal fun <G, A, B> traverseZipper(apply: Apply<G>, f: (A) -> K1<G, B>, zipper: ListZipper<A>): K1<G, K1<ListZipper.T, B>> {
   val traversed = object: NonEmptyListTraversable1 {}.traverse1(apply, f, zipper.toNonEmptyList())
-  return apply.fmap({ list: K1<NonEmptyList.T, B> -> refocus(NonEmptyList.narrow(list).toList(), zipper.index) }, traversed)
+  return apply.fmap({ list -> ListZipper.fromList(NonEmptyList.narrow(list).toList(), zipper.index) }, traversed)
 }
-
-private fun <B> refocus(all: List<B>, index: Int): K1<ListZipper.T, B> = ListZipper(all.take(index), all[index], all.drop(index + 1))
