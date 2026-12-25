@@ -27,10 +27,36 @@ class MaybeTTest : DescribeSpec({
         }
 
         context("as Monad over IO") {
-            val law = ObservedMonadLaw(object : MaybeTMonad<IO.T> { override val monad = io }) { (it as MaybeT<IO.T, *>).run.let { r -> IO.narrow(r).unsafeRun() } }
+            val transformer = object : MaybeTMonad<IO.T> { override val monad = io }
+            val law = ObservedMonadLaw(transformer) { (it as MaybeT<IO.T, *>).run.let { r -> IO.narrow(r).unsafeRun() } }
             val f = { x: Int -> MaybeT.lift(io, IO { x + 1 }) }
 
             it("should satisfy laws") { law.assertSatisfyingMonadLaw(1, MaybeT.pure(io, 1), f, f) }
+
+            fun checkApplication(function: Maybe<(Int) -> Int>, expected: Maybe<Int>, order: List<String>) {
+                val events = mutableListOf<String>()
+                val base = object : IOMonad {}
+                val wrapped = MaybeT(base, IO { events += "function"; function })
+                val argument = MaybeT<IO.T, Int>(base, IO { events += "argument"; Maybe.Just(1) })
+                val applied = transformer.ap(wrapped, argument)
+                val bound = transformer.bind({ g -> transformer.fmap(g, argument) }, wrapped)
+
+                events shouldBe emptyList<String>()
+                listOf(applied, bound).forEach { result ->
+                    result.monad shouldBe io
+                    IO.narrow(result.run).unsafeRun() shouldBe expected
+                    events shouldBe order
+                    events.clear()
+                }
+            }
+
+            it("should skip the argument on None in both ap and bind") {
+                checkApplication(Maybe.None(), Maybe.None(), listOf("function"))
+            }
+
+            it("should run each effect once in function-first order in both ap and bind") {
+                checkApplication(Maybe.Just { it + 1 }, Maybe.Just(2), listOf("function", "argument"))
+            }
         }
 
         context("with primitives") {
