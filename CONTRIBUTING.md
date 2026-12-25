@@ -55,7 +55,9 @@ npm run docs:build
 npm run docs:dev
 ```
 
-Run `npm run docs:lint` to check the VitePress TypeScript files with Oxlint. Warnings fail the check.
+Run `npm run docs:lint` to check the VitePress TypeScript files with Oxlint.
+Warnings fail the check. Oxlint also rejects explicit `any` types, non-null assertions,
+and `@ts-ignore` comments.
 Run `npm run docs:format` to apply Prettier fixes to the same files.
 
 To check generated API documentation, run `./gradlew dokkaGeneratePublicationHtml`.
