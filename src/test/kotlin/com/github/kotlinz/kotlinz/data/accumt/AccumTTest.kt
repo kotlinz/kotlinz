@@ -54,6 +54,15 @@ class AccumTTest : DescribeSpec({
                 override val type = type
             }
 
+            it("derives pure, bind and lift from the output class") {
+                val instance = instance(identity)
+                instance.pure(1).run(w(">")) shouldBe Identity(Pair(1, w("")))
+                instance.lift(Identity(2)).run(w(">")) shouldBe Identity(Pair(2, w("")))
+                val first = AccumT.add(identity, type, w("a"))
+                val program = instance.bind({ AccumT.accum(identity, type) { Pair(it, w("b")) } }, first)
+                program.run(w(">")) shouldBe Identity(Pair(w(">a"), w("ab")))
+            }
+
             it("should satisfy MonadTrans laws") {
                 MonadTransLaw(maybe, instance(maybe), observe).assertSatisfyingMonadTransLaw(1, Maybe.Just(1)) { x: Int -> if (x > 1) Maybe.None() else Maybe.Just(x + 1) }
             }

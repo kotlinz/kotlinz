@@ -98,7 +98,7 @@ class AccumT<F, W, A>(
         fun <F, W: Monoid<*, W>, A> liftIO(monad: MonadIO<F>, type: Class<W>, v: IO<A>): AccumT<F, W, A> = liftIO(monad, MonoidOf.fromClass(type), v)
         fun <F, W, A> liftIO(monad: MonadIO<F>, logMonoid: MonoidOf<W>, v: IO<A>): AccumT<F, W, A> = lift(monad, logMonoid, monad.liftIO(v))
 
-        private fun <F, W> instance(monad: Monad<F>, logMonoid: MonoidOf<W>) = object: AccumTMonadTrans<F, W> {
+        private fun <F, W> instance(monad: Monad<F>, logMonoid: MonoidOf<W>) = object: AccumTMonadTransWithMonoid<F, W> {
             override val monad = monad
             override val logMonoid = logMonoid
         }
@@ -115,7 +115,7 @@ class AccumT<F, W, A>(
     // MFunctor
     /** Swaps the base monad using [nt]; [target] is the monad of the new base. */
     fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): AccumT<G, W, A> {
-        return object: AccumTMFunctor<F, G, W> {
+        return object: AccumTMFunctorWithMonoid<F, G, W> {
             override val target = target
             override val logMonoid = this@AccumT.logMonoid
         }.hoist(nt, this)

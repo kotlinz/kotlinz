@@ -3,9 +3,13 @@ package com.github.kotlinz.kotlinz.data.accumt
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
+import com.github.kotlinz.kotlinz.type.group.Monoid
+
+/** Class-backed AccumTApplicative instance. */
+interface AccumTApplicative<F, W: Monoid<*, W>> : AccumTApplicativeWithMonoid<F, W>, AccumTFunctor<F, W>
 
 /** Applicative instance for [AccumT]; the function runs first and its output is visible to the argument. */
-interface AccumTApplicative<F, W> : Applicative<K2<AccumT.T, F, W>>, AccumTFunctor<F, W> {
+interface AccumTApplicativeWithMonoid<F, W> : Applicative<K2<AccumT.T, F, W>>, AccumTFunctorWithMonoid<F, W> {
     override fun <A> pure(v: A): AccumT<F, W, A> = AccumT(monad, logMonoid) { _ -> monad.pure(Pair(v, logMonoid.empty)) }
 
     override fun <A, B> ap(f: K1<K2<AccumT.T, F, W>, (A) -> B>, v: K1<K2<AccumT.T, F, W>, A>): AccumT<F, W, B> {
