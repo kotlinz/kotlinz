@@ -9,7 +9,7 @@ members.
 |---|---|---|---|
 | [`LazyList<A>`](#lazylist) | `data.lazylist` | lazy, memoized, possibly infinite list | `Monad`, `Alternative`, `Traversable`, `Align`, `Zip`, `Witherable` |
 | [`Chain<A>`](#chain) | `data.chain` | catenable sequence with O(1) `+`, `prepend`, `append` | `Monad`, `Traversable`, `Align`, `Zip`, `Witherable`, `Monoid` |
-| [`Tree<A>`](#tree) | `data.tree` | rose tree (a root and a list of subtrees) | `Monad`, `Traversable1`, `Comonad`, `Zip` |
+| [`Tree<A>`](#tree) | `data.tree` | rose tree (a root and a list of subtrees) | `Monad`, `Traversable1`, `Comonad`, `Semialign`, `Zip` |
 | [`NonEmptySet<A>`](#nonemptyset) | `data.nonemptyset` | insertion-ordered set with at least one element | `Foldable1` |
 | [`NonEmptyMap<K, V>`](#nonemptymap) | `data.nonemptymap` | insertion-ordered map with at least one entry | `Functor`, `Traversable1`, `Semialign` (over the values) |
 | [`ListZipper<A>`](#listzipper) | `data.zipper` | non-empty list with a cursor | `Traversable1`, `Comonad` |
@@ -127,8 +127,13 @@ of recursively applying each child subtree of the function tree to the whole val
 equivalent to binding over the function tree and mapping each function over the value tree.
 
 As a `Comonad`, `duplicate` replaces every node with the subtree rooted at it, so `extend` computes a value
-per node from its whole subtree. `Zip` pairs children by index and drops subtrees that exist in only one tree;
-there is no `Align`, because a tree is never empty.
+per node from its whole subtree.
+
+Both `zip` and `align` pair the roots and match children by index at each level. Use `zip` to keep only
+matching positions as pairs. Use `align` to keep both trees' branches. It wraps matching values in
+`Ior.Both` and every value in an unmatched subtree in `Ior.Left` or `Ior.Right`, depending on which tree
+contains it. `Tree` provides `align` through `Semialign`. The full `Align` instance would also require
+an empty tree for `nil()`, but every tree has a root.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
