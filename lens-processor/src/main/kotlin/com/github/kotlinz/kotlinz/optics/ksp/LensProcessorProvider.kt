@@ -72,12 +72,21 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     val sourceType = (packageName.split('.').filter { it.isNotEmpty() } + names).joinToString(".") { it.escaped() }
     environment.codeGenerator.createNewFile(Dependencies(false, file), packageName, objectName)
       .bufferedWriter().use {
-        it.write(renderLenses(packageName, objectName, sourceType, visibility, properties, useNamedArguments))
+        val markers = model.optInMarkers()
+        it.write(renderLenses(packageName, objectName, sourceType, visibility, markers, properties, useNamedArguments))
       }
   }
 
   private val generatedNames = mutableSetOf<String>()
 }
+
+private fun KSClassDeclaration.optInMarkers(): List<String> =
+  annotations.map { it.annotationType.resolve().declaration }
+    .filter { marker ->
+      marker.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.RequiresOptIn" }
+    }
+    .mapNotNull { it.qualifiedName?.asString() }
+    .toList()
 
 private fun KSClassDeclaration.hasCopyOverload(properties: List<KSPropertyDeclaration>): Boolean {
   val arguments = properties.associateBy { it.simpleName.asString() }
@@ -104,6 +113,7 @@ private fun renderLenses(
   objectName: String,
   sourceType: String,
   visibility: String,
+  optInMarkers: List<String>,
   properties: List<KSPropertyDeclaration>,
   useNamedArguments: Boolean,
 ): String = buildString {
@@ -116,6 +126,9 @@ private fun renderLenses(
     .first { it !in names && it.escaped() != sourceType.substringBefore('.') }
   appendLine("import $opticsPackage.Lens as $lensAlias")
   appendLine()
+  optInMarkers.forEach { marker ->
+    appendLine("@" + marker.split('.').joinToString(".") { it.escaped() })
+  }
   appendLine("$visibility object ${objectName.escaped()} {")
   val members = names.map { it.escaped() }
   // Internal getters can have a module suffix after '$'.
