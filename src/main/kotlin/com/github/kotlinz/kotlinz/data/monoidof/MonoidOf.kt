@@ -19,7 +19,8 @@ import com.github.kotlinz.kotlinz.type.group.Monoid
 class MonoidOf<A> private constructor(
   val combine: (A, A) -> A,
   private val identity: () -> A,
-  internal val sourceClass: Class<A>? = null
+  internal val sourceClass: Class<A>? = null,
+  internal val reductionClass: Class<A>? = sourceClass
 ): K1<MonoidOf.T, A> {
   constructor(empty: A, combine: (A, A) -> A) : this(combine, { empty })
 
@@ -35,7 +36,8 @@ class MonoidOf<A> private constructor(
 
     internal fun <A: Monoid<*, A>> forReduction(type: Class<A>): MonoidOf<A> {
       val monoid = type.getConstructor().newInstance()
-      return MonoidOf(monoid.mzero(), monoid::op)
+      val empty = monoid.mzero()
+      return MonoidOf(monoid::op, { empty }, reductionClass = type)
     }
 
     internal fun <A: Monoid<*, A>> fromClass(type: Class<A>): MonoidOf<A> =
