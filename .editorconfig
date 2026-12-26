@@ -6,3 +6,4 @@ ktlint_standard = disabled
 ktlint_standard_no-unused-imports = enabled
 ktlint_standard_no-wildcard-imports = enabled
 ktlint_standard_mixed-condition-operators = enabled
+ktlint_standard_multiline-loop = enabled
