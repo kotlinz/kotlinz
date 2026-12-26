@@ -1064,6 +1064,35 @@ class ParserTest : DescribeSpec({
                 cleaned shouldBe started
             }
 
+            it("should propagate an enclosing evaluation's abort through a nested parser") {
+                val parser = Parser.fx {
+                    try {
+                        a.bind()
+                    } catch (failure: Throwable) {
+                        Parser.fx<Char> { throw failure }.parse("")
+                        error("Nested parser swallowed the abort")
+                    }
+                }
+
+                parser.parse("b") shouldBe ParseResult.Failure(ParseError(0, setOf("'a'")))
+            }
+
+            it("should preserve the original failure when a finalizer tries to bind") {
+                var cleaned = 0
+                val unexpected = Parser<Char> { _, _ -> error("Unexpected bind during unwinding") }
+                val parser = Parser.fx {
+                    try {
+                        a.bind()
+                    } finally {
+                        cleaned++
+                        unexpected.bind()
+                    }
+                }
+
+                parser.parse("b") shouldBe ParseResult.Failure(ParseError(0, setOf("'a'")))
+                cleaned shouldBe 1
+            }
+
             it("should unwind a failed bind past an exception handler") {
                 var cleaned = 0
                 val parser = Parser.fx {
