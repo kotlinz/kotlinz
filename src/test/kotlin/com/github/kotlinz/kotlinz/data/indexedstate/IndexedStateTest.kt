@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.data.indexedstate
 
+import com.github.kotlinz.kotlinz.law.ApplicativeLaw
 import com.github.kotlinz.kotlinz.law.FunctorLaw
 import com.github.kotlinz.kotlinz.law.IxMonadLaw
 import com.github.kotlinz.kotlinz.law.ObservedMonadLaw
@@ -39,6 +40,12 @@ class IndexedStateTest : DescribeSpec({
             it("should satisfy monad laws") { ObservedMonadLaw(monad, observe).assertSatisfyingMonadLaw(1, IndexedState.get(), f, g) }
             it("should satisfy functor laws") {
                 FunctorLaw(monad) { a, b -> observe(a) == observe(b) }.assertSatisfyingFunctorLaw(f(1), { it + 1 }, { it.toString() })
+            }
+            it("should satisfy applicative laws") {
+                val add = IndexedState<Int, Int, (Int) -> Int> { s -> Pair({ x: Int -> x + s }, s + 1) }
+                val multiply = IndexedState<Int, Int, (Int) -> Int> { s -> Pair({ x: Int -> x * s }, s * 2) }
+                ApplicativeLaw(monad) { a, b -> observe(a) == observe(b) }
+                    .assertSatisfyingApplicativeLaw(f(1), 1, add, multiply) { it + 1 }
             }
         }
 
