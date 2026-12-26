@@ -137,6 +137,23 @@ class ListTTest : DescribeSpec({
         context("concatenation") {
             val base = object : IdentityMonadRec {}
 
+            it("should read the first element after 31 self-concatenations") {
+                val stream = (1..31).fold(ListT.pure(base, 7)) { xs, _ -> xs concat xs }
+
+                observe(stream.take(1)) shouldBe listOf(7)
+            }
+
+            it("should evaluate only the requested prefix when a large tail precedes pending segments") {
+                val log = mutableListOf<Int>()
+                fun tick(n: Int) = ListT.lift(io, IO { log += n; n })
+                val tail = (1..29).fold(tick(1) concat tick(2)) { xs, _ -> xs concat xs }
+                val pending = (1..30).fold(tick(3)) { xs, _ -> xs concat xs }
+                val stream = ListT.cons(io, 0, tail) concat pending
+
+                IO.narrow(stream.take(4).toList()).unsafeRun() shouldBe listOf(0, 1, 2, 1)
+                log shouldBe listOf(1, 2, 1)
+            }
+
             it("should take the first element after 100,000 concat calls") {
                 val stream = (1..100_000).fold(ListT.pure(base, 0)) { acc, n ->
                     acc concat ListT.pure(base, n)
