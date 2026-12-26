@@ -103,6 +103,30 @@ class FoldTest : DescribeSpec({
     context("running") {
       it("should scan every prefix") { Fold.list<Int>().scan(listOf(1, 2)) shouldBe listOf(emptyList(), listOf(1), listOf(1, 2)) }
 
+      it("should retain ordered prefixes of long inputs with their original bounds") {
+        val inputs = List(100_000) { it }
+        val prefixes = Fold.list<Int>().scan(inputs)
+
+        prefixes.size shouldBe 100_001
+        prefixes.first() shouldBe emptyList<Int>()
+        prefixes[50_000] shouldBe inputs.take(50_000)
+        prefixes.last() shouldBe inputs
+        shouldThrow<IndexOutOfBoundsException> { prefixes[50_000][50_000] }
+      }
+
+      it("should isolate list prefixes across composed branches and subsequent runs") {
+        val collect = Fold.list<Int>()
+        val paired = collect zip (collect lmap { n: Int -> -n })
+        val prefixes = paired.scan(listOf(1, 2))
+
+        paired.run(listOf(3)) shouldBe Pair(listOf(3), listOf(-3))
+        prefixes shouldBe listOf(
+          Pair(emptyList<Int>(), emptyList<Int>()),
+          Pair(listOf(1), listOf(-1)),
+          Pair(listOf(1, 2), listOf(-1, -2))
+        )
+      }
+
       it("should extract each prefix before the next in-place update") {
         val sizes = Fold.of(mutableListOf<Int>(), { s, a: Int -> s.apply { add(a) } }) { it.size }
         sizes.scan(listOf(1, 2)) shouldBe listOf(0, 1, 2)
