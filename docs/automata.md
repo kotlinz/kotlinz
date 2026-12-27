@@ -80,7 +80,11 @@ check(outputs == listOf(1, 3) && next.run(listOf(4)) == listOf(7))
 type hidden. Folds are values, so you can build them separately and combine them with `ap` / `zip`; the combined
 fold still makes **a single pass** over the input. Ready-made folds are companion extensions in `Folds.kt`:
 `Fold.sum()`, `Fold.product()`, `Fold.length()`, `Fold.maximum()`, `Fold.minimum()` (returning `Maybe`),
-`Fold.list()`, `Fold.any(p)` and `Fold.all(p)`. Build your own with `Fold.of(initial, step, extract)`.
+`Fold.list()`, `Fold.any(p)` and `Fold.all(p)`.
+
+Use `Fold.of(initial, step, extract)` for immutable state. Every `run`, `scan` and branch of a composed fold
+starts with the same initial value. The `distinct` fold below creates a new set with `s + a`, leaving the
+initial set unchanged.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.fold.Fold
@@ -104,8 +108,21 @@ val distinct = Fold.of(setOf<String>(), { s, a: String -> s + a }) { it.size }
 check(distinct.run(listOf("a", "b", "a")) == 2)
 ```
 
-The existential state is erased to `Any?` behind the type-safe `Fold.of`, the only constructor. This `Fold` is
-unrelated to the read-only optic `com.github.kotlinz.kotlinz.optics.Fold` described in
+If `step` updates the accumulator in place, use `Fold.withInitializer(initial, step, extract)`. It calls
+`initial` once per branch at the start of each `run` or `scan`. Create the accumulator inside the initializer
+so that each branch gets a fresh one, even when you zip a fold with itself.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.fold.Fold
+
+val join = Fold.withInitializer({ StringBuilder() }, { s, c: Char -> s.append(c) }) { it.toString() }
+check(join.run(listOf('a', 'b')) == "ab")
+check(join.run(listOf('c')) == "c")
+check(join.scan(listOf('a', 'b')) == listOf("", "a", "ab"))
+check(join.zip(join).run(listOf('a', 'b')) == Pair("ab", "ab"))
+```
+
+This `Fold` is unrelated to the read-only optic `com.github.kotlinz.kotlinz.optics.Fold` described in
 [Optics](optics.md#getter-and-fold).
 
 ## Cokleisli
