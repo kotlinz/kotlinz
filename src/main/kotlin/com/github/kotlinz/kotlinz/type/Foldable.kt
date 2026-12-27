@@ -3,6 +3,8 @@ package com.github.kotlinz.kotlinz.type
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.monoid.MultisetMonoid
+import com.github.kotlinz.kotlinz.data.monoid.SetMonoid
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -47,6 +49,20 @@ interface Foldable<T> {
       ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
         foldl(Unit, { _, a -> addAll((f(a) as ListMonoid).value) }, v)
       }))
+      SetMonoid::class.java -> {
+        val elements = LinkedHashSet<Any?>()
+        foldl(Unit, { _, a -> elements.addAll((f(a) as SetMonoid<*>).value) }, v)
+        type.cast(SetMonoid(elements))
+      }
+      MultisetMonoid::class.java -> {
+        val counts = LinkedHashMap<Any?, Int>()
+        foldl(Unit, { _, a ->
+          (f(a) as MultisetMonoid<*>).counts.forEach { (key, count) ->
+            counts[key] = Math.addExact(counts[key] ?: 0, count)
+          }
+        }, v)
+        type.cast(MultisetMonoid(counts))
+      }
       else -> foldl(monoid.empty, { acc, a -> monoid.combine(acc, f(a)) }, v)
     }
 
