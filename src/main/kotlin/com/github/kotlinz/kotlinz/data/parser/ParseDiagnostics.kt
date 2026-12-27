@@ -25,7 +25,10 @@ internal class ParseDiagnostics {
   }
 
   fun <A> finish(result: ParseResult<A>): ParseResult<A> = when (result) {
-    is ParseResult.Success -> success(result.value, result.position, furthest)
+    is ParseResult.Success -> {
+      record(result.hint)
+      success(result.value, result.position, furthest)
+    }
     is ParseResult.Failure -> {
       record(result.error)
       ParseResult.Failure(checkNotNull(furthest))
