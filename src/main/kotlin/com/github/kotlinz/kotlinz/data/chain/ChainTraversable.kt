@@ -1,15 +1,21 @@
 package com.github.kotlinz.kotlinz.data.chain
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.type.Foldable
 import com.github.kotlinz.kotlinz.type.Traversable
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 
 /** Traversable instance for [Chain]. */
 interface ChainTraversable: Traversable<Chain.T>, ChainFunctor, ChainFoldable {
   override fun <G, A, B> traverse(applicative: Applicative<G>, f: (A) -> K1<G, B>, v: K1<Chain.T, A>): K1<G, K1<Chain.T, B>> =
-    foldr(applicative.pure(Chain.empty<B>()), { a: A, acc: K1<G, K1<Chain.T, B>> ->
-      applicative.ap(applicative.fmap(prepend(), f(a)), acc)
-    }, v)
-
-  private fun <B> prepend(): (B) -> (K1<Chain.T, B>) -> K1<Chain.T, B> = { b -> { chain -> Chain.narrow(chain) prepend b } }
+    applicative.fmap({ it }, traverseToChain(applicative, f, v))
 }
+
+internal fun <T, G, A, B> Foldable<T>.traverseToChain(
+  applicative: Applicative<G>,
+  f: (A) -> K1<G, B>,
+  v: K1<T, A>
+): K1<G, Chain<B>> =
+  foldr(applicative.pure(Chain.empty<B>()), { a, acc ->
+    applicative.ap(applicative.fmap({ b: B -> { suffix: Chain<B> -> suffix.prepend(b) } }, f(a)), acc)
+  }, v)
