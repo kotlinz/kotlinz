@@ -5,31 +5,30 @@ import io.kotest.matchers.shouldBe
 
 class ParseDiagnosticsTest : DescribeSpec({
     describe("ParseDiagnostics.finish") {
-        it("should preserve a success hint with no prior diagnostics") {
-            val result = ParseResult.Success(Unit, 0, ParseError(0, setOf("digit")))
+        it("should preserve a success hint when no diagnostics were recorded") {
+            val result = ParseResult.Success(Unit, 0, ParseError(0, setOf("a")))
 
             ParseDiagnostics().finish(result) shouldBe result
         }
 
-        it("should keep the furthest hint in either order") {
-            val earlier = ParseError(1, setOf("digit"))
-            val later = ParseError(3, setOf("closing bracket"))
+        it("should keep the furthest hint regardless of encounter order") {
+            val near = ParseError(1, setOf("near"))
+            val far = ParseError(2, setOf("far"))
+            val expected = ParseResult.Success(Unit, 1, far)
 
-            listOf(earlier to later, later to earlier).forEach { (prior, terminal) ->
+            listOf(near to far, far to near).forEach { (first, last) ->
                 val diagnostics = ParseDiagnostics()
-                diagnostics.record(prior)
-
-                diagnostics.finish(ParseResult.Success(Unit, 1, terminal)) shouldBe ParseResult.Success(Unit, 1, later)
+                diagnostics.record(first)
+                diagnostics.finish(ParseResult.Success(Unit, 1, last)) shouldBe expected
             }
         }
 
-        it("should include tied expectations once in encounter order") {
+        it("should merge tied expectations once in encounter order") {
             val diagnostics = ParseDiagnostics()
-            diagnostics.record(ParseError(2, setOf("number", "string")))
-            val hint = ParseError(2, setOf("string", "boolean"))
+            diagnostics.record(ParseError(1, setOf("b", "a")))
+            val result = diagnostics.finish(ParseResult.Success(Unit, 1, ParseError(1, setOf("a", "c"))))
 
-            val result = diagnostics.finish(ParseResult.Success(Unit, 2, hint)) as ParseResult.Success
-            result.hint?.expected?.toList() shouldBe listOf("number", "string", "boolean")
+            (result as ParseResult.Success).hint?.expected?.toList() shouldBe listOf("b", "a", "c")
         }
     }
 })

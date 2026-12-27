@@ -19,9 +19,22 @@ class TraversalPreviewTest : DescribeSpec({
       each.preview(LazyList.empty()) shouldBe Maybe.None()
     }
 
-    it("should stop at the first match through nested traversals") {
-      val rows = Traversal.fromTraversable<LazyList.T, List<Int>, List<Int>>(object : LazyListTraversable {})
-      val items = Traversal.list<Int, Int>()
+    val rows = Traversal.fromTraversable<LazyList.T, List<Int>, List<Int>>(object : LazyListTraversable {})
+    val items = Traversal.list<Int, Int>()
+    val itemFold: Fold<List<Int>, Int> = items
+    val traversal = rows andThen items
+    val fold = rows andThen itemFold
+
+    it("should skip empty rows and stop at the first focus through both types") {
+      val values = LazyList.cons(emptyList<Int>()) {
+        LazyList.cons(listOf(1, 2)) { error("Unexpected evaluation after the first focus") }
+      }
+
+      traversal.preview(values) shouldBe Maybe.Just(1)
+      fold.preview(values) shouldBe Maybe.Just(1)
+    }
+
+    it("should skip unmatched rows and stop at the first match through both types") {
       val select = Prism<Int, Int>({ n ->
         check(n <= 2) { "Unexpected visit after the first match" }
         if (n == 2) Maybe.Just(n) else Maybe.None()
@@ -30,9 +43,19 @@ class TraversalPreviewTest : DescribeSpec({
         LazyList.cons(listOf(1, 2, 3)) { error("Unexpected evaluation after the first match") }
       }
 
-      ((rows andThen items) andThen select).preview(values) shouldBe Maybe.Just(2)
+      (traversal andThen select).preview(values) shouldBe Maybe.Just(2)
+      (fold andThen select).preview(values) shouldBe Maybe.Just(2)
       (rows andThen (items andThen select)).preview(values) shouldBe Maybe.Just(2)
       (each andThen select).preview(lazyListOf(0, 1)) shouldBe Maybe.None()
+    }
+
+    it("should collect all composed foci and preserve row boundaries during traversal") {
+      val values = lazyListOf(listOf(3, 1), emptyList(), listOf(2))
+      fold.toListOf(values) shouldBe listOf(3, 1, 2)
+      traversal.getAll(values) shouldBe listOf(3, 1, 2)
+
+      val result = traversal.traverseOf(object : MaybeApplicative {}, { Maybe.Just(it * 2) }, values)
+      (Maybe.narrow(result) fmap { LazyList.narrow(it).toList() }) shouldBe Maybe.Just(listOf(listOf(6, 2), emptyList(), listOf(4)))
     }
 
     it("should still collect and traverse every focus after preview") {
