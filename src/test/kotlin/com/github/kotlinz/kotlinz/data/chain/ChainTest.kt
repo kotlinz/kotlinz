@@ -1,6 +1,10 @@
 package com.github.kotlinz.kotlinz.data.chain
 
+import com.github.kotlinz.kotlinz.data.io.IO
+import com.github.kotlinz.kotlinz.data.io.IOMonad
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.listk.ListK
+import com.github.kotlinz.kotlinz.data.listk.ListKApplicative
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
@@ -148,6 +152,33 @@ class ChainTest : DescribeSpec({
                 values.reverseSteps shouldBe 4
                 rest.uncons() shouldBe Maybe.Just(Pair(1, Chain.one(2)))
             }
+            it("should invoke callbacks right to left and run effects left to right") {
+                val callbacks = mutableListOf<Int>()
+                val effects = mutableListOf<Int>()
+                val result = xs.traverse(object : IOMonad {}) { value ->
+                    callbacks.add(value)
+                    IO {
+                        effects.add(value)
+                        value * 10
+                    }
+                }
+
+                callbacks shouldBe listOf(3, 2, 1)
+                effects shouldBe emptyList<Int>()
+                IO.narrow(result).unsafeRun() shouldBe chainOf(10, 20, 30)
+                effects shouldBe listOf(1, 2, 3)
+            }
+
+            it("should return one empty result without invoking the callback") {
+                val result = Chain.empty<Int>().traverse<ListK.T, Int>(object : ListKApplicative {}) { error("Unexpected callback") }
+                result shouldBe listKOf(Chain.empty<Int>())
+            }
+
+            it("should keep branches independent and in input order") {
+                val result = chainOf(1, 2).traverse(object : ListKApplicative {}) { listKOf(it, -it) }
+                result shouldBe listKOf(chainOf(1, 2), chainOf(1, -2), chainOf(-1, 2), chainOf(-1, -2))
+            }
+
             it("should traverse and sequence") {
                 xs.traverse(maybe, positive) shouldBe Maybe.Just(xs)
                 chainOf(1, -1).traverse(maybe, positive) shouldBe Maybe.None()
