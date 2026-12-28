@@ -5,8 +5,8 @@ import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.monoidof.reduceMapped
 import com.github.kotlinz.kotlinz.type.Foldable
-import com.github.kotlinz.kotlinz.type.reduceMapped
 
 /**
  * A read-only view of zero or more `A`s inside an `S`.
@@ -38,7 +38,7 @@ fun <S, A> Fold(toList: (S) -> List<A>): Fold<S, A> = object : PreviewableFold<S
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, S, S> =
     Forget { s ->
       val foci = toList(s)
-      monoid.reduceMapped { add -> foci.forEach { add(pab.run(it)) } }
+      monoid.reduceMapped { emit -> foci.forEach { emit(pab.run(it)) } }
     }
 }
 

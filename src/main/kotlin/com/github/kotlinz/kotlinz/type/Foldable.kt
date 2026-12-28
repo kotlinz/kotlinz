@@ -2,11 +2,8 @@ package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
-import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
-import com.github.kotlinz.kotlinz.data.monoid.MultisetMonoid
-import com.github.kotlinz.kotlinz.data.monoid.SetMonoid
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.monoidof.reduceMapped
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
 /**
@@ -42,7 +39,7 @@ interface Foldable<T> {
 
   /** Maps every element and combines the results left to right, starting with [MonoidOf.empty]. */
   fun <A, R> foldMap(monoid: MonoidOf<R>, f: (A) -> R, v: K1<T, A>): R =
-    monoid.reduceMapped { add -> foldl(Unit, { _, a -> add(f(a)) }, v) }
+    monoid.reduceMapped { emit -> foldl(Unit, { _, a -> emit(f(a)) }, v) }
 
   /** Collects the elements into a list, preserving order. */
   fun <A> toList(v: K1<T, A>): List<A> = buildList {
@@ -58,32 +55,3 @@ interface Foldable<T> {
   /** Returns true when there are no elements. The default visits every element without counting. */
   fun <A> isEmpty(v: K1<T, A>): Boolean = foldl(true, { _, _ -> false }, v)
 }
-
-internal inline fun <R> MonoidOf<R>.reduceMapped(forEach: ((R) -> Unit) -> Unit): R =
-  when (val type = reductionClass) {
-    StringMonoid::class.java -> type.cast(StringMonoid(buildString {
-      forEach { mapped -> append((mapped as StringMonoid).value) }
-    }))
-    ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
-      forEach { mapped -> addAll((mapped as ListMonoid).value) }
-    }))
-    SetMonoid::class.java -> {
-      val elements = LinkedHashSet<Any?>()
-      forEach { mapped -> elements.addAll((mapped as SetMonoid<*>).value) }
-      type.cast(SetMonoid(elements))
-    }
-    MultisetMonoid::class.java -> {
-      val counts = LinkedHashMap<Any?, Int>()
-      forEach { mapped ->
-        (mapped as MultisetMonoid<*>).counts.forEach { (key, count) ->
-          counts[key] = Math.addExact(counts[key] ?: 0, count)
-        }
-      }
-      type.cast(MultisetMonoid(counts))
-    }
-    else -> {
-      var result = empty
-      forEach { mapped -> result = combine(result, mapped) }
-      result
-    }
-  }
