@@ -2,8 +2,10 @@ package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.law.LensLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.SortedMap
 
@@ -71,6 +73,33 @@ class MapEntryLensTest : DescribeSpec({
         put(b, 2)
       }
 
+      it("should preserve wrapped entries when inserting an unrelated key") {
+        val wrapped = Collections.unmodifiableMap(source)
+        val updated = Lens.at<String, Int>("other").set(Maybe.Just(3))(wrapped)
+        updated.size shouldBe 3
+        updated[a] shouldBe 1
+        updated[b] shouldBe 2
+        updated["other"] shouldBe 3
+        wrapped.size shouldBe 2
+      }
+
+      it("should preserve wrapped entries when removing an absent key") {
+        val wrapped = Collections.unmodifiableMap(source)
+        val other = Lens.at<String, Int>("other")
+        val updated = other.set(other.get(wrapped))(wrapped)
+        updated.size shouldBe 2
+        updated[a] shouldBe 1
+        updated[b] shouldBe 2
+      }
+
+      it("should keep an equal but absent key distinct in a wrapped singleton") {
+        val wrapped = Collections.unmodifiableMap(IdentityHashMap(mapOf(a to 1)))
+        val updated = Lens.at<String, Int>(b).set(Maybe.Just(2))(wrapped)
+        updated.size shouldBe 2
+        updated[a] shouldBe 1
+        updated[b] shouldBe 2
+      }
+
       it("should replace only the focused entry") {
         val replaced = entry.set(Maybe.Just(3))(source)
         replaced.size shouldBe 2
@@ -92,6 +121,13 @@ class MapEntryLensTest : DescribeSpec({
         updated.size shouldBe 2
         updated[a] shouldBe 1
         updated[b] shouldBe 2
+      }
+    }
+
+    it("should reject a copy that cannot match the focused key") {
+      val source = Collections.unmodifiableMap(sortedMapOf(String.CASE_INSENSITIVE_ORDER, "ABC" to 1))
+      shouldThrow<IllegalArgumentException> {
+        Lens.at<String, Int>("abc").set(Maybe.None())(source)
       }
     }
 
