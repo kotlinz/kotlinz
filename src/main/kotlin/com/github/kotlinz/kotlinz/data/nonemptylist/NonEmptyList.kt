@@ -89,6 +89,12 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
     /** Turns a [NonEmptyList] of effects into an effect of a [NonEmptyList]. */
     fun <G, A> sequence(applicative: Applicative<G>, v: K1<T, K1<G, A>>): K1<G, K1<T, A>> = traversable.sequence(applicative, v)
     private val traversable = object: NonEmptyListTraversable {}
+
+    private val foldable = object: NonEmptyListFoldable {}
+    private val foldable1 = object: NonEmptyListFoldable1 {}
+    private val traversable1 = object: NonEmptyListTraversable1 {}
+    private val comonad = object: NonEmptyListComonad {}
+    private val zip = object: NonEmptyListZip {}
   }
 
   // Monad
@@ -98,7 +104,6 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   infix fun <B> ap(f: K1<T, (A) -> B>): NonEmptyList<B> = monad.ap(f, this)
   /** Maps every element to a [NonEmptyList] and concatenates the results. */
   infix fun <B> bind(f: (A) -> K1<T, B>): NonEmptyList<B> = monad.bind(f, this)
-  private val monad = object: NonEmptyListMonad {}
 
   // Foldable
   /** Left-associative fold over all elements. */
@@ -109,12 +114,10 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = foldable.foldMap(type, f, this)
 
   fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = foldable.foldMap(monoid, f, this)
-  private val foldable = object: NonEmptyListFoldable {}
 
   // Traversable
   /** Maps every element to an effect and collects the results inside the effect. */
   fun <G, B> traverse(applicative: Applicative<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse(applicative, f, this)
-  private val traversable = object: NonEmptyListTraversable {}
 
   // Foldable1
   /** Reduces all elements left to right without an initial value. */
@@ -123,7 +126,6 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   fun <S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S): S = foldable1.reduceMap(type, f, this)
 
   fun <R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R): R = foldable1.reduceMap(semigroup, f, this)
-  private val foldable1 = object: NonEmptyListFoldable1 {}
 
   // Traversable1
   /**
@@ -131,7 +133,6 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
    * Calls `f` from right to left and sequences the returned effects from left to right.
    */
   fun <G, B> traverse1(apply: Apply<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable1.traverse1(apply, f, this)
-  private val traversable1 = object: NonEmptyListTraversable1 {}
 
   // Comonad
   /** Returns the [head]. */
@@ -140,7 +141,6 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   fun duplicate(): NonEmptyList<K1<T, A>> = comonad.duplicate(this)
   /** Applies [f] to every non-empty suffix. */
   fun <B> extend(f: (K1<T, A>) -> B): NonEmptyList<B> = comonad.extend(f, this)
-  private val comonad = object: NonEmptyListComonad {}
 
   // Semialign / Zip
   /** Pairs this list with [m] by index, keeping the leftover elements of the longer one. */
@@ -151,7 +151,6 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
   infix fun <B> zip(m: K1<T, B>): NonEmptyList<Pair<A, B>> = zip.zip(this, m)
   /** Combines this list with [m] by index using [f], truncating to the shorter one. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): NonEmptyList<C> = zip.zipWith(f, this, m)
-  private val zip = object: NonEmptyListZip {}
 
   internal fun duplicateSuffixes(): NonEmptyList<K1<T, A>> {
     val snapshot = ArrayList(tail)

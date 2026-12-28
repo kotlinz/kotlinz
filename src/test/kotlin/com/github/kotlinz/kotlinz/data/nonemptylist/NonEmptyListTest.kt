@@ -9,12 +9,20 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.LinkedList
 import java.util.concurrent.CopyOnWriteArrayList
 
 class NonEmptyListTest : DescribeSpec({
     describe("NonEmptyList") {
+        it("should store only the payload on NonEmptyList values") {
+            NonEmptyList::class.java.declaredFields
+                .filterNot { Modifier.isStatic(it.modifiers) }
+                .map { it.name }
+                .toSet() shouldBe setOf("head", "tail")
+        }
+
         it("should preserve a null head when converting from a list") {
             NonEmptyList.fromList(listOf<String?>(null, "x")) shouldBe nonEmptyListOf(null, "x")
             NonEmptyList.fromList(emptyList<String?>()) shouldBe null
