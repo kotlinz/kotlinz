@@ -34,6 +34,13 @@ class AccumTMonoidOfTest : DescribeSpec({
             program.run(">") shouldBe Identity(Pair("a>", "ba"))
         }
 
+        it("lifts base and IO computations without adding String output") {
+            val lifted = AccumT.lift(identity, append, Identity(42))
+            val liftedIO = AccumT.liftIO(object : IOMonadIO {}, append, IO { 42 })
+            lifted.run(">") shouldBe Identity(Pair(42, ""))
+            IO.narrow(liftedIO.run(">")).unsafeRun() shouldBe Pair(42, "")
+        }
+
         it("reads the full accumulator and returns only new output") {
             val program = AccumT.add(identity, append, "a") bind { AccumT.look(identity, append) }
             program.run(">") shouldBe Identity(Pair(">a", "a"))
