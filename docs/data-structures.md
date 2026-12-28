@@ -162,7 +162,13 @@ val binary = Tree.unfoldTree(1) { n -> Pair(n, if (n < 4) listOf(n * 2, n * 2 + 
 check(binary.levels() == listOf(listOf(1), listOf(2, 3), listOf(4, 5, 6, 7)))
 ```
 
-Operations recurse once per tree level, so extremely deep trees may exhaust the stack.
+On deep trees, use `TreeFoldable1.head` and `TreeFoldable1.last` to get the first and last values in
+pre-order without flattening the tree. `head` reads the root. `last` follows the last child at each level
+in a loop, so it returns `3` for `t` above even though `4` is deeper. `levels()` also iterates, visiting
+one level at a time.
+
+`flatten()`, `foldl` and `foldr` recurse once per tree level and can overflow the stack on very deep trees.
+`TreeFoldable.firstMap` also recurses, but stops at the first `Maybe.Just` and skips the remaining subtrees.
 
 ## NonEmptySet
 
