@@ -24,7 +24,11 @@ and `Filterable` / `Witherable` in [Align and Filterable](type-classes/align-fil
 A lazy, possibly infinite list whose cells are computed on demand. Successful cell evaluations are memoized.
 If evaluation throws an exception, the next access that needs the cell retries the evaluation. `fmap`, `bind`, `filter`,
 `take`, `zip` and friends are lazy; operations that must see every element (`foldl`, `traverse`, `toList`,
-`hashCode`) only terminate on finite lists. `toString` never forces evaluation: unevaluated cells print as `?`.
+`hashCode`) only terminate on finite lists.
+
+`toString()` shows the evaluated prefix without forcing more cells. It prints `?` when it reaches an
+unevaluated cell and `<cycle>` when it encounters the same cell again. For example, `LazyList.repeat(value)`
+reuses a single cell whose tail points back to itself. Reading its head is enough to reveal the cycle.
 
 `equals` returns `false` at the first unequal pair of elements or when one list ends before the other.
 It returns `true` when both lists end together or when both reach the same tail by reference. This makes
@@ -42,7 +46,12 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 
 val naturals = LazyList.iterate(0) { it + 1 }
 
-check(LazyList.repeat(1) != LazyList.repeat(2))
+val ones = LazyList.repeat(1)
+check(ones.toString() == "LazyList(?)")
+check(ones.head() == Maybe.Just(1))
+check(ones.toString() == "LazyList(1, <cycle>)")
+check(ones != LazyList.repeat(2))
+
 check((naturals fmap { it * it }).take(4).toList() == listOf(0, 1, 4, 9))
 check(naturals.filter { it % 3 == 0 }.drop(1).head() == Maybe.Just(3))
 check(naturals.takeWhile { it < 3 }.toList() == listOf(0, 1, 2))
