@@ -134,6 +134,32 @@ class ListTTest : DescribeSpec({
             }
         }
 
+        context("defer") {
+            val base = object : IdentityMonadRec {}
+
+            fun countdown(n: Int, end: ListT<Identity.T, Int>): ListT<Identity.T, Int> =
+                if (n == 0) end else ListT.defer(base) { countdown(n - 1, end) }
+
+            it("should yield a value after 100,000 deferred steps") {
+                observe(countdown(100_000, ListT.pure(base, 42))) shouldBe listOf(42)
+            }
+
+            it("should finish after 100,000 deferred steps ending in an empty stream") {
+                observe(countdown(100_000, ListT.empty(base))) shouldBe emptyList<Int>()
+            }
+
+            it("should rebuild the requested prefix on each read and leave the tail untouched") {
+                var calls = 0
+                val stream = ListT.defer(base) {
+                    ListT.cons(base, ++calls, ListT.defer(base) { error("Tail was forced") })
+                }
+
+                calls shouldBe 0
+                observe(stream.take(1)) shouldBe listOf(1)
+                observe(stream.take(1)) shouldBe listOf(2)
+            }
+        }
+
         context("concatenation") {
             val base = object : IdentityMonadRec {}
 
@@ -141,6 +167,13 @@ class ListTTest : DescribeSpec({
                 val stream = (1..31).fold(ListT.pure(base, 7)) { xs, _ -> xs concat xs }
 
                 observe(stream.take(1)) shouldBe listOf(7)
+            }
+
+            it("should expand a large deferred stream before pending segments without overflow") {
+                val shared = (1..30).fold(ListT.pure(base, 7)) { xs, _ -> xs concat xs }
+                val stream = ListT.defer(base) { shared } concat shared
+
+                observe(stream.take(2)) shouldBe listOf(7, 7)
             }
 
             it("should evaluate only the requested prefix when a large tail precedes pending segments") {

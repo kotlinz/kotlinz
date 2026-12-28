@@ -15,7 +15,7 @@
     "@types/node": "^26.6.12",
     "oxlint": "1.99.0",
     "prettier": "3.10.3",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "vitepress": "^1.6.4"
   },
   "overrides": {

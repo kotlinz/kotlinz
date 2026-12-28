@@ -15,7 +15,12 @@ import com.github.kotlinz.kotlinz.type.monad.MonadRec
 /** One step of a [ListT]: `None` at the end, or the next element with the rest of the stream. */
 typealias ListTStep<F, A> = Maybe<Pair<A, ListT<F, A>>>
 
-private typealias ListTSegments<F, A> = Segments<() -> K1<F, ListTStep<F, A>>>
+private typealias ListTSegments<F, A> = Segments<ListTSegment<F, A>>
+
+private sealed interface ListTSegment<F, A> {
+    class Step<F, A>(val run: () -> K1<F, ListTStep<F, A>>) : ListTSegment<F, A>
+    class Deferred<F, A>(val build: () -> ListT<F, A>) : ListTSegment<F, A>
+}
 
 /**
  * "ListT done right": an effectful stream whose every step is an `F<Maybe<Pair<A, ListT<F, A>>>>`.
@@ -38,7 +43,7 @@ class ListT<F, A> private constructor(
     val monad: Monad<F>,
     private val segments: ListTSegments<F, A>
 ) : K2<ListT.T, F, A> {
-    constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Segments.Single(step))
+    constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Segments.Single(ListTSegment.Step(step)))
 
     /** Witness type used to encode `ListT` as a higher-kinded `K2<ListT.T, F, A>`. */
     class T
@@ -75,7 +80,8 @@ class ListT<F, A> private constructor(
             return stepAt(0)
         }
         /** Builds the stream lazily on first step; needed for recursive or infinite streams. */
-        fun <F, A> defer(monad: Monad<F>, f: () -> ListT<F, A>): ListT<F, A> = ListT(monad) { f().run }
+        fun <F, A> defer(monad: Monad<F>, f: () -> ListT<F, A>): ListT<F, A> =
+            ListT(monad, Segments.Single(ListTSegment.Deferred(f)))
 
         // Transformer
         /**
@@ -121,16 +127,27 @@ class ListT<F, A> private constructor(
         if (monad is MonadRec<F>) collectRec(monad) else collect(Chain())
 
     internal fun split(): Pair<() -> K1<F, ListTStep<F, A>>, ListT<F, A>?> {
-        val (first, rest) = segments.uncons()
+        val (first, rest) = nextStep(segments)
         return first to rest?.let { ListT(monad, it) }
     }
 
+    private tailrec fun nextStep(
+        segments: ListTSegments<F, A>,
+        suffix: ListTSegments<F, A>? = null
+    ): Pair<() -> K1<F, ListTStep<F, A>>, ListTSegments<F, A>?> {
+        val (first, rest) = segments.uncons(suffix)
+        return when (first) {
+            is ListTSegment.Step -> first.run to rest
+            is ListTSegment.Deferred -> nextStep(first.build().segments, rest)
+        }
+    }
+
     private fun runSegments(segments: ListTSegments<F, A>): K1<F, ListTStep<F, A>> {
-        val (first, rest) = segments.uncons()
+        val (first, rest) = nextStep(segments)
         val initial = first()
         if (rest == null) return initial
         return if (monad is MonadRec<F>) {
-            monad.tailRecM(Segments.Single { initial } + rest, ::advanceSegments)
+            monad.tailRecM(rest.prepend(ListTSegment.Step { initial }), ::advanceSegments)
         } else {
             monad.bind({ step: ListTStep<F, A> ->
                 when (step) {
@@ -144,7 +161,7 @@ class ListT<F, A> private constructor(
     private fun advanceSegments(
         segments: ListTSegments<F, A>
     ): K1<F, Either<ListTSegments<F, A>, ListTStep<F, A>>> {
-        val (first, rest) = segments.uncons()
+        val (first, rest) = nextStep(segments)
         return monad.fmap({ step: ListTStep<F, A> ->
             when (step) {
                 is Maybe.Just -> Either.Right(withRemaining(step, rest))
@@ -187,10 +204,11 @@ private sealed class Segments<T> {
     class Single<T>(val step: T) : Segments<T>()
     class Concat<T>(val left: Segments<T>, val right: Segments<T>) : Segments<T>()
 
+    fun prepend(step: T): Segments<T> = Single(step) + this
     operator fun plus(other: Segments<T>): Segments<T> = Concat(this, other)
 }
 
-private tailrec fun <T> Segments<T>.uncons(suffix: Segments<T>? = null): Pair<T, Segments<T>?> = when (this) {
+private tailrec fun <T> Segments<T>.uncons(suffix: Segments<T>?): Pair<T, Segments<T>?> = when (this) {
     is Segments.Single -> step to suffix
     is Segments.Concat -> left.uncons(if (suffix == null) right else right + suffix)
 }

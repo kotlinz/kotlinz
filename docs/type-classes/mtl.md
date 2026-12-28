@@ -261,9 +261,25 @@ lists the helpers that require additional arguments.
 
 - `WriterT.lift(monad, logMonoid, v)` uses a `MonoidOf<W>` to supply the empty log. For a log type that implements
   `Monoid`, use `WriterT.lift(monad, type, v)` with its `Class<W>`. `RWST` accepts the same two forms.
-- `AccumT` requires a monoid class and `IorT` requires a semigroup dictionary or class after the base monad.
+- `AccumT.lift(monad, logMonoid, v)` accepts a `MonoidOf<W>` dictionary. If `W` implements `Monoid`, you can also
+  pass its `Class<W>` to `AccumT.lift(monad, type, v)`.
+- `IorT` requires a semigroup dictionary or class after the base monad.
 - `FreeT.lift(functor, monad, v)` takes the instruction `Functor<F>` before the base `Monad<M>` and computation
   `v: K1<M, A>`.
+
+With a dictionary, `AccumT` can accumulate plain `String` values. The second component of the result contains
+only new output, so lifting returns the empty string even when the accumulator already contains `">"`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.accumt.AccumT
+import com.github.kotlinz.kotlinz.data.identity.Identity
+import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+
+val strings = MonoidOf("") { a, b -> a + b }
+val lifted = AccumT.lift(object : IdentityMonad {}, strings, Identity(42))
+check(lifted.run(">") == Identity(Pair(42, "")))
+```
 
 `MFunctor` is provided for `MaybeT`, `EitherT`, `ReaderT`, `StateT`, `WriterT`, `IdentityT`, `RWST`, `IorT`,
 `AccumT` and `FreeT`.
@@ -397,8 +413,9 @@ instance's `liftIO(io)` once. `FreeT`, `SelectT` and `IndexedStateT` provide nei
 companion `liftIO`.
 
 Most [companions](../transformers.md#companion-helpers) provide `liftIO(monadIO, io)`. `WriterT`, `RWST`,
-`AccumT` and `IorT` require the same extra argument as `lift`. For example, call
-`WriterT.liftIO(monadIO, logMonoid, io)` or `WriterT.liftIO(monadIO, type, io)`.
+`AccumT` and `IorT` accept the same extra arguments as `lift`. For example, use
+`AccumT.liftIO(monadIO, logMonoid, io)` with a `MonoidOf<W>` dictionary or `AccumT.liftIO(monadIO, type, io)`
+with a `Class<W>` when `W` implements `Monoid`.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO

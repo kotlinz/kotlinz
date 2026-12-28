@@ -113,12 +113,15 @@ class TransformerFxFinalizerTest : DescribeSpec({
             val events = mutableListOf<String>()
             val program = MaybeT.fx(io) {
                 try {
-                    MaybeT.none<IO.T, Int>(io).bind().also { events.add("continued") }
+                    MaybeT(io, IO {
+                        events.add("none")
+                        Maybe.None<Int>()
+                    }).bind().also { events.add("continued") }
                 } finally {
                     MaybeT.lift(io, IO { events.add("cleanup") }).bind()
                 }
             }
-            events.checkRuns(IO.narrow(program.run), Maybe.None<Int>(), listOf("cleanup"))
+            events.checkRuns(IO.narrow(program.run), Maybe.None<Int>(), listOf("none", "cleanup"))
         }
 
         it("defers cleanup until each run of EitherT") {
@@ -129,7 +132,7 @@ class TransformerFxFinalizerTest : DescribeSpec({
             events.checkRuns(IO.narrow(program.run), Either.Left<String, Int>("stop"))
         }
 
-        it("defers cleanup and accumulates warnings independently on each run of IorT") {
+        it("retains the first dictionary-backed IorT failure and preceding warnings on each run") {
             val events = mutableListOf<String>()
             val program = IorT.fx(io, warnings) {
                 IorT.both(io, warnings, "first", Unit).bind()
@@ -141,9 +144,29 @@ class TransformerFxFinalizerTest : DescribeSpec({
                         events.add("cleanup")
                         Ior.both("cleanup", Unit)
                     }).bind()
+                    IorT.raiseError<IO.T, String, Unit>(io, warnings, "later").bind()
                 }
             }
             events.checkRuns(IO.narrow(program.run), Ior.Left<String, Int>("first;second;stop"), listOf("inner", "outer", "cleanup"))
+        }
+
+        it("retains the first class-backed IorT failure and preceding warnings on each run") {
+            val events = mutableListOf<String>()
+            val program = IorT.fx(io, type) {
+                IorT(io, type, IO {
+                    events.add("first")
+                    Ior.both(StringMonoid("first;"), Unit)
+                }).bind()
+                IorT.both(io, type, StringMonoid("second;"), Unit).bind()
+                try {
+                    events.record { IorT.raiseError<IO.T, StringMonoid, Int>(io, type, StringMonoid("stop")).bind() }
+                } finally {
+                    events.add(IorT.both(io, type, StringMonoid("cleanup;"), "cleanup").bind())
+                    IorT.raiseError<IO.T, StringMonoid, Unit>(io, type, StringMonoid("later")).bind()
+                }
+            }
+            val expected = Ior.Left<StringMonoid, Int>(StringMonoid("first;second;stop"))
+            events.checkRuns(IO.narrow(program.run), expected, listOf("first", "inner", "outer", "cleanup"))
         }
     }
 })

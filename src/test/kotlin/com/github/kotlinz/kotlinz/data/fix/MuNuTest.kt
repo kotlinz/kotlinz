@@ -1,6 +1,8 @@
 package com.github.kotlinz.kotlinz.data.fix
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.function.Function0
+import com.github.kotlinz.kotlinz.data.function.Function0Functor
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -60,6 +62,16 @@ class MuNuTest : DescribeSpec({
         it("should fold finite structures") { Nu.unfold(countDown, 4).cata(listFunctor, sum) shouldBe 10 }
         it("should round-trip through Fix") { Nu.fromFix(fixListOf(1, 2)).toFix(listFunctor) shouldBe fixListOf(1, 2) }
         it("should convert to Mu") { Nu.unfold(countDown, 3).toMu(listFunctor).cata(sum) shouldBe 6 }
+
+        it("should fold and convert an infinite value when fmap defers the tail") {
+            val functor = object : Function0Functor {}
+            val infinite = Nu.unfold<Function0.T, Int>({ n -> Function0 { n + 1 } }, 0)
+            val ignoreTail: Algebra<Function0.T, Int> = { 42 }
+
+            infinite.cata(functor, ignoreTail) shouldBe 42
+            infinite.toFix(functor).cata(functor, ignoreTail) shouldBe 42
+            infinite.toMu(functor).cata(ignoreTail) shouldBe 42
+        }
 
         it("should embed a layer in front") {
             val prefixed = Nu.embed(listFunctor, ListF.Cons(-1, naturals))

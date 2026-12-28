@@ -5,6 +5,7 @@ import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.monoidof.reduceMapped
 import com.github.kotlinz.kotlinz.type.Foldable
 
 /**
@@ -35,7 +36,10 @@ fun <S, A> Fold(toList: (S) -> List<A>): Fold<S, A> = object : PreviewableFold<S
     toList(s).asSequence().map(f).firstOrNull { it is Maybe.Just } ?: Maybe.None()
 
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, S, S> =
-    Forget { s -> toList(s).fold(monoid.empty) { acc, a -> monoid.combine(acc, pab.run(a)) } }
+    Forget { s ->
+      val foci = toList(s)
+      monoid.reduceMapped { emit -> foci.forEach { emit(pab.run(it)) } }
+    }
 }
 
 /** The fold over every element of a [foldable] container. */
@@ -59,13 +63,7 @@ fun <S, A> Fold<S, A>.preview(s: S): Maybe<A> =
   if (this is PreviewableFold<S, A>) firstFocus(s) else foldMapOf(firstJust(), { Maybe.Just(it) }, s)
 
 /** Composes with [other], folding first through this fold and then through [other]. */
-infix fun <S, A, C> Fold<S, A>.andThen(other: Fold<A, C>): Fold<S, C> = object : PreviewableFold<S, C> {
-  override fun firstFocus(s: S): Maybe<C> =
-    this@andThen.previewWith(s) { other.preview(it) }
-
-  override fun <B> firstMappedFocus(s: S, f: (C) -> Maybe<B>): Maybe<B> =
-    this@andThen.previewWith(s) { other.previewWith(it, f) }
-
+infix fun <S, A, C> Fold<S, A>.andThen(other: Fold<A, C>): Fold<S, C> = object : ComposedPreview<S, A, C>(this, other) {
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, C, C>): Forget<R, S, S> =
     this@andThen.runFold(monoid, other.runFold(monoid, pab))
 }
@@ -75,5 +73,15 @@ internal interface PreviewableFold<S, A> : Fold<S, A> {
   fun <B> firstMappedFocus(s: S, f: (A) -> Maybe<B>): Maybe<B>
 }
 
-internal fun <S, A, B> Fold<S, A>.previewWith(s: S, f: (A) -> Maybe<B>): Maybe<B> =
+internal abstract class ComposedPreview<S, A, C>(
+  private val outer: Fold<S, A>,
+  private val inner: Fold<A, C>
+) : PreviewableFold<S, C> {
+  override fun firstFocus(s: S): Maybe<C> = outer.previewWith(s) { inner.preview(it) }
+
+  override fun <B> firstMappedFocus(s: S, f: (C) -> Maybe<B>): Maybe<B> =
+    outer.previewWith(s) { inner.previewWith(it, f) }
+}
+
+private fun <S, A, B> Fold<S, A>.previewWith(s: S, f: (A) -> Maybe<B>): Maybe<B> =
   if (this is PreviewableFold<S, A>) firstMappedFocus(s, f) else foldMapOf(firstJust(), f, s)

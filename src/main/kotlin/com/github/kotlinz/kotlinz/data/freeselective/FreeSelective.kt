@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.freeselective
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.const.Const
+import com.github.kotlinz.kotlinz.data.const.collectConcatenation
 import com.github.kotlinz.kotlinz.data.const.ConstSelective
 import com.github.kotlinz.kotlinz.data.either.Either
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
@@ -129,6 +130,7 @@ sealed class FreeSelective<F, A>: K2<FreeSelective.T, F, A> {
 
   /** Statically folds every possible instruction into the monoid [type] via [nt], without running the program. */
   fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M {
+    collectConcatenation(type, nt, ::foldMap)?.let { return it }
     val selective = ConstSelective.from(MonoidOf.forReduction(type))
     return Const.narrow(foldMap(nt, selective)).value
   }
