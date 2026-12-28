@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.data.io.IOMonadIO
 import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
@@ -65,6 +66,39 @@ class RWSTTest : DescribeSpec({
                     (mapped bind { next }).run(2, 10) shouldBe Identity(Triple(Unit, 10, StringMonoid("ab")))
                     mapped.type shouldBe type
                 }
+            }
+        }
+
+        context("ap and bind") {
+            it("threads each function branch's state and combines logs using the instance dictionary") {
+                val list = object : ListKMonad {}
+                val reverse = MonoidOf("") { a, b -> b + a }
+                val instance = RWSTInstance<ListK.T, Int, String, Int>(list, MonoidOf("") { a, b -> a + b })
+                val functions = RWST<ListK.T, Int, String, Int, (Int) -> Int>(list, reverse) { r, s ->
+                    listKOf(Triple({ x: Int -> x + r }, s + 1, "f"), Triple({ x: Int -> x * r }, s + 2, "g"))
+                }
+                val argument = RWST<ListK.T, Int, String, Int, Int>(list, reverse) { r, s ->
+                    listKOf(Triple(s, s + r, "a"), Triple(-s, s - r, "b"))
+                }
+
+                val applied = instance.ap(functions, argument)
+                val bound = instance.bind({ f -> instance.fmap(f, argument) }, functions)
+                applied.run(2, 10) shouldBe listKOf(
+                    Triple(13, 13, "fa"), Triple(-9, 9, "fb"),
+                    Triple(24, 14, "ga"), Triple(-24, 10, "gb")
+                )
+                bound.run(2, 10) shouldBe applied.run(2, 10)
+                applied.logMonoid shouldBe instance.logMonoid
+                bound.logMonoid shouldBe instance.logMonoid
+            }
+
+            it("skips the argument when the function returns None") {
+                val function = RWST<Maybe.T, Int, StringMonoid, Int, (Int) -> Int>(maybe, type) { _, _ -> Maybe.None() }
+                val argument = RWST<Maybe.T, Int, StringMonoid, Int, Int>(maybe, type) { _, _ -> error("Argument ran") }
+                val none = Maybe.None<Triple<Int, Int, StringMonoid>>()
+
+                (argument ap function).run(2, 10) shouldBe none
+                (function bind { f -> argument fmap f }).run(2, 10) shouldBe none
             }
         }
 
