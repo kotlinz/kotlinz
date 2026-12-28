@@ -14,9 +14,9 @@ class ListBackedFoldTest : DescribeSpec({
     val lists = MonoidOf.from(ListMonoid::class.java)
 
     it("should concatenate large sequences of singleton strings and lists in focus order") {
-      val input = List(100_000) { it % 10 }
+      val input = List(100_000) { it }
 
-      each.foldMapOf(strings, { StringMonoid(it.toString()) }, input).value shouldBe "0123456789".repeat(10_000)
+      each.foldMapOf(strings, { StringMonoid((it % 10).toString()) }, input).value shouldBe "0123456789".repeat(10_000)
       each.foldMapOf(lists, { ListMonoid(listOf(it)) }, input).value shouldBe input
     }
 
@@ -25,11 +25,13 @@ class ListBackedFoldTest : DescribeSpec({
       val items = each.runFold(lists, Forget { ListMonoid(listOf(it)) })
 
       text.run(listOf(3, 1)) shouldBe StringMonoid("31")
-      items.run(listOf(3, 1)) shouldBe ListMonoid(listOf(3, 1))
+      val first = items.run(listOf(3, 1))
+      first shouldBe ListMonoid(listOf(3, 1))
       text.run(emptyList()) shouldBe strings.empty
       items.run(emptyList()) shouldBe lists.empty
       text.run(listOf(2)) shouldBe StringMonoid("2")
       items.run(listOf(2)) shouldBe ListMonoid(listOf(2))
+      first.value shouldBe listOf(3, 1)
     }
 
     it("should combine custom dictionaries from left to right even for StringMonoid values") {
