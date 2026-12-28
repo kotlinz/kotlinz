@@ -201,6 +201,8 @@ private class ZipperSlice<A>(
   override fun hashCode(): Int =
     fold(1, reversed = false) { hash, value -> 31 * hash + value.hashCode() }
 
+  override fun iterator(): Iterator<A> = elements.iterator(offset, offset + size)
+
   override fun get(index: Int): A {
     if (index !in indices) throw IndexOutOfBoundsException("Index: $index, size: $size")
     return elements[offset + index]
