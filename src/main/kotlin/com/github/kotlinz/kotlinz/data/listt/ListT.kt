@@ -15,7 +15,7 @@ import com.github.kotlinz.kotlinz.type.monad.MonadRec
 /** One step of a [ListT]: `None` at the end, or the next element with the rest of the stream. */
 typealias ListTStep<F, A> = Maybe<Pair<A, ListT<F, A>>>
 
-private typealias ListTSegments<F, A> = Chain<ListTSegment<F, A>>
+private typealias ListTSegments<F, A> = Segments<ListTSegment<F, A>>
 
 private sealed interface ListTSegment<F, A> {
     class Step<F, A>(val run: () -> K1<F, ListTStep<F, A>>) : ListTSegment<F, A>
@@ -44,7 +44,7 @@ class ListT<F, A> private constructor(
     private val sourceSegments: ListTSegments<F, A>,
     private val limit: Int? = null
 ) : K2<ListT.T, F, A> {
-    constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Chain.one(ListTSegment.Step(step)))
+    constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Segments.Single(ListTSegment.Step(step)))
 
     /** Witness type used to encode `ListT` as a higher-kinded `K2<ListT.T, F, A>`. */
     class T
@@ -82,7 +82,7 @@ class ListT<F, A> private constructor(
         }
         /** Builds the stream lazily on first step; needed for recursive or infinite streams. */
         fun <F, A> defer(monad: Monad<F>, f: () -> ListT<F, A>): ListT<F, A> =
-            ListT(monad, Chain.one(ListTSegment.Deferred(f)))
+            ListT(monad, Segments.Single(ListTSegment.Deferred(f)))
 
         // Transformer
         /**
@@ -131,10 +131,10 @@ class ListT<F, A> private constructor(
 
     internal fun split(): Pair<() -> K1<F, ListTStep<F, A>>, ListT<F, A>?> {
         val (first, rest) = nextStep(segments)
-        return first to if (rest.isEmpty()) null else ListT(monad, rest)
+        return first to rest?.let { ListT(monad, it) }
     }
 
-    private val segments: ListTSegments<F, A> = if (limit == null) sourceSegments else Chain.one(
+    private val segments: ListTSegments<F, A> = if (limit == null) sourceSegments else Segments.Single(
         ListTSegment.Step {
             monad.fmap({ step: ListTStep<F, A> ->
                 step fmap { (head, tail) -> head to tail.take(limit - 1) }
@@ -142,18 +142,21 @@ class ListT<F, A> private constructor(
         }
     )
 
-    private tailrec fun nextStep(segments: ListTSegments<F, A>): Pair<() -> K1<F, ListTStep<F, A>>, ListTSegments<F, A>> {
-        val (first, rest) = (segments.uncons() as Maybe.Just).value
+    private tailrec fun nextStep(
+        segments: ListTSegments<F, A>,
+        suffix: ListTSegments<F, A>? = null
+    ): Pair<() -> K1<F, ListTStep<F, A>>, ListTSegments<F, A>?> {
+        val (first, rest) = segments.uncons(suffix)
         return when (first) {
             is ListTSegment.Step -> first.run to rest
-            is ListTSegment.Deferred -> nextStep(first.build().segments + rest)
+            is ListTSegment.Deferred -> nextStep(first.build().segments, rest)
         }
     }
 
     private fun runSegments(segments: ListTSegments<F, A>): K1<F, ListTStep<F, A>> {
         val (first, rest) = nextStep(segments)
         val initial = first()
-        if (rest.isEmpty()) return initial
+        if (rest == null) return initial
         return if (monad is MonadRec<F>) {
             monad.tailRecM(rest.prepend(ListTSegment.Step { initial }), ::advanceSegments)
         } else {
@@ -173,13 +176,13 @@ class ListT<F, A> private constructor(
         return monad.fmap({ step: ListTStep<F, A> ->
             when (step) {
                 is Maybe.Just -> Either.Right(withRemaining(step, rest))
-                is Maybe.None -> if (rest.isEmpty()) Either.Right(step) else Either.Left(rest)
+                is Maybe.None -> if (rest == null) Either.Right(step) else Either.Left(rest)
             }
         }, first())
     }
 
-    private fun withRemaining(step: Maybe.Just<Pair<A, ListT<F, A>>>, rest: ListTSegments<F, A>): ListTStep<F, A> {
-        if (rest.isEmpty()) return step
+    private fun withRemaining(step: Maybe.Just<Pair<A, ListT<F, A>>>, rest: ListTSegments<F, A>?): ListTStep<F, A> {
+        if (rest == null) return step
         val (head, tail) = step.value
         return Maybe.Just(head to ListT(tail.monad, tail.segments + rest))
     }
@@ -205,4 +208,18 @@ class ListT<F, A> private constructor(
     }, run)
 
     private fun instance() = object : ListTMonadTrans<F>, ListTMonadPlus<F> { override val monad = this@ListT.monad }
+}
+
+// Shared subtrees can represent arbitrarily many steps without storing a count.
+private sealed class Segments<T> {
+    class Single<T>(val step: T) : Segments<T>()
+    class Concat<T>(val left: Segments<T>, val right: Segments<T>) : Segments<T>()
+
+    fun prepend(step: T): Segments<T> = Single(step) + this
+    operator fun plus(other: Segments<T>): Segments<T> = Concat(this, other)
+}
+
+private tailrec fun <T> Segments<T>.uncons(suffix: Segments<T>?): Pair<T, Segments<T>?> = when (this) {
+    is Segments.Single -> step to suffix
+    is Segments.Concat -> left.uncons(if (suffix == null) right else right + suffix)
 }
