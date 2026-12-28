@@ -138,6 +138,31 @@ check(ListK.narrow(pairs.lower(list)) == listKOf(1, 10, 2, 20))
 
 `Density<F, A>` is its dual, a comonad for any `F`; see [Comonads](comonads.md#density).
 
+## Migrating from direct component access
+
+The `fb` and `f` properties of `Coyoneda` and `Density`, and the `outer` and `inner` properties of
+`Procompose`, are now internal. This breaks source and binary compatibility for callers of those getters.
+Update those calls and recompile. For common uses, call `Coyoneda.lower`, `Density.extract` or
+`Density.lower`, or [`Procompose.collapse`](type-classes/bifunctor-profunctor-arrow.md).
+
+To inspect both parts, pass an object implementing the corresponding `Fold` to `fold`. Its `invoke`
+must work for every `B`, so the function can safely consume the value from its paired container.
+
+```kotlin
+import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.coyoneda.Coyoneda
+import com.github.kotlinz.kotlinz.data.identity.Identity
+
+val mapped = Coyoneda.of(Identity(1)) { n: Int -> n + 1 }
+val result = mapped.fold(object : Coyoneda.Fold<Identity.T, Int, Int> {
+    override fun <B> invoke(fb: K1<Identity.T, B>, f: (B) -> Int) = f(Identity.narrow(fb).value)
+})
+check(result == 2)
+```
+
+Each fold receives its arguments in the same order as `of`. In `Density.Fold`, use `f(fb)` to observe
+the whole context. In `Procompose.Fold`, the output of `inner` has exactly the input type of `outer`.
+
 ## Kan extensions
 
 `Ran<G, H, A>` (right Kan extension, `forall B. ((A) -> G<B>) -> H<B>`) and `Lan<G, H, A>` (left Kan extension,
