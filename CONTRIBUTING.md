@@ -28,7 +28,8 @@ Run `./gradlew lintKotlin` to check Kotlin sources and Gradle Kotlin scripts wit
 ktlint. It rejects unused and wildcard imports, requires braces around multiline
 loop bodies, and requires parentheses when mixing `&&` and `||`, as in
 `a || (b && c)`. If one branch of an `if` expression uses braces, all branches
-must use them. The build runs the same lint check.
+must use them. ktlint also rejects redundant labeled returns at the end of a
+lambda while allowing early returns. The build runs the same lint check.
 
 Run `./gradlew spotlessApply` to remove trailing whitespace and normalize Kotlin
 source and Gradle Kotlin script endings to a single newline. Run
