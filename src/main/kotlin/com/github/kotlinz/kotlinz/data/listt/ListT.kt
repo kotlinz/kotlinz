@@ -41,7 +41,8 @@ private sealed interface ListTSegment<F, A> {
  */
 class ListT<F, A> private constructor(
     val monad: Monad<F>,
-    private val segments: ListTSegments<F, A>
+    private val sourceSegments: ListTSegments<F, A>,
+    private val limit: Int? = null
 ) : K2<ListT.T, F, A> {
     constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Segments.Single(ListTSegment.Step(step)))
 
@@ -115,8 +116,10 @@ class ListT<F, A> private constructor(
     infix fun concat(other: ListT<F, A>): ListT<F, A> = ListT(monad, segments + other.segments)
 
     /** Keeps at most the first [n] elements, without running the steps after them. */
-    fun take(n: Int): ListT<F, A> = if (n <= 0) empty(monad) else ListT(monad) {
-        monad.fmap({ s: ListTStep<F, A> -> s fmap { (a, rest) -> Pair(a, rest.take(n - 1)) } }, run)
+    fun take(n: Int): ListT<F, A> = when {
+        n <= 0 -> empty(monad)
+        limit != null && n >= limit -> this
+        else -> ListT(monad, sourceSegments, n)
     }
 
     /**
@@ -130,6 +133,14 @@ class ListT<F, A> private constructor(
         val (first, rest) = nextStep(segments)
         return first to rest?.let { ListT(monad, it) }
     }
+
+    private val segments: ListTSegments<F, A> = if (limit == null) sourceSegments else Segments.Single(
+        ListTSegment.Step {
+            monad.fmap({ step: ListTStep<F, A> ->
+                step fmap { (head, tail) -> head to tail.take(limit - 1) }
+            }, runSegments(sourceSegments))
+        }
+    )
 
     private tailrec fun nextStep(
         segments: ListTSegments<F, A>,
