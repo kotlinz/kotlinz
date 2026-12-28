@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.Foldable
+import com.github.kotlinz.kotlinz.type.reduceMapped
 
 /**
  * A read-only view of zero or more `A`s inside an `S`.
@@ -35,7 +36,10 @@ fun <S, A> Fold(toList: (S) -> List<A>): Fold<S, A> = object : PreviewableFold<S
     toList(s).asSequence().map(f).firstOrNull { it is Maybe.Just } ?: Maybe.None()
 
   override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, S, S> =
-    Forget { s -> toList(s).fold(monoid.empty) { acc, a -> monoid.combine(acc, pab.run(a)) } }
+    Forget { s ->
+      val foci = toList(s)
+      monoid.reduceMapped { add -> foci.forEach { add(pab.run(it)) } }
+    }
 }
 
 /** The fold over every element of a [foldable] container. */

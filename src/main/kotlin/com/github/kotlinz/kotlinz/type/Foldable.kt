@@ -42,29 +42,7 @@ interface Foldable<T> {
 
   /** Maps every element and combines the results left to right, starting with [MonoidOf.empty]. */
   fun <A, R> foldMap(monoid: MonoidOf<R>, f: (A) -> R, v: K1<T, A>): R =
-    when (val type = monoid.reductionClass) {
-      StringMonoid::class.java -> type.cast(StringMonoid(buildString {
-        foldl(Unit, { _, a -> append((f(a) as StringMonoid).value) }, v)
-      }))
-      ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
-        foldl(Unit, { _, a -> addAll((f(a) as ListMonoid).value) }, v)
-      }))
-      SetMonoid::class.java -> {
-        val elements = LinkedHashSet<Any?>()
-        foldl(Unit, { _, a -> elements.addAll((f(a) as SetMonoid<*>).value) }, v)
-        type.cast(SetMonoid(elements))
-      }
-      MultisetMonoid::class.java -> {
-        val counts = LinkedHashMap<Any?, Int>()
-        foldl(Unit, { _, a ->
-          (f(a) as MultisetMonoid<*>).counts.forEach { (key, count) ->
-            counts[key] = Math.addExact(counts[key] ?: 0, count)
-          }
-        }, v)
-        type.cast(MultisetMonoid(counts))
-      }
-      else -> foldl(monoid.empty, { acc, a -> monoid.combine(acc, f(a)) }, v)
-    }
+    monoid.reduceMapped { add -> foldl(Unit, { _, a -> add(f(a)) }, v) }
 
   /** Collects the elements into a list, preserving order. */
   fun <A> toList(v: K1<T, A>): List<A> = buildList {
@@ -80,3 +58,32 @@ interface Foldable<T> {
   /** Returns true when there are no elements. The default visits every element without counting. */
   fun <A> isEmpty(v: K1<T, A>): Boolean = foldl(true, { _, _ -> false }, v)
 }
+
+internal inline fun <R> MonoidOf<R>.reduceMapped(forEach: ((R) -> Unit) -> Unit): R =
+  when (val type = reductionClass) {
+    StringMonoid::class.java -> type.cast(StringMonoid(buildString {
+      forEach { mapped -> append((mapped as StringMonoid).value) }
+    }))
+    ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
+      forEach { mapped -> addAll((mapped as ListMonoid).value) }
+    }))
+    SetMonoid::class.java -> {
+      val elements = LinkedHashSet<Any?>()
+      forEach { mapped -> elements.addAll((mapped as SetMonoid<*>).value) }
+      type.cast(SetMonoid(elements))
+    }
+    MultisetMonoid::class.java -> {
+      val counts = LinkedHashMap<Any?, Int>()
+      forEach { mapped ->
+        (mapped as MultisetMonoid<*>).counts.forEach { (key, count) ->
+          counts[key] = Math.addExact(counts[key] ?: 0, count)
+        }
+      }
+      type.cast(MultisetMonoid(counts))
+    }
+    else -> {
+      var result = empty
+      forEach { mapped -> result = combine(result, mapped) }
+      result
+    }
+  }
