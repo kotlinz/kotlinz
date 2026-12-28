@@ -592,8 +592,14 @@ check(futu(functor, pairs)(2).cata(functor, toList) == listOf(2, 20, 1, 10))
 `Fix` is one of three fixed-point encodings. `Mu<F>` is the *least* fixed point, Church-encoded as its own fold:
 `mu.cata(algebra)` needs no functor and always terminates for values built from finite data. `Nu<F>` is the
 *greatest* fixed point: a seed together with a coalgebra, expanded one layer at a time by `project(functor)`, so it
-can describe infinite structures such as streams (folding a `Nu` only terminates for finite values). `embed` adds a
-layer in front, and `fromFix` / `toFix` / `toMu` / `toNu` convert between the representations.
+can describe infinite structures such as streams. `embed` adds a layer in front, and `fromFix` / `toFix` / `toMu` /
+`toNu` convert between the representations.
+
+For an infinite `Nu`, `cata`, `toFix` and `toMu` cannot return if `fmap` eagerly visits every child.
+With `Function0Functor`, `fmap` defers each recursive call until the resulting thunk is invoked.
+`cata` can return if the algebra ignores the thunk, but an algebra that always invokes it
+will keep recursing. `toFix` can build the outer layer without evaluating the tail, and `toMu` wraps that
+`Fix` without forcing the tail either.
 
 <!-- continue -->
 ```kotlin
@@ -619,9 +625,9 @@ check(Nu.unfold(countDown, 4).cata(functor, sum) == 10)
 check(Nu.unfold(countDown, 3).toMu(functor).cata(sum) == 6)
 ```
 
-Limitation: the recursion schemes are **not stack-safe**. A generic `Functor` offers no way to suspend inside
-`fmap`, so every layer consumes a few JVM stack frames, and very deep structures (tens of thousands of layers,
-depending on the stack size) throw `StackOverflowError`. The same applies to `Mu` / `Nu` folds and conversions.
+Limitation: the recursion schemes are **not stack-safe**. Each eagerly traversed layer consumes a few JVM
+stack frames, so very deep structures (tens of thousands of layers, depending on the stack size) can throw
+`StackOverflowError`. The same applies to `Mu` / `Nu` folds and conversions.
 
 ## Related constructs in other guides
 
