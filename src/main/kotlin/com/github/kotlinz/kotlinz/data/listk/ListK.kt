@@ -109,6 +109,10 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
     /** Returns the empty list, the identity of [align]. */
     fun <A> nil(): ListK<A> = align.nil()
     private val align = object: ListKAlign {}
+
+    private val foldable = object: ListKFoldable {}
+    private val witherable = object: ListKWitherable {}
+    private val zip = object: ListKZip {}
   }
 
   // Monad
@@ -118,7 +122,6 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
   infix fun <B> ap(f: K1<T, (A) -> B>): ListK<B> = monad.ap(f, this)
   /** Maps each element to a list and concatenates the results. */
   infix fun <B> bind(f: (A) -> K1<T, B>): ListK<B> = monad.bind(f, this)
-  private val monad = object: ListKMonad {}
 
   // Foldable
   /** Folds the elements from the left. */
@@ -129,12 +132,10 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
   fun <M: Monoid<*, M>> foldMap(type: Class<M>, f: (A) -> M): M = foldable.foldMap(type, f, this)
 
   fun <B> foldMap(monoid: MonoidOf<B>, f: (A) -> B): B = foldable.foldMap(monoid, f, this)
-  private val foldable = object: ListKFoldable {}
 
   // Traversable
   /** Applies an effectful [f] to each element and collects the results inside [applicative]. */
   fun <G, B> traverse(applicative: Applicative<G>, f: (A) -> K1<G, B>): K1<G, K1<T, B>> = traversable.traverse(applicative, f, this)
-  private val traversable = object: ListKTraversable {}
 
   // Filterable / Witherable
   /** Maps every element with [f], keeping only the [Maybe.Just] results. */
@@ -147,26 +148,22 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
   fun <G, B> wither(applicative: Applicative<G>, f: (A) -> K1<G, Maybe<B>>): K1<G, K1<T, B>> = witherable.wither(applicative, f, this)
   /** Keeps only the elements for which the effectful predicate [p] yields true. */
   fun <G> filterA(applicative: Applicative<G>, p: (A) -> K1<G, Boolean>): K1<G, K1<T, A>> = witherable.filterA(applicative, p, this)
-  private val witherable = object: ListKWitherable {}
 
   // MonadPlus
   /** Concatenates this list with [m]. */
   infix fun mplus(m: K1<T, A>): ListK<A> = monadPlus.mplus(this, m)
-  private val monadPlus = object: ListKMonadPlus {}
 
   // Alternative
   /** Concatenates this list with [m]. */
   infix fun orElse(m: K1<T, A>): ListK<A> = alternative.orElse(this, m)
   /** Wraps each element in [Maybe.Just] and appends a single [Maybe.None]. */
   fun optional(): ListK<Maybe<A>> = narrow(alternative.optional(this))
-  private val alternative = object: ListKAlternative {}
 
   // MonadZip
   /** Zips this list with [m], truncating to the shorter one. */
   infix fun <B> mzip(m: K1<T, B>): ListK<Pair<A, B>> = monadZip.mzip(this, m)
   /** Zips this list with [m] using [f], truncating to the shorter one. */
   fun <B, C> mzipWith(m: K1<T, B>, f: (A, B) -> C): ListK<C> = monadZip.mzipWith(this, m, f)
-  private val monadZip = object: ListKMonadZip {}
 
   // Semialign / Zip
   /** Pairs this list with [m] by index, keeping the leftover elements of the longer one. */
@@ -177,7 +174,6 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
   infix fun <B> zip(m: K1<T, B>): ListK<Pair<A, B>> = zip.zip(this, m)
   /** Combines this list with [m] by index using [f], truncating to the shorter one. */
   fun <B, C> zipWith(m: K1<T, B>, f: (A, B) -> C): ListK<C> = zip.zipWith(f, this, m)
-  private val zip = object: ListKZip {}
 }
 
 /** Creates a [ListK] with a read-only snapshot of this [List]. */
