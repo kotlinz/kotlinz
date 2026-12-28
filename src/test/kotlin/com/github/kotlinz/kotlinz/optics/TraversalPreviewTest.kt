@@ -11,6 +11,47 @@ import io.kotest.matchers.shouldBe
 class TraversalPreviewTest : DescribeSpec({
   val each = Traversal.fromTraversable<LazyList.T, Int, Int>(object : LazyListTraversable {})
 
+  describe("Traversal.list preview") {
+    it("should read only the head and distinguish null from an empty list") {
+      val items = Traversal.list<Int?, Int?>()
+      val values = CountingList(listOf(null, 1, 2))
+
+      items.preview(values) shouldBe Maybe.Just(null)
+      values.reads shouldBe 1
+      items.preview(emptyList()) shouldBe Maybe.None()
+    }
+
+    it("should read only through the first match in a composed preview") {
+      val items = Traversal.list<Maybe<Int?>, Maybe<Int?>>() andThen Traversal.maybe<Int?, Int?>()
+      val values = CountingList<Maybe<Int?>>(listOf(Maybe.None(), Maybe.Just(null), Maybe.Just(3)))
+      val unmatched = CountingList<Maybe<Int?>>(listOf(Maybe.None(), Maybe.None()))
+
+      items.preview(values) shouldBe Maybe.Just(null)
+      values.reads shouldBe 2
+      items.preview(unmatched) shouldBe Maybe.None()
+      unmatched.reads shouldBe unmatched.size
+    }
+
+    it("should still snapshot the entire list before traversal and modification callbacks") {
+      val items = Traversal.list<Int, Int>()
+      val values = mutableListOf(1, 2, 3)
+      items.preview(values) shouldBe Maybe.Just(1)
+      items.getAll(values) shouldBe listOf(1, 2, 3)
+
+      val result = items.traverseOf(object : MaybeApplicative {}, {
+        values.clear()
+        Maybe.Just(it * 2)
+      }, values)
+      result shouldBe Maybe.Just(listOf(2, 4, 6))
+
+      values.addAll(listOf(1, 2, 3))
+      items.modify {
+        values.clear()
+        it * 2
+      }(values) shouldBe listOf(2, 4, 6)
+    }
+  }
+
   describe("Traversal.preview") {
     it("should preview an infinite LazyList without forcing its tail") {
       val values = LazyList.iterate(0) { error("Unexpected evaluation of the tail") }
@@ -68,3 +109,14 @@ class TraversalPreviewTest : DescribeSpec({
     }
   }
 })
+
+private class CountingList<A>(private val values: List<A>) : AbstractList<A>() {
+  override val size = values.size
+  var reads = 0
+    private set
+
+  override fun get(index: Int): A {
+    reads++
+    return values[index]
+  }
+}

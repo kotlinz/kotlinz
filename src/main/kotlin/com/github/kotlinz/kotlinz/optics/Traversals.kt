@@ -20,8 +20,15 @@ fun <F, A, B> Traversal.Companion.fromTraversable(traversable: Traversable<F>): 
   }.withPreview(traversable)
 
 /** The traversal over every element of a [List]. */
-fun <A, B> Traversal.Companion.list(): Traversal<List<A>, List<B>, A, B> =
-  Iso({ l: List<A> -> ListK(l) }, { l: ListK<B> -> l.value }) andThen Traversal.listK()
+fun <A, B> Traversal.Companion.list(): Traversal<List<A>, List<B>, A, B> {
+  val traversal = Iso({ l: List<A> -> ListK(l) }, { l: ListK<B> -> l.value }) andThen Traversal.listK<A, B>()
+  return object : Traversal<List<A>, List<B>, A, B> by traversal, PreviewableFold<List<A>, A> {
+    override fun firstFocus(s: List<A>): Maybe<A> = if (s.isEmpty()) Maybe.None() else Maybe.Just(s[0])
+
+    override fun <R> firstMappedFocus(s: List<A>, f: (A) -> Maybe<R>): Maybe<R> =
+      s.asSequence().map(f).firstOrNull { it is Maybe.Just } ?: Maybe.None()
+  }
+}
 
 /** The traversal over every element of a [ListK]. */
 fun <A, B> Traversal.Companion.listK(): Traversal<ListK<A>, ListK<B>, A, B> = narrowed(object : ListKTraversable {}) { v: K1<ListK.T, B> -> ListK.narrow(v) }
