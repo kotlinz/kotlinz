@@ -67,7 +67,9 @@ fun <A, B, C> Lens.Companion.second(): Lens<Pair<C, A>, Pair<C, B>, A, B> = obje
  * Focuses on the entry at [key]. A missing key is [Maybe.None], while a present key is [Maybe.Just],
  * even when its value is null. Setting [Maybe.Just] inserts or replaces the entry, and setting
  * [Maybe.None] removes it. Updates preserve the comparator of a [SortedMap] and the reference
- * equality of keys in an [IdentityHashMap]. Reads scan [LinkedHashMap] entries to preserve access order.
+ * equality of keys in an [IdentityHashMap]. For other maps, updates retry with reference equality
+ * if a regular copy merges entries or changes whether [key] is present. If neither copy preserves
+ * both, the update throws [IllegalArgumentException]. Reads scan [LinkedHashMap] entries to preserve access order.
  */
 fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe<V>> =
   Lens(
@@ -82,7 +84,7 @@ fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe
       val copy = when (map) {
         is SortedMap<K, V> -> TreeMap(map)
         is IdentityHashMap<K, V> -> IdentityHashMap(map)
-        else -> map.toMutableMap()
+        else -> map.copyForUpdate(key)
       }
       when (entry) {
         is Maybe.Just -> copy[key] = entry.value
@@ -91,6 +93,18 @@ fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe
       copy
     }
   )
+
+private fun <K, V> Map<K, V>.copyForUpdate(key: K): MutableMap<K, V> {
+  val present = containsKey(key)
+  val copy = toMutableMap()
+  if (copy.size == size && copy.containsKey(key) == present) return copy
+
+  val identityCopy = IdentityHashMap(this)
+  require(identityCopy.size == size && identityCopy.containsKey(key) == present) {
+    "Cannot copy map without losing entries or changing key lookup"
+  }
+  return identityCopy
+}
 
 /** Reads the focus. */
 fun <S, T, A, B> Lens<S, T, A, B>.get(s: S): A =
