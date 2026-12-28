@@ -18,7 +18,12 @@ import com.github.kotlinz.kotlinz.type.group.Semigroup
  *
  * @property combine the associative binary operation.
  */
-class SemigroupOf<A>(val combine: (A, A) -> A): K1<SemigroupOf.T, A> {
+class SemigroupOf<A> private constructor(
+  val combine: (A, A) -> A,
+  internal val reductionClass: Class<A>?
+): K1<SemigroupOf.T, A> {
+  constructor(combine: (A, A) -> A) : this(combine, null)
+
   class T
 
   companion object {
@@ -27,7 +32,7 @@ class SemigroupOf<A>(val combine: (A, A) -> A): K1<SemigroupOf.T, A> {
     /** Builds a dictionary from a [Semigroup] implementation class. */
     fun <A: Semigroup<*, A>> from(type: Class<A>): SemigroupOf<A> {
       val semigroup by lazy { type.getConstructor().newInstance() }
-      return SemigroupOf { a, b -> semigroup.op(a, b) }
+      return SemigroupOf({ a, b -> semigroup.op(a, b) }, type)
     }
 
     // Class-based transformer constructors cannot constrain the enclosing type parameter.

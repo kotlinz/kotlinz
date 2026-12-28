@@ -15,7 +15,12 @@ import com.github.kotlinz.kotlinz.type.monad.MonadRec
 /** One step of a [ListT]: `None` at the end, or the next element with the rest of the stream. */
 typealias ListTStep<F, A> = Maybe<Pair<A, ListT<F, A>>>
 
-private typealias ListTSegments<F, A> = Chain<() -> K1<F, ListTStep<F, A>>>
+private typealias ListTSegments<F, A> = Chain<ListTSegment<F, A>>
+
+private sealed interface ListTSegment<F, A> {
+    class Step<F, A>(val run: () -> K1<F, ListTStep<F, A>>) : ListTSegment<F, A>
+    class Deferred<F, A>(val build: () -> ListT<F, A>) : ListTSegment<F, A>
+}
 
 /**
  * "ListT done right": an effectful stream whose every step is an `F<Maybe<Pair<A, ListT<F, A>>>>`.
@@ -39,7 +44,7 @@ class ListT<F, A> private constructor(
     private val sourceSegments: ListTSegments<F, A>,
     private val limit: Int? = null
 ) : K2<ListT.T, F, A> {
-    constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Chain.one(step))
+    constructor(monad: Monad<F>, step: () -> K1<F, ListTStep<F, A>>) : this(monad, Chain.one(ListTSegment.Step(step)))
 
     /** Witness type used to encode `ListT` as a higher-kinded `K2<ListT.T, F, A>`. */
     class T
@@ -76,7 +81,8 @@ class ListT<F, A> private constructor(
             return stepAt(0)
         }
         /** Builds the stream lazily on first step; needed for recursive or infinite streams. */
-        fun <F, A> defer(monad: Monad<F>, f: () -> ListT<F, A>): ListT<F, A> = ListT(monad) { f().run }
+        fun <F, A> defer(monad: Monad<F>, f: () -> ListT<F, A>): ListT<F, A> =
+            ListT(monad, Chain.one(ListTSegment.Deferred(f)))
 
         // Transformer
         /**
@@ -124,22 +130,32 @@ class ListT<F, A> private constructor(
         if (monad is MonadRec<F>) collectRec(monad) else collect(Chain())
 
     internal fun split(): Pair<() -> K1<F, ListTStep<F, A>>, ListT<F, A>?> {
-        val (first, rest) = (segments.uncons() as Maybe.Just).value
+        val (first, rest) = nextStep(segments)
         return first to if (rest.isEmpty()) null else ListT(monad, rest)
     }
 
-    private val segments: ListTSegments<F, A> = if (limit == null) sourceSegments else Chain.one {
-        monad.fmap({ step: ListTStep<F, A> ->
-            step fmap { (head, tail) -> head to tail.take(limit - 1) }
-        }, runSegments(sourceSegments))
+    private val segments: ListTSegments<F, A> = if (limit == null) sourceSegments else Chain.one(
+        ListTSegment.Step {
+            monad.fmap({ step: ListTStep<F, A> ->
+                step fmap { (head, tail) -> head to tail.take(limit - 1) }
+            }, runSegments(sourceSegments))
+        }
+    )
+
+    private tailrec fun nextStep(segments: ListTSegments<F, A>): Pair<() -> K1<F, ListTStep<F, A>>, ListTSegments<F, A>> {
+        val (first, rest) = (segments.uncons() as Maybe.Just).value
+        return when (first) {
+            is ListTSegment.Step -> first.run to rest
+            is ListTSegment.Deferred -> nextStep(first.build().segments + rest)
+        }
     }
 
     private fun runSegments(segments: ListTSegments<F, A>): K1<F, ListTStep<F, A>> {
-        val (first, rest) = (segments.uncons() as Maybe.Just).value
+        val (first, rest) = nextStep(segments)
         val initial = first()
         if (rest.isEmpty()) return initial
         return if (monad is MonadRec<F>) {
-            monad.tailRecM(rest.prepend { initial }, ::advanceSegments)
+            monad.tailRecM(rest.prepend(ListTSegment.Step { initial }), ::advanceSegments)
         } else {
             monad.bind({ step: ListTStep<F, A> ->
                 when (step) {
@@ -153,7 +169,7 @@ class ListT<F, A> private constructor(
     private fun advanceSegments(
         segments: ListTSegments<F, A>
     ): K1<F, Either<ListTSegments<F, A>, ListTStep<F, A>>> {
-        val (first, rest) = (segments.uncons() as Maybe.Just).value
+        val (first, rest) = nextStep(segments)
         return monad.fmap({ step: ListTStep<F, A> ->
             when (step) {
                 is Maybe.Just -> Either.Right(withRemaining(step, rest))

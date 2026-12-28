@@ -21,10 +21,13 @@ repositories {
 
 configurations {
     lensProcessor
+    kotlinCompiler
 }
 
 dependencies {
     implementation(kotlinz)
+    def kotlinVersion = pom.dependencies.dependency.find { it.artifactId.text() == "kotlin-stdlib" }.version.text()
+    kotlinCompiler("org.jetbrains.kotlin:kotlin-compiler-embeddable:${kotlinVersion}")
     lensProcessor("${kotlinz}:lens-processor")
 }
 
@@ -33,6 +36,7 @@ def containsEntry = { File file, String path ->
 }
 
 tasks.named('check') {
+    dependsOn 'runFolds', 'rejectInvalidAccess'
     doLast {
         assert publicationPoms.singleFile.name == "kotlinz-${publishedVersion}.pom"
         def runtimeJars = configurations.runtimeClasspath.files
@@ -41,5 +45,34 @@ tasks.named('check') {
         assert runtimeJars.every { !it.name.contains('lens-processor') && !it.name.startsWith('symbol-processing') }
         assert runtimeJars.every { !containsEntry(it, provider) }
         assert configurations.lensProcessor.files.any { containsEntry(it, provider) }
+    }
+}
+
+def compileConsumer = { JavaExec task ->
+    task.classpath = configurations.kotlinCompiler
+    task.mainClass.set('org.jetbrains.kotlin.cli.jvm.K2JVMCompiler')
+    task.args '-no-stdlib', '-no-reflect', '-Xrender-internal-diagnostic-names',
+        '-classpath', configurations.runtimeClasspath.asPath, '-d', task.temporaryDir, 'Folds.kt'
+}
+
+def compileFolds = tasks.register('compileFolds', JavaExec, compileConsumer)
+
+tasks.register('runFolds', JavaExec) {
+    dependsOn compileFolds
+    classpath = files(compileFolds.get().temporaryDir) + configurations.runtimeClasspath
+    mainClass.set('FoldsKt')
+}
+
+tasks.register('rejectInvalidAccess', JavaExec) {
+    compileConsumer(delegate)
+    args 'InvalidAccess.kt'
+    ignoreExitValue = true
+    def errors = new ByteArrayOutputStream()
+    errorOutput = errors
+    doLast {
+        assert executionResult.get().exitValue == 1
+        def diagnostics = errors.toString().readLines().findAll { it.contains('error:') }
+        assert diagnostics.size() == 6 : errors.toString()
+        assert diagnostics.every { it.contains('InvalidAccess.kt:') && it.contains('[INVISIBLE_REFERENCE]') } : errors.toString()
     }
 }

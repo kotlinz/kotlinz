@@ -22,6 +22,16 @@ class ListKTraversableTest : DescribeSpec({
             it("should satisfy laws with failing element") { law.assertSatisfyingTraversableLaw(listKOf(1, -2, 3), positive, g) }
             it("should satisfy laws with empty list") { law.assertSatisfyingTraversableLaw(listKOf<Int>(), positive, g) }
 
+            it("should return one empty result without invoking the callback") {
+                val result = ListK.empty<Int>().traverse<ListK.T, Int>(object : ListKApplicative {}) { error("Unexpected callback") }
+                result shouldBe listKOf(ListK.empty<Int>())
+            }
+
+            it("should keep branches independent and in input order") {
+                val result = listKOf(1, 2).traverse(object : ListKApplicative {}) { listKOf(it, -it) }
+                result shouldBe listKOf(listKOf(1, 2), listKOf(1, -2), listKOf(-1, 2), listKOf(-1, -2))
+            }
+
             it("should traverse when every element succeeds") {
                 listKOf(1, 2, 3).traverse(maybe, positive) shouldBe Maybe.Just(listKOf(1, 2, 3))
             }

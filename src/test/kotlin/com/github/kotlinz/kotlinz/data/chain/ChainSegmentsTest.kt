@@ -2,9 +2,11 @@ package com.github.kotlinz.kotlinz.data.chain
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.util.LinkedList
 
 class ChainSegmentsTest : DescribeSpec({
     describe("Chain segment reuse") {
@@ -19,6 +21,19 @@ class ChainSegmentsTest : DescribeSpec({
             val outer = segment.append(Chain.one(4)) + segment
 
             Chain.join(outer).toList() shouldBe listOf(1, 2, 3, 4, 1, 2, 3)
+        }
+
+        it("should reuse joined segments from wrapped lists and linked list remainders") {
+            val values = listOf<K1<Chain.T, Int>>(Chain.one(1), chainOf(2, 3))
+            val linked = LinkedList(listOf(Chain.one(0)) + values).toChain()
+            val (_, rest) = (linked.uncons() as Maybe.Just).value
+
+            listOf(values.toChain(), rest).forEach { segment ->
+                val joined = Chain.join(segment + segment)
+                val concat = joined.node as ChainNode.Concat
+                (concat.left === concat.right) shouldBe true
+                joined.toList() shouldBe listOf(1, 2, 3, 1, 2, 3)
+            }
         }
 
         it("should reject overflow when joining shared segments") {

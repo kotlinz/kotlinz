@@ -7,6 +7,7 @@ import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
 
 /**
  * The free functor (co-Yoneda lemma): an `F<B>` paired with a function `(B) -> A`, existentially quantified over B.
+ * Use [fold] to inspect both parts with the same hidden type.
  *
  * Use it to get a Functor for any type constructor F without an instance, or to fuse a chain of
  * [fmap]s into a single pass that runs on [lower]. Has a Functor instance that requires nothing of F;
@@ -18,9 +19,18 @@ import com.github.kotlinz.kotlinz.type.transformation.NaturalTransformation
  * ```
  */
 @Suppress("UNCHECKED_CAST")
-class Coyoneda<F, A> private constructor(val fb: K1<F, Any?>, val f: (Any?) -> A): K2<Coyoneda.T, F, A> {
+class Coyoneda<F, A> private constructor(
+  internal val fb: K1<F, Any?>,
+  internal val f: (Any?) -> A
+): K2<Coyoneda.T, F, A> {
   /** Type tag used for higher-kinded encoding. */
   class T
+
+  /** A rank-2 function consuming the hidden parts of a [Coyoneda]. */
+  interface Fold<F, A, R> {
+    /** Handles both parts with their shared type [B]. */
+    operator fun <B> invoke(fb: K1<F, B>, f: (B) -> A): R
+  }
 
   companion object {
     /** Downcasts the higher-kinded representation back to [Coyoneda]. */
@@ -32,6 +42,9 @@ class Coyoneda<F, A> private constructor(val fb: K1<F, Any?>, val f: (Any?) -> A
     /** Lifts an `F<A>` with the identity function. */
     fun <F, A> lift(fa: K1<F, A>): Coyoneda<F, A> = of(fa) { it }
   }
+
+  /** Consumes both parts without exposing their hidden type. */
+  fun <R> fold(consumer: Fold<F, A, R>): R = consumer(fb, f)
 
   /** Applies the accumulated function with a single `fmap` of [functor]. */
   fun lower(functor: Functor<F>): K1<F, A> = functor.fmap(f, fb)
