@@ -133,8 +133,8 @@ dependencies {
 ```
 
 The processor generates same-type lenses for public and internal primary-constructor
-properties, preserving nullable types and internal visibility. It skips properties
-whose getters are deprecated at level `ERROR` or `HIDDEN`. Annotated classes,
+properties, preserving nullable types and internal visibility. It skips a property
+if the property or its getter is deprecated at level `ERROR` or `HIDDEN`. Annotated classes,
 their enclosing declarations, and their primary constructors must be public or
 internal. The processor supports non-generic data classes.
 

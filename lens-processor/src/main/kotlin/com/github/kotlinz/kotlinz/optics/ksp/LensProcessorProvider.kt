@@ -57,7 +57,7 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     }
 
     val propertiesByName = model.declarations.filterIsInstance<KSPropertyDeclaration>()
-      .filter { it.extensionReceiver == null && it.isAccessible() && !it.hasProhibitedGetter() }
+      .filter { it.extensionReceiver == null && it.isAccessible() && !it.hasProhibitedRead() }
       .associateBy { it.simpleName.asString() }
     val properties = constructor.parameters.mapNotNull { propertiesByName[it.name?.asString()] }
     val useNamedArguments = properties.size != constructor.parameters.size
@@ -153,8 +153,11 @@ private fun String.jvmGetterName(): String =
 private fun KSDeclaration.isAccessible(): Boolean =
   getVisibility() in setOf(Visibility.PUBLIC, Visibility.INTERNAL)
 
-private fun KSPropertyDeclaration.hasProhibitedGetter(): Boolean {
-  val deprecated = getter?.annotations?.firstOrNull {
+private fun KSPropertyDeclaration.hasProhibitedRead(): Boolean =
+  hasProhibitedDeprecation() || getter?.hasProhibitedDeprecation() == true
+
+private fun KSAnnotated.hasProhibitedDeprecation(): Boolean {
+  val deprecated = annotations.firstOrNull {
     it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.Deprecated"
   } ?: return false
   val level = deprecated.arguments.firstOrNull { it.name?.asString() == "level" }?.value as? KSClassDeclaration
