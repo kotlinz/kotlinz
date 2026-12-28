@@ -4,7 +4,6 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.listk.alignLists
 import com.github.kotlinz.kotlinz.type.align.Semialign
-import java.util.IdentityHashMap
 
 /** Semialign instance for [Tree]; pairs children by index and keeps the subtrees present in only one tree. */
 interface TreeSemialign: Semialign<Tree.T>, TreeFunctor {
@@ -16,14 +15,14 @@ interface TreeSemialign: Semialign<Tree.T>, TreeFunctor {
 
   override fun <A, B> align(a: K1<Tree.T, A>, b: K1<Tree.T, B>): Tree<Ior<A, B>> {
     val pairs = TreePairCache<A, B, Ior<A, B>>()
-    val leftOnly = IdentityHashMap<Tree<A>, Tree<Ior<A, B>>>()
-    val rightOnly = IdentityHashMap<Tree<B>, Tree<Ior<A, B>>>()
+    val leftOnly = TreeRebuilder<A, Ior<A, B>> { tree, children -> Tree(Ior.left(tree.root), children) }
+    val rightOnly = TreeRebuilder<B, Ior<A, B>> { tree, children -> Tree(Ior.right(tree.root), children) }
     fun pair(left: Tree<A>, right: Tree<B>): Tree<Ior<A, B>> = pairs.getOrPut(left, right) {
       Tree(Ior.both(left.root, right.root), alignLists(left.children, right.children).map { child ->
         when (child) {
           is Ior.Both -> pair(child.left, child.right)
-          is Ior.Left -> child.value.mapShared(leftOnly) { Ior.left(it) }
-          is Ior.Right -> child.value.mapShared(rightOnly) { Ior.right(it) }
+          is Ior.Left -> leftOnly.rebuild(child.value)
+          is Ior.Right -> rightOnly.rebuild(child.value)
         }
       })
     }
@@ -36,6 +35,3 @@ interface TreeSemialign: Semialign<Tree.T>, TreeFunctor {
     is Ior.Right -> fmap({ y: B -> f(Ior.right(y)) }, child.value)
   }
 }
-
-private fun <A, B> Tree<A>.mapShared(cache: IdentityHashMap<Tree<A>, Tree<B>>, f: (A) -> B): Tree<B> =
-  cache.getOrPut(this) { Tree(f(root), children.map { it.mapShared(cache, f) }) }
