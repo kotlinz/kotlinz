@@ -8,7 +8,8 @@ import com.github.kotlinz.kotlinz.type.Functor
  * that expands it one layer at a time.
  *
  * Layers are produced on demand by [project], so `Nu` can describe infinite structures such as
- * streams. Folding ([cata], [toFix], [toMu]) only terminates for finite values.
+ * streams. If `fmap` eagerly visits every child, [cata], [toFix] and [toMu] cannot return on
+ * infinite structures. If `fmap` defers recursion, these operations can return after a finite prefix.
  *
  * ```kotlin
  * val naturals = Nu.unfold({ n: Int -> StreamF(n, n + 1) }, 0)
@@ -33,13 +34,17 @@ class Nu<F> private constructor(private val expand: (Functor<F>) -> K1<F, Nu<F>>
   /** Expands the outermost layer, whose children are again lazily unfolded values. */
   fun project(functor: Functor<F>): K1<F, Nu<F>> = expand(functor)
 
-  /** Folds this value with [algebra] without building an intermediate structure; diverges on infinite values. */
+  /**
+   * Folds this value with [algebra] without building an intermediate structure.
+   * When `fmap` defers recursion, the fold can return on an infinite value if [algebra] forces only
+   * finitely many recursive results.
+   */
   fun <A> cata(functor: Functor<F>, algebra: Algebra<F, A>): A =
     algebra(functor.fmap({ child -> child.cata(functor, algebra) }, project(functor)))
 
-  /** Converts to the explicit [Fix] representation; diverges on infinite values. */
+  /** Builds a [Fix] whose children remain deferred if `fmap` is lazy. */
   fun toFix(functor: Functor<F>): Fix<F> = cata(functor) { layer: K1<F, Fix<F>> -> Fix(layer) }
 
-  /** Converts to the least fixed point; diverges on infinite values. */
+  /** Wraps the result of [toFix] in a [Mu] without forcing deferred children. */
   fun toMu(functor: Functor<F>): Mu<F> = Mu.fromFix(functor, toFix(functor))
 }

@@ -5,6 +5,20 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class TreeSharingTest : DescribeSpec({
+    describe("Tree.bind and Tree.extend") {
+        it("should invoke callbacks once per occurrence in pre-order") {
+            val branch = tree(1, Tree.leaf(2))
+            val input = tree(0, branch, branch)
+            var bindCalls = 0
+            var extendCalls = 0
+
+            input.bind { Tree.leaf(++bindCalls) }.flatten() shouldBe (1..5).toList()
+            bindCalls shouldBe 5
+            input.extend { ++extendCalls }.flatten() shouldBe (1..5).toList()
+            extendCalls shouldBe 5
+        }
+    }
+
     describe("Tree.zip and Tree.align") {
         it("should construct one result node per level for repeated pairs") {
             var input = Tree.leaf(0)
@@ -31,7 +45,7 @@ class TreeSharingTest : DescribeSpec({
 
         it("should reuse unmatched descendants across branches separately for each side") {
             val leaf = Tree.leaf(3)
-            val branch = tree(2, leaf, leaf)
+            val branch = tree(2, leaf, leaf, leaf.copy())
             val left = tree(0, tree(1, branch, leaf), Tree.leaf(1))
             val right = tree(0, Tree.leaf(1), tree(1, branch, leaf))
 
@@ -43,6 +57,7 @@ class TreeSharingTest : DescribeSpec({
                 val (parent, shared) = side.children
                 (parent.children[0] === shared) shouldBe true
                 (parent.children[1] === shared) shouldBe true
+                (parent.children[2] === shared) shouldBe false
             }
         }
 

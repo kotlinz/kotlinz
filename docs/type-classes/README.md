@@ -94,7 +94,7 @@ See [Data types](../data-types.md).
 | `Reader<R, _>` | ✓ | ✓ | ✓ | | | | | `MonadReader<R>`, `MonadFix`, `Distributive`, `Representable<R>` |
 | `Writer<W, _>` * | ✓ | ✓ | ✓ | | | | | `MonadWriter<W>` |
 | `State<S, _>` | ✓ | ✓ | ✓ | | | | | `MonadState<S>`, `MonadRec` |
-| `IndexedState<I, O, _>` | | | ✓ (`I = O`) | | | | | `IxFunctor`, `IxApplicative`, `IxMonad` |
+| `IndexedState<I, O, _>` | ✓ (`I = O`) | ✓ (`I = O`) | ✓ (`I = O`) | | | | | `IndexedStateMonad.of<S>()` provides `Functor`, `Applicative`, and `Monad` for `I = O = S`. Use `IxFunctor`, `IxApplicative`, and `IxMonad` when the state type changes. |
 | `RWS<R, W, S, _>` * | ✓ | ✓ | ✓ | | | | | `MonadReader`, `MonadWriter`, `MonadState`. The log uses either a `MonoidOf<W>` dictionary or a `Class<W>` token for a log type implementing `Monoid`. |
 | `Cont<R, _>` | ✓ | ✓ | ✓ | | | | | `MonadCont` |
 | `Select<R, _>` | ✓ | ✓ | ✓ | | | | | |

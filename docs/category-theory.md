@@ -138,6 +138,31 @@ check(ListK.narrow(pairs.lower(list)) == listKOf(1, 10, 2, 20))
 
 `Density<F, A>` is its dual, a comonad for any `F`; see [Comonads](comonads.md#density).
 
+## Migrating from direct component access
+
+The `fb` and `f` properties of `Coyoneda` and `Density`, and the `outer` and `inner` properties of
+`Procompose`, are now internal. This breaks source and binary compatibility for callers of those getters.
+Update those calls and recompile. For common uses, call `Coyoneda.lower`, `Density.extract` or
+`Density.lower`, or [`Procompose.collapse`](type-classes/bifunctor-profunctor-arrow.md).
+
+To inspect both parts, pass an object implementing the corresponding `Fold` to `fold`. Its `invoke`
+must work for every `B`, so the function can safely consume the value from its paired container.
+
+```kotlin
+import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.coyoneda.Coyoneda
+import com.github.kotlinz.kotlinz.data.identity.Identity
+
+val mapped = Coyoneda.of(Identity(1)) { n: Int -> n + 1 }
+val result = mapped.fold(object : Coyoneda.Fold<Identity.T, Int, Int> {
+    override fun <B> invoke(fb: K1<Identity.T, B>, f: (B) -> Int) = f(Identity.narrow(fb).value)
+})
+check(result == 2)
+```
+
+Each fold receives its arguments in the same order as `of`. In `Density.Fold`, use `f(fb)` to observe
+the whole context. In `Procompose.Fold`, the output of `inner` has exactly the input type of `outer`.
+
 ## Kan extensions
 
 `Ran<G, H, A>` (right Kan extension, `forall B. ((A) -> G<B>) -> H<B>`) and `Lan<G, H, A>` (left Kan extension,
@@ -567,8 +592,14 @@ check(futu(functor, pairs)(2).cata(functor, toList) == listOf(2, 20, 1, 10))
 `Fix` is one of three fixed-point encodings. `Mu<F>` is the *least* fixed point, Church-encoded as its own fold:
 `mu.cata(algebra)` needs no functor and always terminates for values built from finite data. `Nu<F>` is the
 *greatest* fixed point: a seed together with a coalgebra, expanded one layer at a time by `project(functor)`, so it
-can describe infinite structures such as streams (folding a `Nu` only terminates for finite values). `embed` adds a
-layer in front, and `fromFix` / `toFix` / `toMu` / `toNu` convert between the representations.
+can describe infinite structures such as streams. `embed` adds a layer in front, and `fromFix` / `toFix` / `toMu` /
+`toNu` convert between the representations.
+
+For an infinite `Nu`, `cata`, `toFix` and `toMu` cannot return if `fmap` eagerly visits every child.
+With `Function0Functor`, `fmap` defers each recursive call until the resulting thunk is invoked.
+`cata` can return if the algebra ignores the thunk, but an algebra that always invokes it
+will keep recursing. `toFix` can build the outer layer without evaluating the tail, and `toMu` wraps that
+`Fix` without forcing the tail either.
 
 <!-- continue -->
 ```kotlin
@@ -594,9 +625,9 @@ check(Nu.unfold(countDown, 4).cata(functor, sum) == 10)
 check(Nu.unfold(countDown, 3).toMu(functor).cata(sum) == 6)
 ```
 
-Limitation: the recursion schemes are **not stack-safe**. A generic `Functor` offers no way to suspend inside
-`fmap`, so every layer consumes a few JVM stack frames, and very deep structures (tens of thousands of layers,
-depending on the stack size) throw `StackOverflowError`. The same applies to `Mu` / `Nu` folds and conversions.
+Limitation: the recursion schemes are **not stack-safe**. Each eagerly traversed layer consumes a few JVM
+stack frames, so very deep structures (tens of thousands of layers, depending on the stack size) can throw
+`StackOverflowError`. The same applies to `Mu` / `Nu` folds and conversions.
 
 ## Related constructs in other guides
 
@@ -612,6 +643,8 @@ depending on the stack size) throw `StackOverflowError`. The same applies to `Mu
 
 - `Free.foldMap` and `Freer.foldMap` / `interpret` are stack-safe when the target monad implements `MonadRec`
   (`Identity`, `Eval`, `State`); building left-nested `Freer` programs is always stack-safe.
-- `FreeAp`, `FreeSelective`, `FreeCategory` and `FreeArrow` interpreters recurse over the structure, so very large
-  programs may overflow the stack.
+- `FreeAp.foldMap` and `FreeSelective.foldMap` traverse deep programs without growing the JVM call stack.
+  `FreeAp` uses `DeepRecursiveFunction` and `callRecursive`, while `FreeSelective` visits nodes in post-order
+  using an explicit `ArrayDeque`. Whether the resulting effects run stack-safely depends on the target instance.
+- `FreeCategory` and `FreeArrow` interpreters recurse over the structure, so very large programs may overflow the stack.
 - Recursion schemes and `Mu` / `Nu` folds are not stack-safe (see above).

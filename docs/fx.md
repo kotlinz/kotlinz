@@ -46,12 +46,13 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Tuple2.fx` | `fx` | `MonoidOf<S>` dictionary or monoid class |
 | `RWS.fx` | Synchronous `runFx` | `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
 | `Ior.fx` | Ior-specific | `SemigroupOf` dictionary or semigroup class |
-| `MaybeT.fx`, `EitherT.fx` | `transformerFx` | inner monad |
+| `MaybeT.fx` | `maybeTFx` | inner monad |
+| `EitherT.fx` | `transformerFx` | inner monad |
 | `ReaderT.fx`, `StateT.fx`, `IdentityT.fx`, `ContT.fx` | `fx` | inner monad |
 | `MaybeT.fxReplay`, `EitherT.fxReplay`, `ReaderT.fxReplay`, `StateT.fxReplay`, `IdentityT.fxReplay` | `fxReplay` | inner monad |
 | `WriterT.fx` | `fx` | inner monad followed by a `MonoidOf<W>` dictionary or monoid class |
 | `RWST.fx`, `AccumT.fx` | `fx` | inner monad followed by `logMonoid: MonoidOf<W>` or `type: Class<W>` for a log type implementing `Monoid` |
-| `IorT.fx` (both overloads) | `transformerFx` | inner monad and `SemigroupOf` dictionary or semigroup class |
+| `IorT.fx` (both overloads) | `iorTFx` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `WriterT.fxReplay`, `RWST.fxReplay`, `AccumT.fxReplay` | `fxReplay` | inner monad and a `MonoidOf<W>` dictionary or monoid class |
 | `IorT.fxReplay` | `fxReplay` | inner monad and `SemigroupOf` dictionary or semigroup class |
 | `ListK.fx` | Iterative depth-first replay | |
@@ -134,10 +135,14 @@ Both `RWS.fx` and `RWST.fx` support plain log values such as `List<String>` thro
 
 ## Short-circuiting transformer binds
 
-`MaybeT.fx`, `EitherT.fx` and both overloads of `IorT.fx` use `transformerFx`. When the base monad
-delivers a transformer-level `None` (`MaybeT`) or `Left` (`EitherT` or `IorT`), the runner resumes
-the block with that value and signals a short-circuit at `.bind()`. This unwinds active `finally`
-blocks from the innermost to the outermost.
+`MaybeT.fx`, `EitherT.fx` and both overloads of `IorT.fx` share the `FxCoroutine` runner. When the
+base monad delivers a transformer-level `None` (`MaybeT`) or `Left` (`EitherT` or `IorT`), `.bind()`
+short-circuits the block. Active `finally` blocks run from the innermost to the outermost.
+
+`IorT.fx` combines warnings from `Both` binds in order, including those in `finally` on success.
+On failure, the result combines the preceding warnings with the first `Left`. A `Both` bound in
+`finally` after that failure still runs its base effect and yields its right value, but its warning
+is discarded. A later `Left` also leaves the original failure intact.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.identity.Identity

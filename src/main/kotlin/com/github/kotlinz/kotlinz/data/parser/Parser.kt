@@ -88,7 +88,7 @@ class Parser<A> private constructor(
               val next = runNode(operation.argument(result.value), input, result.position, work)
               val diagnostics = ParseDiagnostics()
               diagnostics.record(result.hint)
-              diagnostics.finishSequence(next)
+              diagnostics.finish(next)
             }
             is ParseResult.Failure, is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> result
           }
@@ -166,10 +166,7 @@ class Parser<A> private constructor(
       for (alternative in alternatives) {
         when (val result = runNode(alternative, input, position, work)) {
           is ParseResult.WorkLimitExceeded, is ParseResult.DepthLimitExceeded -> return result
-          is ParseResult.Success -> {
-            diagnostics.record(result.hint)
-            return diagnostics.finish(result)
-          }
+          is ParseResult.Success -> return diagnostics.finish(result)
           is ParseResult.Failure -> diagnostics.record(result.error)
         }
       }
@@ -198,7 +195,6 @@ class Parser<A> private constructor(
 
         val result = runNode(branch, input, position, work)
         if (result !is ParseResult.Failure || pending.isEmpty()) {
-          if (result is ParseResult.Success) diagnostics?.record(result.hint)
           return diagnostics?.finish(result) ?: result
         }
         val failures = diagnostics ?: ParseDiagnostics().also { diagnostics = it }
@@ -249,13 +245,13 @@ class Parser<A> private constructor(
               continue@evaluate
             }
             is BindScope -> {
-              result = diagnostics.finishSequence(result)
+              result = diagnostics.finish(result)
               diagnostics = frame.diagnostics
               continuing = true
             }
           }
         }
-        return diagnostics.finishSequence(result)
+        return diagnostics.finish(result)
       }
     }
 
@@ -420,13 +416,6 @@ private class ParserChoice<A>(val alternatives: Array<out Parser<A>>): ParserCom
 private sealed interface BindFrame
 private class ParserBind<A>(val source: K1<Parser.T, *>, val next: (Any?) -> Parser<A>): ParserCombinator<A>, BindFrame
 private class BindScope(val diagnostics: ParseDiagnostics): BindFrame
-
-private fun ParseDiagnostics.finishSequence(
-  result: ParseResult<Any?>,
-): ParseResult<Any?> {
-  if (result is ParseResult.Success) record(result.hint)
-  return finish(result)
-}
 
 private class RepetitionDiagnostics {
   private var position = Int.MIN_VALUE
