@@ -193,6 +193,42 @@ class ListZipperTest : DescribeSpec({
                 if (edited.index == edited.size - 1) edited else (edited.right() as Maybe.Just).value
             }
 
+        context("equality") {
+            it("should compare independent dense edits across saved positions") {
+                val values = List(513) { index -> if (index % 3 == 0) null else index }
+                fun snapshots() = editPositions(ListZipper.fromList(List<Int?>(values.size) { -1 })!!, values)
+                val first = snapshots()
+                val second = snapshots()
+
+                listOf(values.size / 2, values.size).forEach { step ->
+                    (first[step] == second[step]) shouldBe true
+                    first[step].hashCode() shouldBe second[step].hashCode()
+                }
+                val middle = first.last().moveTo(values.size / 2)
+                (middle == second.last().moveTo(middle.index)) shouldBe true
+                (middle == second.last()) shouldBe false
+            }
+            it("should compare mixed edits and original ranges like ordinary lists") {
+                val edited = ListZipper.of<Int?>(1, 2, 3, 4, 5, 6, 7).moveTo(1).set(null).moveTo(5).set(8).moveTo(3)
+                val fresh = ListZipper(listOf(1, null, 3), 4, listOf(5, 8, 7))
+
+                (edited == fresh) shouldBe true
+                edited.hashCode() shouldBe fresh.hashCode()
+                (edited.lefts == listOf(1, null, 3)) shouldBe true
+                (listOf(5, 8, 7) == edited.rights) shouldBe true
+                (edited == edited.end().set(null).moveTo(3)) shouldBe false
+            }
+            it("should stop comparing at the first mismatch") {
+                val later = object {
+                    override fun equals(other: Any?): Boolean = error("Compared past the mismatch")
+                    override fun hashCode(): Int = 0
+                }
+                val edited = ListZipper.of<Any>(0, 1, later).moveTo(1).set(2).start()
+
+                (edited == ListZipper.of<Any>(0, 1, 3)) shouldBe false
+            }
+        }
+
         context("hashCode") {
             it("should match fresh zippers and standard list hashes after dense edits") {
                 val values = List(513) { index -> if (index % 3 == 0) null else index }

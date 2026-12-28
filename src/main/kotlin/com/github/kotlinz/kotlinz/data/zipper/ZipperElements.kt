@@ -15,6 +15,22 @@ internal class ZipperElements<A> private constructor(
   fun updated(index: Int, value: A): ZipperElements<A> =
     if (get(index) === value) this else ZipperElements(original, replace(edits, index, 0, size, value))
 
+  fun iterator(from: Int, untilExclusive: Int): Iterator<A> = iterator {
+    suspend fun SequenceScope<A>.visit(edit: Edit<A>?, start: Int, end: Int) {
+      if (end <= from || start >= untilExclusive) return
+      when (edit) {
+        null -> (maxOf(start, from) until minOf(end, untilExclusive)).forEach { yield(original[it]) }
+        is Leaf -> yield(edit.value)
+        is Branch -> {
+          val middle = start + (end - start) / 2
+          visit(edit.left, start, middle)
+          visit(edit.right, middle, end)
+        }
+      }
+    }
+    visit(edits, 0, size)
+  }
+
   fun <B> fold(from: Int, untilExclusive: Int, initial: B, reversed: Boolean, f: (B, A) -> B): B =
     if (from == untilExclusive) initial else foldRange(edits, 0, size, from until untilExclusive, initial, reversed, f)
 
