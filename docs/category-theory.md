@@ -643,6 +643,8 @@ stack frames, so very deep structures (tens of thousands of layers, depending on
 
 - `Free.foldMap` and `Freer.foldMap` / `interpret` are stack-safe when the target monad implements `MonadRec`
   (`Identity`, `Eval`, `State`); building left-nested `Freer` programs is always stack-safe.
-- `FreeAp`, `FreeSelective`, `FreeCategory` and `FreeArrow` interpreters recurse over the structure, so very large
-  programs may overflow the stack.
+- `FreeAp.foldMap` and `FreeSelective.foldMap` traverse deep programs without growing the JVM call stack.
+  `FreeAp` uses `DeepRecursiveFunction` and `callRecursive`, while `FreeSelective` visits nodes in post-order
+  using an explicit `ArrayDeque`. Whether the resulting effects run stack-safely depends on the target instance.
+- `FreeCategory` and `FreeArrow` interpreters recurse over the structure, so very large programs may overflow the stack.
 - Recursion schemes and `Mu` / `Nu` folds are not stack-safe (see above).
