@@ -1,6 +1,8 @@
 package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.monoid.MultisetMonoid
+import com.github.kotlinz.kotlinz.data.monoid.SetMonoid
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 
@@ -35,17 +37,25 @@ interface Foldable1<T>: Foldable<T> {
 
   /**
    * Maps every element to the semigroup `S` and combines the results left to right.
-   * Creates one semigroup instance at the first combine and reuses it for the reduction.
+   * Built-in sets and multisets accumulate in insertion order. Other semigroups share one lazy instance.
    * @param type the semigroup class; it must have a no-arg constructor.
    */
-  fun <A, S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S, v: K1<T, A>): S {
-    val semigroup by lazy(LazyThreadSafetyMode.NONE) { type.getConstructor().newInstance() }
-    return toList(v).map(f).reduce { acc, s -> semigroup.op(acc, s) }
-  }
+  fun <A, S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S, v: K1<T, A>): S =
+    reduceMap(SemigroupOf.from(type), f, v)
 
   /** Maps every element and combines the results left to right using the supplied semigroup. */
-  fun <A, R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R, v: K1<T, A>): R =
-    toList(v).map(f).reduce(semigroup.combine)
+  fun <A, R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R, v: K1<T, A>): R {
+    val mapped = toList(v).map(f)
+    if (mapped.size == 1) return mapped.first()
+    return when (val type = semigroup.reductionClass) {
+      SetMonoid::class.java -> {
+        val elements = mapped.flatMapTo(LinkedHashSet<Any?>()) { (it as SetMonoid<*>).value }
+        type.cast(SetMonoid(elements))
+      }
+      MultisetMonoid::class.java -> type.cast(mapped.sumMultisets())
+      else -> mapped.reduce(semigroup.combine)
+    }
+  }
 
   /** Returns the first element. */
   fun <A> head(v: K1<T, A>): A = reduceLeft({ a, _ -> a }, v)
@@ -54,3 +64,13 @@ interface Foldable1<T>: Foldable<T> {
 }
 
 private object Uninitialized
+
+private fun List<*>.sumMultisets(): MultisetMonoid<Any?> {
+  val counts = LinkedHashMap<Any?, Int>()
+  forEach { multiset ->
+    (multiset as MultisetMonoid<*>).counts.forEach { (key, count) ->
+      counts[key] = Math.addExact(counts[key] ?: 0, count)
+    }
+  }
+  return MultisetMonoid(counts)
+}
