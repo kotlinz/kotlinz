@@ -2,11 +2,8 @@ package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
-import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
-import com.github.kotlinz.kotlinz.data.monoid.MultisetMonoid
-import com.github.kotlinz.kotlinz.data.monoid.SetMonoid
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.monoidof.reduceMapped
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
 /**
@@ -42,29 +39,7 @@ interface Foldable<T> {
 
   /** Maps every element and combines the results left to right, starting with [MonoidOf.empty]. */
   fun <A, R> foldMap(monoid: MonoidOf<R>, f: (A) -> R, v: K1<T, A>): R =
-    when (val type = monoid.reductionClass) {
-      StringMonoid::class.java -> type.cast(StringMonoid(buildString {
-        foldl(Unit, { _, a -> append((f(a) as StringMonoid).value) }, v)
-      }))
-      ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
-        foldl(Unit, { _, a -> addAll((f(a) as ListMonoid).value) }, v)
-      }))
-      SetMonoid::class.java -> {
-        val elements = LinkedHashSet<Any?>()
-        foldl(Unit, { _, a -> elements.addAll((f(a) as SetMonoid<*>).value) }, v)
-        type.cast(SetMonoid(elements))
-      }
-      MultisetMonoid::class.java -> {
-        val counts = LinkedHashMap<Any?, Int>()
-        foldl(Unit, { _, a ->
-          (f(a) as MultisetMonoid<*>).counts.forEach { (key, count) ->
-            counts[key] = Math.addExact(counts[key] ?: 0, count)
-          }
-        }, v)
-        type.cast(MultisetMonoid(counts))
-      }
-      else -> foldl(monoid.empty, { acc, a -> monoid.combine(acc, f(a)) }, v)
-    }
+    monoid.reduceMapped { emit -> foldl(Unit, { _, a -> emit(f(a)) }, v) }
 
   /** Collects the elements into a list, preserving order. */
   fun <A> toList(v: K1<T, A>): List<A> = buildList {
