@@ -113,6 +113,31 @@ class ListTTest : DescribeSpec({
             }
         }
 
+        context("take") {
+            it("should collect a singleton after 100,000 take calls") {
+                val base = object : IdentityMonadRec {}
+                val stream = (1..100_000).fold(ListT.pure(base, 42)) { xs, _ -> xs.take(1) }
+
+                observe(stream) shouldBe listOf(42)
+            }
+
+            it("should keep the smallest limit without reading past it") {
+                val unread = ListT.defer<Identity.T, Int>(identity) { error("Unexpected step") }
+                val stream = ids(1, 2) concat unread
+
+                val limited = (100_000 downTo 2).fold(stream) { xs, n -> xs.take(n) }
+
+                observe(limited.take(3)) shouldBe observe(stream.take(2))
+                observe(limited concat ids(3)) shouldBe listOf(1, 2, 3)
+            }
+
+            it("should leave the source unevaluated when any limit is zero") {
+                val stream = ListT.defer<Identity.T, Int>(identity) { error("Unexpected step") }
+
+                observe(stream.take(3).take(0).take(1)) shouldBe emptyList<Int>()
+            }
+        }
+
         context("streaming") {
             fun nats(n: Int): ListT<Identity.T, Int> = ListT.cons(identity, n, ListT.defer(identity) { nats(n + 1) })
 
