@@ -70,8 +70,9 @@ private fun <F, A> firstStep(v: LogicT<F, A>): K1<F, ObservationStep<F, A>?> =
 private fun <F, A> collectRec(v: LogicT<F, A>, m: MonadRec<F>, limit: Int? = null): K1<F, List<A>> =
     m.tailRecM(Observation(Chain.empty()) { firstStep(v) }) { (results, next) ->
         m.fmap({ step ->
-            if (step == null) Either.Right(results.toList())
-            else {
+            if (step == null) {
+                Either.Right(results.toList())
+            } else {
                 val collected = results.append(step.value)
                 if (collected.size == limit) Either.Right(collected.toList())
                 else Either.Left(Observation(collected, step.next))

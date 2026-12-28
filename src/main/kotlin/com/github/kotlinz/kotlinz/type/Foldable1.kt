@@ -2,6 +2,8 @@ package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.monoid.MultisetMonoid
+import com.github.kotlinz.kotlinz.data.monoid.SetMonoid
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.group.Semigroup
@@ -37,8 +39,8 @@ interface Foldable1<T>: Foldable<T> {
 
   /**
    * Maps every element to the semigroup `S` and combines the results left to right.
-   * Built-in string and list concatenations use a fresh builder. Other semigroups reuse one
-   * instance created at the first combine.
+   * Built-in strings and lists use a fresh builder. Sets and multisets accumulate in insertion order.
+   * Other semigroups reuse one instance created at the first combine.
    * @param type the semigroup class; it must have a no-arg constructor.
    */
   fun <A, S: Semigroup<*, S>> reduceMap(type: Class<S>, f: (A) -> S, v: K1<T, A>): S =
@@ -55,6 +57,11 @@ interface Foldable1<T>: Foldable<T> {
       ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
         mapped.forEach { addAll((it as ListMonoid).value) }
       }))
+      SetMonoid::class.java -> {
+        val elements = mapped.flatMapTo(LinkedHashSet<Any?>()) { (it as SetMonoid<*>).value }
+        type.cast(SetMonoid(elements))
+      }
+      MultisetMonoid::class.java -> type.cast(mapped.sumMultisets())
       else -> mapped.reduce(semigroup.combine)
     }
   }
@@ -66,3 +73,13 @@ interface Foldable1<T>: Foldable<T> {
 }
 
 private object Uninitialized
+
+private fun List<*>.sumMultisets(): MultisetMonoid<Any?> {
+  val counts = LinkedHashMap<Any?, Int>()
+  forEach { multiset ->
+    (multiset as MultisetMonoid<*>).counts.forEach { (key, count) ->
+      counts[key] = Math.addExact(counts[key] ?: 0, count)
+    }
+  }
+  return MultisetMonoid(counts)
+}

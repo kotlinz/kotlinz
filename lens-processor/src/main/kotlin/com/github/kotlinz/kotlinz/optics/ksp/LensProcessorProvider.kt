@@ -57,7 +57,7 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     }
 
     val propertiesByName = model.declarations.filterIsInstance<KSPropertyDeclaration>()
-      .filter { it.extensionReceiver == null && it.isAccessible() && !it.hasProhibitedGetter() }
+      .filter { it.extensionReceiver == null && it.isAccessible() && !it.hasProhibitedRead() }
       .associateBy { it.simpleName.asString() }
     val properties = constructor.parameters.mapNotNull { propertiesByName[it.name?.asString()] }
     val useNamedArguments = properties.size != constructor.parameters.size
@@ -72,12 +72,21 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     val sourceType = (packageName.split('.').filter { it.isNotEmpty() } + names).joinToString(".") { it.escaped() }
     environment.codeGenerator.createNewFile(Dependencies(false, file), packageName, objectName)
       .bufferedWriter().use {
-        it.write(renderLenses(packageName, objectName, sourceType, visibility, properties, useNamedArguments))
+        val markers = model.optInMarkers()
+        it.write(renderLenses(packageName, objectName, sourceType, visibility, markers, properties, useNamedArguments))
       }
   }
 
   private val generatedNames = mutableSetOf<String>()
 }
+
+private fun KSClassDeclaration.optInMarkers(): List<String> =
+  annotations.map { it.annotationType.resolve().declaration }
+    .filter { marker ->
+      marker.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.RequiresOptIn" }
+    }
+    .mapNotNull { it.qualifiedName?.asString() }
+    .toList()
 
 private fun KSClassDeclaration.hasCopyOverload(properties: List<KSPropertyDeclaration>): Boolean {
   val arguments = properties.associateBy { it.simpleName.asString() }
@@ -104,6 +113,7 @@ private fun renderLenses(
   objectName: String,
   sourceType: String,
   visibility: String,
+  optInMarkers: List<String>,
   properties: List<KSPropertyDeclaration>,
   useNamedArguments: Boolean,
 ): String = buildString {
@@ -116,6 +126,9 @@ private fun renderLenses(
     .first { it !in names && it.escaped() != sourceType.substringBefore('.') }
   appendLine("import $opticsPackage.Lens as $lensAlias")
   appendLine()
+  optInMarkers.forEach { marker ->
+    appendLine("@" + marker.split('.').joinToString(".") { it.escaped() })
+  }
   appendLine("$visibility object ${objectName.escaped()} {")
   val members = names.map { it.escaped() }
   // Internal getters can have a module suffix after '$'.
@@ -153,8 +166,11 @@ private fun String.jvmGetterName(): String =
 private fun KSDeclaration.isAccessible(): Boolean =
   getVisibility() in setOf(Visibility.PUBLIC, Visibility.INTERNAL)
 
-private fun KSPropertyDeclaration.hasProhibitedGetter(): Boolean {
-  val deprecated = getter?.annotations?.firstOrNull {
+private fun KSPropertyDeclaration.hasProhibitedRead(): Boolean =
+  hasProhibitedDeprecation() || getter?.hasProhibitedDeprecation() == true
+
+private fun KSAnnotated.hasProhibitedDeprecation(): Boolean {
+  val deprecated = annotations.firstOrNull {
     it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.Deprecated"
   } ?: return false
   val level = deprecated.arguments.firstOrNull { it.name?.asString() == "level" }?.value as? KSClassDeclaration

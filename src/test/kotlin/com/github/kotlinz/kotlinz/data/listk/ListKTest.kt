@@ -6,9 +6,17 @@ import com.github.kotlinz.kotlinz.law.MonadLaw
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.lang.reflect.Modifier
 
 class ListKTest : DescribeSpec({
     describe("ListK") {
+        it("should store only the payload on ListK values") {
+            ListK::class.java.declaredFields
+                .filterNot { Modifier.isStatic(it.modifiers) }
+                .map { it.name }
+                .toSet() shouldBe setOf("value")
+        }
+
         it("should accept Just as a K1 element when constructing a ListK") {
             val direct: K1<Maybe.T, Int> = Maybe.Just(1)
             val values = listKOf<K1<Maybe.T, Int>>(Maybe.Just(1))

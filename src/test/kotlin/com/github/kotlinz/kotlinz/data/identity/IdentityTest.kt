@@ -22,6 +22,31 @@ class IdentityTest : DescribeSpec({
             }
         }
 
+        context("lifting functions") {
+            val first = Identity(7)
+            val second = Identity(2)
+            val third = Identity(3)
+            val negate = { n: Int -> -n }
+            val subtract = { a: Int, b: Int -> a - b }
+            val digits = { a: Int, b: Int, c: Int -> "$a$b$c" }
+
+            it("should return concrete Identity values from applicative lifting") {
+                val negated: Identity<Int> = Identity.liftA(negate)(first)
+                val difference: Identity<Int> = Identity.liftA2(subtract)(first, second)
+                val combined: Identity<String> = Identity.liftA3(digits)(first, second, third)
+
+                negated shouldBe Identity(-7)
+                difference shouldBe Identity(5)
+                combined shouldBe Identity("723")
+            }
+
+            it("should pass values to monadically lifted functions in argument order") {
+                Identity.liftM(negate)(first) shouldBe Identity(-7)
+                Identity.liftM2(subtract)(first, second) shouldBe Identity(5)
+                Identity.liftM3(digits)(first, second, third) shouldBe Identity("723")
+            }
+        }
+
         context("as MonadZip") {
             it("should pair values in order and recover both inputs with munzip") {
                 val first = Identity("count")

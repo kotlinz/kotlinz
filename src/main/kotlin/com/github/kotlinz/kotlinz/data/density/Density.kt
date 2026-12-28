@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.type.monad.Comonad
 
 /**
  * The density comonad: an `F<B>` paired with a function `(F<B>) -> A`, existentially quantified over B.
+ * Use [fold] to inspect both parts with the same hidden type.
  *
  * It is the comonadic dual of [com.github.kotlinz.kotlinz.data.codensity.Codensity]: [lift] a comonadic
  * value, build a chain of [extend]s cheaply, then [lower] back. Has instances for Functor, Copointed and
@@ -19,9 +20,18 @@ import com.github.kotlinz.kotlinz.type.monad.Comonad
  * ```
  */
 @Suppress("UNCHECKED_CAST")
-class Density<F, A> private constructor(val f: (K1<F, Any?>) -> A, val fb: K1<F, Any?>): K2<Density.T, F, A> {
+class Density<F, A> private constructor(
+  internal val f: (K1<F, Any?>) -> A,
+  internal val fb: K1<F, Any?>
+): K2<Density.T, F, A> {
   /** Type tag used for higher-kinded encoding. */
   class T
+
+  /** A rank-2 function consuming the hidden parts of a [Density]. */
+  interface Fold<F, A, R> {
+    /** Handles both parts with their shared type [B]. */
+    operator fun <B> invoke(f: (K1<F, B>) -> A, fb: K1<F, B>): R
+  }
 
   companion object {
     /** Downcasts the higher-kinded representation back to [Density]. */
@@ -33,6 +43,9 @@ class Density<F, A> private constructor(val f: (K1<F, Any?>) -> A, val fb: K1<F,
     /** Lifts a value of the underlying [comonad] into Density. */
     fun <F, A> lift(comonad: Comonad<F>, fa: K1<F, A>): Density<F, A> = of({ w: K1<F, A> -> comonad.extract(w) }, fa)
   }
+
+  /** Consumes both parts without exposing their hidden type. */
+  fun <R> fold(consumer: Fold<F, A, R>): R = consumer(f, fb)
 
   /** Runs the accumulated observation back into F with [comonad]'s `extend`. */
   fun lower(comonad: Comonad<F>): K1<F, A> = comonad.extend(f, fb)

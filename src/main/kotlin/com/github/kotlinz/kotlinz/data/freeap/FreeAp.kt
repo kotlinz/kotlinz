@@ -3,6 +3,7 @@ package com.github.kotlinz.kotlinz.data.freeap
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.const.Const
+import com.github.kotlinz.kotlinz.data.const.collectConcatenation
 import com.github.kotlinz.kotlinz.data.const.ConstApplicative
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -103,6 +104,7 @@ sealed class FreeAp<F, A>: K2<FreeAp.T, F, A> {
 
   /** Statically folds every instruction into the monoid [type] via [nt], without running the program. */
   fun <M: Monoid<*, M>> analyze(type: Class<M>, nt: NaturalTransformation<F, K1<Const.T, M>>): M {
+    collectConcatenation(type, nt, ::foldMap)?.let { return it }
     val applicative = ConstApplicative.from(MonoidOf.forReduction(type))
     return Const.narrow(foldMap(nt, applicative)).value
   }
