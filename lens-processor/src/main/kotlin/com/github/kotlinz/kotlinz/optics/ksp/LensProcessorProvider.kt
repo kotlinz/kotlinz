@@ -80,12 +80,13 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
   private val generatedNames = mutableSetOf<String>()
 }
 
-private fun KSClassDeclaration.optInMarkers(): List<String> =
+private fun KSAnnotated.optInMarkers(): List<String> =
   annotations.map { it.annotationType.resolve().declaration }
     .filter { marker ->
       marker.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.RequiresOptIn" }
     }
     .mapNotNull { it.qualifiedName?.asString() }
+    .map { name -> name.split('.').joinToString(".") { it.escaped() } }
     .toList()
 
 private fun KSClassDeclaration.hasCopyOverload(properties: List<KSPropertyDeclaration>): Boolean {
@@ -126,9 +127,14 @@ private fun renderLenses(
     .first { it !in names && it.escaped() != sourceType.substringBefore('.') }
   appendLine("import $opticsPackage.Lens as $lensAlias")
   appendLine()
-  optInMarkers.forEach { marker ->
-    appendLine("@" + marker.split('.').joinToString(".") { it.escaped() })
+  val propertyMarkers = properties.map { it.optInMarkers() }
+  val getterMarkers = properties.map { it.getter?.optInMarkers().orEmpty() }
+  // Each setter reads the other properties when copying the model.
+  val readMarkers = (propertyMarkers + getterMarkers).flatten().distinct()
+  if (readMarkers.isNotEmpty()) {
+    appendLine("@kotlin.OptIn(" + readMarkers.joinToString { "$it::class" } + ")")
   }
+  optInMarkers.forEach { appendLine("@$it") }
   appendLine("$visibility object ${objectName.escaped()} {")
   val members = names.map { it.escaped() }
   // Internal getters can have a module suffix after '$'.
@@ -137,6 +143,8 @@ private fun renderLenses(
   properties.forEachIndexed { index, property ->
     val member = members[index]
     val memberVisibility = if (property.getVisibility() == Visibility.INTERNAL) "internal" else "public"
+    propertyMarkers[index].forEach { appendLine("  @$it") }
+    getterMarkers[index].forEach { appendLine("  @get:$it") }
     if (getterCounts.getValue(getterNames[index]) > 1) {
       appendLine("  @get:kotlin.jvm.JvmName(\"lensGetter$index\")")
     }
