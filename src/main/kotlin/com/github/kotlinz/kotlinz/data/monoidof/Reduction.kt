@@ -13,6 +13,15 @@ internal fun <R> MonoidOf<R>.reduceMapped(visit: ((R) -> Unit) -> Unit): R =
     ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
       visit { addAll((it as ListMonoid).value) }
     }))
+    else -> reduceCollection(type, visit) {
+      var result = empty
+      visit { result = combine(result, it) }
+      result
+    }
+  }
+
+internal fun <R> reduceCollection(type: Class<R>?, visit: ((R) -> Unit) -> Unit, fallback: () -> R): R =
+  when (type) {
     SetMonoid::class.java -> {
       val elements = LinkedHashSet<Any?>()
       visit { elements.addAll((it as SetMonoid<*>).value) }
@@ -27,9 +36,5 @@ internal fun <R> MonoidOf<R>.reduceMapped(visit: ((R) -> Unit) -> Unit): R =
       }
       type.cast(MultisetMonoid(counts))
     }
-    else -> {
-      var result = empty
-      visit { result = combine(result, it) }
-      result
-    }
+    else -> fallback()
   }

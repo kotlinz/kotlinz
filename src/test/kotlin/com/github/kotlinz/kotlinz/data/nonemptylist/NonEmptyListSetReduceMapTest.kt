@@ -2,13 +2,14 @@ package com.github.kotlinz.kotlinz.data.nonemptylist
 
 import com.github.kotlinz.kotlinz.data.monoid.MultisetMonoid
 import com.github.kotlinz.kotlinz.data.monoid.SetMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class NonEmptyListSetReduceMapTest : DescribeSpec({
-    describe("reduceMap with sets and multisets") {
+    describe("foldMap and reduceMap with sets and multisets") {
         @Suppress("UNCHECKED_CAST")
         val setType = SetMonoid::class.java as Class<SetMonoid<Int>>
         @Suppress("UNCHECKED_CAST")
@@ -32,20 +33,32 @@ class NonEmptyListSetReduceMapTest : DescribeSpec({
             val set = { i: Int -> SetMonoid(setOf(i, 200)) }
             val multiset = { i: Int -> MultisetMonoid(mapOf(i to 2, 200 to 1)) }
 
-            listOf(input.reduceMap(setType, set), input.reduceMap(sets, set)).forEach {
+            listOf(
+                input.foldMap(setType, set),
+                input.foldMap(MonoidOf.from(setType), set),
+                input.reduceMap(setType, set),
+                input.reduceMap(sets, set)
+            ).forEach {
                 it.value.toList() shouldBe listOf(300, 200, 100)
                 shouldThrow<UnsupportedOperationException> { (it.value as MutableSet).clear() }
             }
-            listOf(input.reduceMap(multisetType, multiset), input.reduceMap(multisets, multiset)).forEach {
+            listOf(
+                input.foldMap(multisetType, multiset),
+                input.foldMap(MonoidOf.from(multisetType), multiset),
+                input.reduceMap(multisetType, multiset),
+                input.reduceMap(multisets, multiset)
+            ).forEach {
                 it.counts.toList() shouldBe listOf(300 to 4, 200 to 3, 100 to 2)
                 shouldThrow<UnsupportedOperationException> { (it.counts as MutableMap).clear() }
             }
         }
 
-        it("checks accumulated counts for overflow through both overloads") {
+        it("checks accumulated counts for overflow with classes and dictionaries") {
             val input = nonEmptyListOf(Int.MAX_VALUE - 1, 1, 1)
             val multiset = { n: Int -> MultisetMonoid(mapOf(1 to n)) }
 
+            shouldThrow<ArithmeticException> { input.foldMap(multisetType, multiset) }
+            shouldThrow<ArithmeticException> { input.foldMap(MonoidOf.from(multisetType), multiset) }
             shouldThrow<ArithmeticException> { input.reduceMap(multisetType, multiset) }
             shouldThrow<ArithmeticException> { input.reduceMap(multisets, multiset) }
         }
