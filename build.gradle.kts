@@ -25,9 +25,11 @@ kotlin {
     jvmToolchain(17)
 }
 
+val mavenConsumerDir = ".github/tests/maven-consumer"
+
 spotless {
     format("kotlinWhitespace") {
-        target("src/**/*.kt", "*.gradle.kts", "lens-processor*/src/**/*.kt", "lens-processor*/*.gradle.kts")
+        target("src/**/*.kt", "*.gradle.kts", "lens-processor*/src/**/*.kt", "lens-processor*/*.gradle.kts", "$mavenConsumerDir/*.kt")
         trimTrailingWhitespace()
         endWithNewline()
     }
@@ -56,12 +58,21 @@ dependencies {
     ktlint("io.github.ktlint.core:ktlint-cli:2.0.0")
 }
 
+// ktlint skips hidden directories when expanding globs from the repository root.
+val lintMavenConsumer = tasks.register<JavaExec>("lintMavenConsumer") {
+    classpath = ktlint
+    mainClass.set("io.github.ktlint.core.Main")
+    workingDir(mavenConsumerDir)
+    args("*.kt")
+}
+
 val lintKotlin = tasks.register<JavaExec>("lintKotlin") {
     group = "verification"
     description = "Checks Kotlin source and Gradle scripts with ktlint."
     classpath = ktlint
     mainClass.set("io.github.ktlint.core.Main")
     args("src/**/*.kt", "*.gradle.kts", "lens-processor*/src/**/*.kt", "lens-processor*/*.gradle.kts")
+    dependsOn(lintMavenConsumer)
 }
 
 jacoco {

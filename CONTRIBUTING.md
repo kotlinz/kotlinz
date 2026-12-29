@@ -34,7 +34,8 @@ lambda while allowing early returns. The build runs the same lint check.
 Run `./gradlew spotlessApply` to remove trailing whitespace and normalize Kotlin
 source and Gradle Kotlin script endings to a single newline. Run
 `./gradlew spotlessCheck` to check formatting locally. The build runs the same
-check through Gradle's `check` task.
+check through Gradle's `check` task. Both ktlint and Spotless include the Kotlin
+files in the Maven consumer project under `.github/tests/maven-consumer`.
 
 Run `ruby .github/tests/ci_action_pins_test.rb` to check that external GitHub
 Actions use full commit SHAs. CI runs the same check.
