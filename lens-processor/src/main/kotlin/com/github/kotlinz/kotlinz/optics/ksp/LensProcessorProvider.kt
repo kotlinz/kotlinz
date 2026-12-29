@@ -72,7 +72,7 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     val sourceType = (packageName.split('.').filter { it.isNotEmpty() } + names).joinToString(".") { it.escaped() }
     environment.codeGenerator.createNewFile(Dependencies(false, file), packageName, objectName)
       .bufferedWriter().use {
-        val markers = model.optInMarkers()
+        val markers = scopes.filterIsInstance<KSClassDeclaration>().flatMap { it.optInMarkers() }.distinct()
         it.write(renderLenses(packageName, objectName, sourceType, visibility, markers, properties, useNamedArguments))
       }
   }
