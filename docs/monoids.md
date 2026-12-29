@@ -177,6 +177,17 @@ non-positive count throws `IllegalArgumentException`, and `NaturalMonoid` additi
 overflow instead of wrapping.
 `MultisetMonoid` addition throws `ArithmeticException` if the count for any element would exceed `Int.MAX_VALUE`.
 
+### Set and multiset inputs
+
+The constructors and `copy` methods of `SetMonoid`, `SetLattice` and `MultisetMonoid` take an unmodifiable
+snapshot of the input collection. Clearing the original set or map leaves `value` (for sets) or `counts`
+(for multisets) unchanged.
+
+The snapshot uses structural equality (`equals` and `hashCode`). If two distinct input elements or keys
+compare equal, construction and `copy` throw `IllegalArgumentException`. For example, an `IdentityHashMap`
+can hold two separate strings with the same text as keys. To count both occurrences, pass
+`listOf("apple", "apple").toMultisetMonoid()` or `MultisetMonoid(mapOf("apple" to 2))`.
+
 ## Semiring, Ring and Field
 
 `Semiring<A, Self>` has `plus`, `times`, `zero` and `one`. `Ring` adds additive inverses (`negate`, `minus`), and
