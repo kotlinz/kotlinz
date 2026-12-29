@@ -2,11 +2,15 @@ package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K3
+import com.github.kotlinz.kotlinz.data.chain.Chain
 import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.forget.ForgetTraversing
 import com.github.kotlinz.kotlinz.data.function.Function1
 import com.github.kotlinz.kotlinz.data.function.Function1Traversing
+import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.monoidof.reduceMapped
 import com.github.kotlinz.kotlinz.data.star.Star
 import com.github.kotlinz.kotlinz.data.star.StarTraversing
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -39,7 +43,16 @@ interface Traversal<S, T, A, B> : Fold<S, A>, Setter<S, T, A, B> {
   override fun runSetter(pab: Function1<A, B>): Function1<S, T> =
     Function1.narrow(runTraversing(object : Function1Traversing {}, pab))
 
-  override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, S, S> {
+  override fun <R> runFold(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, S, S> =
+    when (monoid.reductionClass) {
+      StringMonoid::class.java, ListMonoid::class.java -> {
+        val chunks = runForget(Chain.monoid<R>(), Forget { Chain.one(pab.run(it)) })
+        Forget { s -> monoid.reduceMapped { emit -> chunks.run(s).forEach(emit) } }
+      }
+      else -> runForget(monoid, pab)
+    }
+
+  private fun <R> runForget(monoid: MonoidOf<R>, pab: Forget<R, A, A>): Forget<R, S, S> {
     val traversing = object : ForgetTraversing<R> { override val monoid = monoid }
     return Forget.narrow(runTraversing(traversing, pab.retag<B>())).retag()
   }

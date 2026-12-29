@@ -1,7 +1,7 @@
 package com.github.kotlinz.kotlinz.type
 
 import com.github.kotlinz.kotlinz.K1
-import com.github.kotlinz.kotlinz.data.monoidof.reduceSetOrMultiset
+import com.github.kotlinz.kotlinz.data.monoidof.reduceCollection
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.type.group.Semigroup
 
@@ -46,8 +46,9 @@ interface Foldable1<T>: Foldable<T> {
   fun <A, R> reduceMap(semigroup: SemigroupOf<R>, f: (A) -> R, v: K1<T, A>): R {
     val mapped = toList(v).map(f)
     if (mapped.size == 1) return mapped.first()
-    return reduceSetOrMultiset(semigroup.reductionClass) { mapped.forEach(it) }
-      ?: mapped.reduce(semigroup.combine)
+    return reduceCollection(semigroup.reductionClass, mapped::forEach) {
+      mapped.reduce(semigroup.combine)
+    }
   }
 
   /** Returns the first element. */

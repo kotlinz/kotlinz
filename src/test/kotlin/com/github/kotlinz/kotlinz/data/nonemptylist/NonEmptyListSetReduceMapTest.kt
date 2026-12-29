@@ -9,7 +9,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class NonEmptyListSetReduceMapTest : DescribeSpec({
-    describe("reduceMap with sets and multisets") {
+    describe("foldMap and reduceMap with sets and multisets") {
         @Suppress("UNCHECKED_CAST")
         val setType = SetMonoid::class.java as Class<SetMonoid<Int>>
         @Suppress("UNCHECKED_CAST")
@@ -53,7 +53,7 @@ class NonEmptyListSetReduceMapTest : DescribeSpec({
             }
         }
 
-        it("rejects overflow in foldMap and reduceMap through both overloads") {
+        it("rejects overflow in foldMap and reduceMap with classes and dictionaries") {
             val input = nonEmptyListOf(Int.MAX_VALUE - 1, 1, 1)
             val multiset = { n: Int -> MultisetMonoid(mapOf(1 to n)) }
 
