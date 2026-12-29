@@ -2,6 +2,8 @@ package com.github.kotlinz.kotlinz.data.const
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.monoid.MultisetMonoid
+import com.github.kotlinz.kotlinz.data.monoid.SetMonoid
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.applicative.Selective
@@ -21,6 +23,20 @@ internal fun <F, M> collectConcatenation(
   ListMonoid::class.java -> type.cast(ListMonoid(buildList<Any?> {
     val _ = fold(nt.collect { addAll((it as ListMonoid).value) }, ignoreResults)
   }))
+  SetMonoid::class.java -> {
+    val elements = LinkedHashSet<Any?>()
+    val _ = fold(nt.collect { elements.addAll((it as SetMonoid<*>).value) }, ignoreResults)
+    type.cast(SetMonoid(elements))
+  }
+  MultisetMonoid::class.java -> {
+    val counts = LinkedHashMap<Any?, Int>()
+    val _ = fold(nt.collect {
+      (it as MultisetMonoid<*>).counts.forEach { (key, count) ->
+        counts[key] = Math.addExact(counts[key] ?: 0, count)
+      }
+    }, ignoreResults)
+    type.cast(MultisetMonoid(counts))
+  }
   else -> null
 }
 
