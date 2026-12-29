@@ -10,16 +10,9 @@ interface RWSMonad<R, W: Monoid<*, W>, S> : RWSMonadWithMonoid<R, W, S>, RWSAppl
 
 /** Monad instance for [RWS]; logs are combined with the supplied log monoid. */
 interface RWSMonadWithMonoid<R, W, S>: Monad<K3<RWS.T, R, W, S>>, RWSApplicativeWithMonoid<R, W, S> {
-  override fun <A> join(v: K1<K3<RWS.T, R, W, S>, K1<K3<RWS.T, R, W, S>, A>>): RWS<R, W, S, A> {
-    val rws = RWS.narrow(v)
-    return RWS(logMonoid) { r, s ->
-      val (value, s2, w) = rws.run(r, s)
-      val (value2, s3, w2) = RWS.narrow(value).run(r, s2)
-      Triple(value2, s3, logMonoid.combine(w, w2))
-    }
-  }
+  override fun <A> join(v: K1<K3<RWS.T, R, W, S>, K1<K3<RWS.T, R, W, S>, A>>): RWS<R, W, S, A> =
+    bind({ it }, v)
 
-  override fun <A, B> bind(f: (A) -> K1<K3<RWS.T, R, W, S>, B>, v: K1<K3<RWS.T, R, W, S>, A>): RWS<R, W, S, B> {
-    return RWS.narrow(super.bind(f, v))
-  }
+  override fun <A, B> bind(f: (A) -> K1<K3<RWS.T, R, W, S>, B>, v: K1<K3<RWS.T, R, W, S>, A>): RWS<R, W, S, B> =
+    chain(RWS.narrow(v), { a -> RWS.narrow(f(a)) }) { _, b -> b }
 }
