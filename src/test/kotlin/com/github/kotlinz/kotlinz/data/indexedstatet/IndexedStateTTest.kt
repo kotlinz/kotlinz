@@ -2,6 +2,8 @@ package com.github.kotlinz.kotlinz.data.indexedstatet
 
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityMonad
+import com.github.kotlinz.kotlinz.data.listk.ListKMonad
+import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
 import com.github.kotlinz.kotlinz.law.IxMonadLaw
@@ -48,6 +50,24 @@ class IndexedStateTTest : DescribeSpec({
                 }
                 program.eval(1) shouldBe Maybe.Just(5)
                 program.exec(1) shouldBe Maybe.Just("1+5")
+            }
+
+            it("should skip the argument when the function transition fails") {
+                val f = IndexedStateT<Maybe.T, Int, String, (Int) -> Int>(maybe) { Maybe.None() }
+                val v = IndexedStateT<Maybe.T, String, Boolean, Int>(maybe) { error("Unexpected argument transition") }
+                (v ap f).run(1) shouldBe Maybe.None<Pair<Int, Boolean>>()
+            }
+
+            it("should thread each function branch through distinct state types in iap and ibind") {
+                val list = object : ListKMonad {}
+                val f = IndexedStateT(list) { i: Int ->
+                    listKOf(Pair({ x: Int -> x + 1 }, "$i"), Pair({ x: Int -> x * 2 }, "n=$i"))
+                }
+                val v = IndexedStateT(list) { s: String -> listKOf(Pair(s.length, s.startsWith("n="))) }
+                val expected = listKOf(Pair(3, false), Pair(8, true))
+
+                (v ap f).run(10) shouldBe expected
+                (f bind { g -> v fmap g }).run(10) shouldBe expected
             }
 
             it("should apply a wrapped function running it first") {
