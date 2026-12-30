@@ -51,7 +51,7 @@ tasks.named('check') {
 def compileConsumer = { JavaExec task ->
     task.classpath = configurations.kotlinCompiler
     task.mainClass.set('org.jetbrains.kotlin.cli.jvm.K2JVMCompiler')
-    task.args '-no-stdlib', '-no-reflect', '-Xrender-internal-diagnostic-names',
+    task.args '-Werror', '-no-stdlib', '-no-reflect', '-Xrender-internal-diagnostic-names',
         '-classpath', configurations.runtimeClasspath.asPath, '-d', task.temporaryDir, 'Folds.kt'
 }
 
