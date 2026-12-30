@@ -58,6 +58,36 @@ class ChainSegmentsTest : DescribeSpec({
             (left align right).checkDoubling(Ior.both(1, "a"))
         }
 
+        it("should retain a doubled prefix across reassociated concatenations") {
+            val prefix = doubled(1)
+            val left = prefix.append(2).append(3)
+            val right = prefix + (Chain.one(2) + Chain.one(3))
+
+            (left zip right).checkPrefixAndSuffix(1 to 1, listOf(2 to 2, 3 to 3))
+            (left align right).checkPrefixAndSuffix(Ior.both(1, 1), listOf(Ior.both(2, 2), Ior.both(3, 3)))
+        }
+
+        it("should truncate or retain unequal suffixes after reassociated prefixes in either order") {
+            val prefix = doubled(1)
+            val longer = prefix.append(2).append(3).append(4)
+            val shorter = prefix + chainOf(5, 6)
+
+            (longer zip shorter).checkPrefixAndSuffix(1 to 1, listOf(2 to 5, 3 to 6))
+            (shorter zip longer).checkPrefixAndSuffix(1 to 1, listOf(5 to 2, 6 to 3))
+            (longer align shorter).checkPrefixAndSuffix(Ior.both(1, 1), listOf(Ior.both(2, 5), Ior.both(3, 6), Ior.left(4)))
+            (shorter align longer).checkPrefixAndSuffix(Ior.both(1, 1), listOf(Ior.both(5, 2), Ior.both(6, 3), Ior.right(4)))
+        }
+
+        it("should find a shared prefix under deeply nested unmatched boundaries") {
+            val prefix = doubled(0)
+            val suffix = (1..50_000).toList()
+            val deep = suffix.fold(prefix) { chain, i -> chain.append(i) }
+            val shallow = prefix + suffix.toChain()
+
+            (deep zip shallow).checkPrefixAndSuffix(0 to 0, suffix.map { it to it })
+            (shallow align deep).checkPrefixAndSuffix(Ior.both(0, 0), suffix.map { Ior.both(it, it) })
+        }
+
         it("should distinguish partners and preserve order across different boundaries") {
             val segment = chainOf(1, 2)
             val left = segment + segment
@@ -121,4 +151,16 @@ private fun <A> Chain<A>.checkDoubling(expected: A) {
         current = concat.left
     }
     first() shouldBe expected
+}
+
+private fun <A> Chain<A>.checkPrefixAndSuffix(expected: A, suffix: List<A>) {
+    var prefix = node
+    var rest = Chain.empty<A>()
+    while (prefix.size > (1 shl 30)) {
+        val concat = prefix as ChainNode.Concat
+        rest = Chain(concat.right) + rest
+        prefix = concat.left
+    }
+    Chain(prefix).checkDoubling(expected)
+    rest.toList() shouldBe suffix
 }
