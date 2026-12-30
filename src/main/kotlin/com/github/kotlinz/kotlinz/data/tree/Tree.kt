@@ -46,7 +46,7 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
 
   override fun hashCode(): Int = hashCode(IdentityHashMap())
 
-  override fun toString(): String = "Tree(root=$root, children=$children)"
+  override fun toString(): String = buildString { appendTo(this) }
 
   /** Witness type used to encode `Tree` as a higher-kinded `K1<Tree.T, A>`. */
   class T
@@ -153,6 +153,15 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
 
   private fun hashCode(hashes: IdentityHashMap<Tree<A>, Int>): Int = hashes.getOrPut(this) {
     31 * (root?.hashCode() ?: 0) + children.fold(1) { hash, child -> 31 * hash + child.hashCode(hashes) }
+  }
+
+  private fun appendTo(out: StringBuilder) {
+    out.append("Tree(root=").append(root).append(", children=[")
+    children.forEachIndexed { index, child ->
+      if (index > 0) out.append(", ")
+      child.appendTo(out)
+    }
+    out.append("])")
   }
 
   private fun size(sizes: IdentityHashMap<Tree<A>, Int>): Int = sizes.getOrPut(this) {
