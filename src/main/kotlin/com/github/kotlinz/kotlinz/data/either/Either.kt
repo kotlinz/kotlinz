@@ -119,28 +119,25 @@ sealed class Either<L, R>: K2<Either.T, L, R> {
 
   // Bifunctor
   /** Maps the [Left] value with [f] and the [Right] value with [g]. */
-  fun <M, S> bimap(f: (L) -> M, g: (R) -> S): Either<M, S> = bifunctor.bimap(f, g, this)
+  fun <M, S> bimap(f: (L) -> M, g: (R) -> S): Either<M, S> = bitraversable.bimap(f, g, this)
   /** Maps the [Left] value with [f]. */
-  infix fun <M> first(f: (L) -> M): Either<M, R> = bifunctor.first(f, this)
+  infix fun <M> first(f: (L) -> M): Either<M, R> = bitraversable.first(f, this)
   /** Maps the [Right] value with [g]. */
-  infix fun <S> second(g: (R) -> S): Either<L, S> = bifunctor.second(g, this)
-  private val bifunctor = object: EitherBifunctor {}
+  infix fun <S> second(g: (R) -> S): Either<L, S> = bitraversable.second(g, this)
 
   // Bifoldable
   /** Left-folds the [Left] value with [f] or the [Right] value with [g]. */
-  fun <C> bifoldLeft(initial: C, f: (C, L) -> C, g: (C, R) -> C): C = bifoldable.bifoldLeft(initial, f, g, this)
+  fun <C> bifoldLeft(initial: C, f: (C, L) -> C, g: (C, R) -> C): C = bitraversable.bifoldLeft(initial, f, g, this)
   /** Right-folds the [Left] value with [f] or the [Right] value with [g]. */
-  fun <C> bifoldRight(initial: C, f: (L, C) -> C, g: (R, C) -> C): C = bifoldable.bifoldRight(initial, f, g, this)
+  fun <C> bifoldRight(initial: C, f: (L, C) -> C, g: (R, C) -> C): C = bitraversable.bifoldRight(initial, f, g, this)
   /** Maps the [Left] value with [f] or the [Right] value with [g] into the monoid [M]. */
-  fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (L) -> M, g: (R) -> M): M = bifoldable.bifoldMap(type, f, g, this)
+  fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (L) -> M, g: (R) -> M): M = bitraversable.bifoldMap(type, f, g, this)
   /** Maps each side with [f] or [g] and combines the results using [monoid]. */
-  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (L) -> M, g: (R) -> M): M = bifoldable.bifoldMap(monoid, f, g, this)
-  private val bifoldable = object: EitherBifoldable {}
+  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (L) -> M, g: (R) -> M): M = bitraversable.bifoldMap(monoid, f, g, this)
 
   // Bitraversable
   /** Applies the effectful [f] to the [Left] value or [g] to the [Right] value and collects the result inside [G]. */
   fun <G, M, S> bitraverse(applicative: Applicative<G>, f: (L) -> K1<G, M>, g: (R) -> K1<G, S>): K1<G, K2<T, M, S>> = bitraversable.bitraverse(applicative, f, g, this)
-  private val bitraversable = object: EitherBitraversable {}
 
   override fun equals(other: Any?): Boolean {
     return when {
