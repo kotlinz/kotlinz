@@ -63,6 +63,24 @@ class StateTTest : DescribeSpec({
                 program.run(5) shouldBe Maybe.None<Pair<Unit, Int>>()
             }
 
+            it("should skip the argument when the function transition fails") {
+                val f = StateT<Maybe.T, Int, (Int) -> Int>(maybe) { Maybe.None() }
+                val v = StateT<Maybe.T, Int, Int>(maybe) { error("Unexpected argument transition") }
+                (v ap f).run(1) shouldBe Maybe.None<Pair<Int, Int>>()
+            }
+
+            it("should run the argument with each function branch's state in ap and bind") {
+                val list = object : ListKMonad {}
+                val f = StateT(list) { s: Int ->
+                    listKOf(Pair({ x: Int -> x + 1 }, s + 1), Pair({ x: Int -> x * 2 }, s + 2))
+                }
+                val v = StateT(list) { s: Int -> listKOf(Pair(s, s * 10)) }
+                val expected = listKOf(Pair(5, 40), Pair(10, 50))
+
+                (v ap f).run(3) shouldBe expected
+                (f bind { g -> v fmap g }).run(3) shouldBe expected
+            }
+
             it("should apply a wrapped function") {
                 val result = StateT.get<Identity.T, Int>(identity) ap StateT.state(identity) { s: Int -> Pair({ x: Int -> x + s }, s * 2) }
                 result.run(3) shouldBe Identity(Pair(9, 6))
