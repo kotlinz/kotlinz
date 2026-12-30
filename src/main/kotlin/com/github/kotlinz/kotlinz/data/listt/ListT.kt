@@ -19,8 +19,17 @@ private typealias ListTSegments<F, A> = Segments<ListTSegment<F, A>>
 
 private sealed interface ListTSegment<F, A> {
     class Step<F, A>(val run: () -> K1<F, ListTStep<F, A>>) : ListTSegment<F, A>
+    class Limited<F, A>(val source: ListTSegments<F, A>, val count: Int) : ListTSegment<F, A>
     class Deferred<F, A>(val build: () -> ListT<F, A>) : ListTSegment<F, A>
 }
+
+private class Limit<F, A>(val count: Int, val rest: ListTSegments<F, A>?, val outer: Limit<F, A>?)
+
+private class Cursor<F, A>(
+    val run: () -> K1<F, ListTStep<F, A>>,
+    val rest: ListTSegments<F, A>?,
+    val limits: Limit<F, A>?
+)
 
 /**
  * "ListT done right": an effectful stream whose every step is an `F<Maybe<Pair<A, ListT<F, A>>>>`.
@@ -50,7 +59,7 @@ class ListT<F, A> private constructor(
     class T
 
     /** The first step of the stream; built anew on every access. */
-    val run: K1<F, ListTStep<F, A>> get() = runSegments(segments)
+    val run: K1<F, ListTStep<F, A>> get() = runSegments(nextStep(segments))
 
     companion object {
         /** Downcasts a higher-kinded value back to [ListT]. */
@@ -130,62 +139,69 @@ class ListT<F, A> private constructor(
         if (monad is MonadRec<F>) collectRec(monad) else collect(Chain())
 
     internal fun split(): Pair<() -> K1<F, ListTStep<F, A>>, ListT<F, A>?> {
-        val (first, rest) = nextStep(segments)
-        return first to rest?.let { ListT(monad, it) }
+        val cursor = nextStep(segments)
+        if (cursor.limits != null) return { runSegments(cursor) } to null
+        return cursor.run to cursor.rest?.let { ListT(monad, it) }
     }
 
-    private val segments: ListTSegments<F, A> = if (limit == null) sourceSegments else Segments.Single(
-        ListTSegment.Step {
-            monad.fmap({ step: ListTStep<F, A> ->
-                step fmap { (head, tail) -> head to tail.take(limit - 1) }
-            }, runSegments(sourceSegments))
-        }
-    )
+    private val segments: ListTSegments<F, A> =
+        if (limit == null) sourceSegments else Segments.Single(ListTSegment.Limited(sourceSegments, limit))
 
     private tailrec fun nextStep(
         segments: ListTSegments<F, A>,
-        suffix: ListTSegments<F, A>? = null
-    ): Pair<() -> K1<F, ListTStep<F, A>>, ListTSegments<F, A>?> {
+        suffix: ListTSegments<F, A>? = null,
+        limits: Limit<F, A>? = null
+    ): Cursor<F, A> {
         val (first, rest) = segments.uncons(suffix)
         return when (first) {
-            is ListTSegment.Step -> first.run to rest
-            is ListTSegment.Deferred -> nextStep(first.build().segments, rest)
+            is ListTSegment.Step -> Cursor(first.run, rest, limits)
+            is ListTSegment.Deferred -> nextStep(first.build().segments, rest, limits)
+            is ListTSegment.Limited -> nextStep(first.source, null, Limit(first.count, rest, limits))
         }
     }
 
-    private fun runSegments(segments: ListTSegments<F, A>): K1<F, ListTStep<F, A>> {
-        val (first, rest) = nextStep(segments)
-        val initial = first()
-        if (rest == null) return initial
+    private fun runSegments(cursor: Cursor<F, A>): K1<F, ListTStep<F, A>> {
+        val initial = cursor.run()
+        if (cursor.rest == null && cursor.limits == null) return initial
         return if (monad is MonadRec<F>) {
-            monad.tailRecM(rest.prepend(ListTSegment.Step { initial }), ::advanceSegments)
+            monad.tailRecM({ Cursor({ initial }, cursor.rest, cursor.limits) }) { advanceSegments(it()) }
         } else {
             monad.bind({ step: ListTStep<F, A> ->
                 when (step) {
-                    is Maybe.Just -> monad.pure(withRemaining(step, rest))
-                    is Maybe.None -> runSegments(rest)
+                    is Maybe.Just -> monad.pure(withRemaining(step, cursor))
+                    is Maybe.None -> afterEmpty(cursor.rest, cursor.limits)?.let { runSegments(it()) } ?: monad.pure(step)
                 }
             }, initial)
         }
     }
 
-    private fun advanceSegments(
-        segments: ListTSegments<F, A>
-    ): K1<F, Either<ListTSegments<F, A>, ListTStep<F, A>>> {
-        val (first, rest) = nextStep(segments)
-        return monad.fmap({ step: ListTStep<F, A> ->
+    private fun advanceSegments(cursor: Cursor<F, A>): K1<F, Either<() -> Cursor<F, A>, ListTStep<F, A>>> =
+        monad.fmap({ step: ListTStep<F, A> ->
             when (step) {
-                is Maybe.Just -> Either.Right(withRemaining(step, rest))
-                is Maybe.None -> if (rest == null) Either.Right(step) else Either.Left(rest)
+                is Maybe.Just -> Either.Right(withRemaining(step, cursor))
+                is Maybe.None -> {
+                    val next = afterEmpty(cursor.rest, cursor.limits)
+                    if (next == null) Either.Right(step) else Either.Left(next)
+                }
             }
-        }, first())
+        }, cursor.run())
+
+    private tailrec fun afterEmpty(rest: ListTSegments<F, A>?, limits: Limit<F, A>?): (() -> Cursor<F, A>)? {
+        if (rest != null) return { nextStep(rest, limits = limits) }
+        return if (limits == null) null else afterEmpty(limits.rest, limits.outer)
     }
 
-    private fun withRemaining(step: Maybe.Just<Pair<A, ListT<F, A>>>, rest: ListTSegments<F, A>?): ListTStep<F, A> {
-        if (rest == null) return step
+    private fun withRemaining(step: Maybe.Just<Pair<A, ListT<F, A>>>, cursor: Cursor<F, A>): ListTStep<F, A> {
         val (head, tail) = step.value
-        return Maybe.Just(head to ListT(tail.monad, tail.segments + rest))
+        // Each saved suffix lies outside its limit and must be appended after applying it.
+        val remaining = generateSequence(cursor.limits) { it.outer }.fold(tail.append(cursor.rest)) { stream, scope ->
+            stream.take(scope.count - 1).append(scope.rest)
+        }
+        return Maybe.Just(head to remaining)
     }
+
+    private fun append(rest: ListTSegments<F, A>?): ListT<F, A> =
+        if (rest == null) this else ListT(monad, segments + rest)
 
     private fun collectRec(base: MonadRec<F>): K1<F, List<A>> {
         val first = run
@@ -215,7 +231,6 @@ private sealed class Segments<T> {
     class Single<T>(val step: T) : Segments<T>()
     class Concat<T>(val left: Segments<T>, val right: Segments<T>) : Segments<T>()
 
-    fun prepend(step: T): Segments<T> = Single(step) + this
     operator fun plus(other: Segments<T>): Segments<T> = Concat(this, other)
 }
 
