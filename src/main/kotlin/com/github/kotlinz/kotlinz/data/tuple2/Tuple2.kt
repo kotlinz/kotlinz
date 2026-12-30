@@ -92,24 +92,21 @@ data class Tuple2<A, B>(val first: A, val second: B): K2<Tuple2.T, A, B> {
 
   // Bifunctor (first / second are omitted as members because they clash with the properties)
   /** Maps both components. */
-  fun <C, D> bimap(f: (A) -> C, g: (B) -> D): Tuple2<C, D> = bifunctor.bimap(f, g, this)
-  private val bifunctor = object: Tuple2Bifunctor {}
+  fun <C, D> bimap(f: (A) -> C, g: (B) -> D): Tuple2<C, D> = bitraversable.bimap(f, g, this)
 
   // Bifoldable
   /** Left-folds [first] with [f], then [second] with [g]. */
-  fun <C> bifoldLeft(initial: C, f: (C, A) -> C, g: (C, B) -> C): C = bifoldable.bifoldLeft(initial, f, g, this)
+  fun <C> bifoldLeft(initial: C, f: (C, A) -> C, g: (C, B) -> C): C = bitraversable.bifoldLeft(initial, f, g, this)
   /** Right-folds [first] with [f] and [second] with [g]. */
-  fun <C> bifoldRight(initial: C, f: (A, C) -> C, g: (B, C) -> C): C = bifoldable.bifoldRight(initial, f, g, this)
+  fun <C> bifoldRight(initial: C, f: (A, C) -> C, g: (B, C) -> C): C = bitraversable.bifoldRight(initial, f, g, this)
   /** Maps both components into the monoid [M] and combines them. */
-  fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (A) -> M, g: (B) -> M): M = bifoldable.bifoldMap(type, f, g, this)
+  fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (A) -> M, g: (B) -> M): M = bitraversable.bifoldMap(type, f, g, this)
   /** Maps each side with [f] or [g] and combines the results using [monoid]. */
-  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (A) -> M, g: (B) -> M): M = bifoldable.bifoldMap(monoid, f, g, this)
-  private val bifoldable = object: Tuple2Bifoldable {}
+  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (A) -> M, g: (B) -> M): M = bitraversable.bifoldMap(monoid, f, g, this)
 
   // Bitraversable
   /** Applies the effectful [f] to [first] and [g] to [second], in that order, and collects the result inside [G]. */
   fun <G, C, D> bitraverse(applicative: Applicative<G>, f: (A) -> K1<G, C>, g: (B) -> K1<G, D>): K1<G, K2<T, C, D>> = bitraversable.bitraverse(applicative, f, g, this)
-  private val bitraversable = object: Tuple2Bitraversable {}
 
   /** Converts to a Kotlin [Pair]. */
   fun toPair(): Pair<A, B> = Pair(first, second)

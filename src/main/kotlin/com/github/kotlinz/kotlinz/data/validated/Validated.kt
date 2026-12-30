@@ -108,28 +108,25 @@ sealed class Validated<E, A>: K2<Validated.T, E, A> {
 
   // Bifoldable
   /** Left-folds the error with [f] or the valid value with [g]. */
-  fun <C> bifoldLeft(initial: C, f: (C, E) -> C, g: (C, A) -> C): C = bifoldable.bifoldLeft(initial, f, g, this)
+  fun <C> bifoldLeft(initial: C, f: (C, E) -> C, g: (C, A) -> C): C = bitraversable.bifoldLeft(initial, f, g, this)
   /** Right-folds the error with [f] or the valid value with [g]. */
-  fun <C> bifoldRight(initial: C, f: (E, C) -> C, g: (A, C) -> C): C = bifoldable.bifoldRight(initial, f, g, this)
+  fun <C> bifoldRight(initial: C, f: (E, C) -> C, g: (A, C) -> C): C = bitraversable.bifoldRight(initial, f, g, this)
   /** Maps the error with [f] or the valid value with [g] into the monoid [M]. */
-  fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (E) -> M, g: (A) -> M): M = bifoldable.bifoldMap(type, f, g, this)
+  fun <M: Monoid<*, M>> bifoldMap(type: Class<M>, f: (E) -> M, g: (A) -> M): M = bitraversable.bifoldMap(type, f, g, this)
   /** Maps each side with [f] or [g] and combines the results using [monoid]. */
-  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (E) -> M, g: (A) -> M): M = bifoldable.bifoldMap(monoid, f, g, this)
-  private val bifoldable = object: ValidatedBifoldable {}
+  fun <M> bifoldMap(monoid: MonoidOf<M>, f: (E) -> M, g: (A) -> M): M = bitraversable.bifoldMap(monoid, f, g, this)
 
   // Bifunctor
   /** Maps the error with [f] and the valid value with [g]. */
-  fun <F, B> bimap(f: (E) -> F, g: (A) -> B): Validated<F, B> = bifunctor.bimap(f, g, this)
+  fun <F, B> bimap(f: (E) -> F, g: (A) -> B): Validated<F, B> = bitraversable.bimap(f, g, this)
   /** Maps the error with [f]. */
-  infix fun <F> first(f: (E) -> F): Validated<F, A> = bifunctor.first(f, this)
+  infix fun <F> first(f: (E) -> F): Validated<F, A> = bitraversable.first(f, this)
   /** Maps the valid value with [g]. */
-  infix fun <B> second(g: (A) -> B): Validated<E, B> = bifunctor.second(g, this)
-  private val bifunctor = object: ValidatedBifunctor {}
+  infix fun <B> second(g: (A) -> B): Validated<E, B> = bitraversable.second(g, this)
 
   // Bitraversable
   /** Applies the effectful [f] to the error or [g] to the valid value and collects the result inside [G]. */
   fun <G, F, B> bitraverse(applicative: Applicative<G>, f: (E) -> K1<G, F>, g: (A) -> K1<G, B>): K1<G, K2<T, F, B>> = bitraversable.bitraverse(applicative, f, g, this)
-  private val bitraversable = object: ValidatedBitraversable {}
 
   /** Converts [Valid] to `Right` and [Invalid] to `Left`. */
   fun toEither(): Either<E, A> = when (this) {
