@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.optics
 
+import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.law.LensLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -19,6 +20,21 @@ class LensTest : DescribeSpec({
       LensLaw(address).assertSatisfyingLensLaw(people, listOf(Address("kyoto", 1), Address("nara", 2)))
       LensLaw(address andThen city).assertSatisfyingLensLaw(people, listOf("kobe", "sendai"))
       LensLaw(Lens.first<Int, Int, String>()).assertSatisfyingLensLaw(listOf(1 to "a"), listOf(5, 6))
+    }
+
+    it("should call runGetter once per get or view") {
+      var reads = 0
+      val tracked = object : Lens<Address, Address, String, String> by city {
+        override fun <R> runGetter(pab: Forget<R, String, String>): Forget<R, Address, Address> {
+          reads++
+          return city.runGetter(pab)
+        }
+      }
+
+      tracked.get(ann.address) shouldBe "tokyo"
+      reads shouldBe 1
+      tracked.view(ann.address) shouldBe "tokyo"
+      reads shouldBe 2
     }
 
     it("should get, set and modify the focus") {

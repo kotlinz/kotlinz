@@ -1,8 +1,6 @@
 package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.K3
-import com.github.kotlinz.kotlinz.data.forget.Forget
-import com.github.kotlinz.kotlinz.data.forget.ForgetProfunctor
 import com.github.kotlinz.kotlinz.data.tagged.Tagged
 import com.github.kotlinz.kotlinz.data.tagged.TaggedProfunctor
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
@@ -53,8 +51,7 @@ fun <S, T, A, B> Iso(get: (S) -> A, reverseGet: (B) -> T): Iso<S, T, A, B> = obj
 fun <S> Iso.Companion.id(): Iso<S, S, S, S> = Iso({ s: S -> s }, { s: S -> s })
 
 /** Views `S` as `A`. */
-fun <S, T, A, B> Iso<S, T, A, B>.get(s: S): A =
-  Forget.narrow(runProfunctor(object : ForgetProfunctor<A> {}, Forget<A, A, B> { it })).run(s)
+fun <S, T, A, B> Iso<S, T, A, B>.get(s: S): A = view(s)
 
 /** Builds a `T` back from a `B`. */
 fun <S, T, A, B> Iso<S, T, A, B>.reverseGet(b: B): T =
