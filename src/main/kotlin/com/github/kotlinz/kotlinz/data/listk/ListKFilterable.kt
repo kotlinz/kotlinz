@@ -12,7 +12,7 @@ interface ListKFilterable: Filterable<ListK.T>, ListKFunctor {
       val mapped = f(a)
       if (mapped is Maybe.Just) result.add(mapped.value)
     }
-    return ListK(result)
+    return ListK.fromOwnedBuffer(result)
   }
 
   override fun <A> filter(p: (A) -> Boolean, v: K1<ListK.T, A>): ListK<A> = ListK(ListK.narrow(v).value.filter(p))

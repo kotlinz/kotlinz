@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
 import com.github.kotlinz.kotlinz.law.FilterableLaw
 import com.github.kotlinz.kotlinz.law.WitherableLaw
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
@@ -36,6 +37,7 @@ class ListKFilterableTest : DescribeSpec({
 
                 visited shouldBe listOf(4, 1, 2, 3, 4)
                 result shouldBe listKOf(2, 1, 2)
+                shouldThrow<UnsupportedOperationException> { (result.value as MutableList<Int>).clear() }
             }
 
             it("should return an empty list for empty or fully rejected inputs") {
