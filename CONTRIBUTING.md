@@ -18,8 +18,8 @@ classifier from the local Maven repository and checks their contents.
 For version tags, CI also checks that the tag is valid SemVer and
 matches the generated Maven POM version.
 The tag build also lists changes since the previous version tag in its job summary.
-Kotlin compiler warnings in library and lens processor sources, as well as in
-the lens processor consumer tests and their generated code, fail the build.
+Kotlin compiler warnings in the library, lens processor, Maven consumer, and
+lens processor consumer tests (including generated code) fail the build.
 Library tests also treat warnings as errors, except for unchecked casts
 (`UNCHECKED_CAST`). These remain visible as warnings throughout the library test suite.
 Library code is under `src/main/kotlin`, with tests under `src/test/kotlin`.
