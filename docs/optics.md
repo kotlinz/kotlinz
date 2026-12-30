@@ -134,9 +134,11 @@ dependencies {
 
 The processor generates same-type lenses for public and internal primary-constructor
 properties, preserving nullable types and internal visibility. It skips a property
-if the property or its getter is deprecated at level `ERROR` or `HIDDEN`. Annotated classes,
-their enclosing declarations, and their primary constructors must be public or
-internal. The processor supports non-generic data classes.
+if the property or its getter is deprecated at level `ERROR` or `HIDDEN`. If the data
+class or any enclosing declaration is deprecated at either level, the processor
+skips the entire lens object. Annotated classes, their enclosing declarations, and
+their primary constructors must be public or internal. The processor supports
+non-generic data classes.
 If a model carries a Kotlin opt-in marker, the generated lens object carries the
 same marker. Callers can use `@OptIn` locally to access the lenses.
 
