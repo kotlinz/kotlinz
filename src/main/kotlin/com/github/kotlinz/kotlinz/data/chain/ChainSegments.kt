@@ -19,18 +19,41 @@ internal fun <A, B, C> combineSegments(
       !keepSuffix && (a is ChainNode.Empty || b is ChainNode.Empty) -> Chain.empty()
       a is ChainNode.Concat && b is ChainNode.Concat && a.left.size == b.left.size ->
         callRecursive(a.left to b.left) + callRecursive(a.right to b.right)
-      a is ChainNode.Concat && a.left.size == b.size ->
-        callRecursive(a.left to b) + callRecursive(a.right to emptyRight)
-      b is ChainNode.Concat && b.left.size == a.size ->
-        callRecursive(a to b.left) + callRecursive(emptyLeft to b.right)
       a is ChainNode.Concat && b is ChainNode.Empty ->
         callRecursive(a.left to b) + callRecursive(a.right to b)
       b is ChainNode.Concat && a is ChainNode.Empty ->
         callRecursive(a to b.left) + callRecursive(a to b.right)
-      else -> combine(Chain(a), Chain(b))
+      else -> {
+        val x = Segment(a, emptyLeft)
+        val y = Segment(b, emptyRight)
+        if (matchPrefixes(x, y)) {
+          callRecursive(x.prefix to y.prefix) + callRecursive(x.suffix to y.suffix)
+        } else {
+          combine(Chain(a), Chain(b))
+        }
+      }
     }
     results[nodes] = result
     result
   }
   return visit(left.node to right.node)
+}
+
+// Walk the larger prefix down its left spine, keeping the skipped right children in order.
+private fun <A, B> matchPrefixes(left: Segment<A>, right: Segment<B>): Boolean {
+  do {
+    val comparison = left.prefix.size.compareTo(right.prefix.size)
+    if (comparison >= 0 && !left.descend()) return false
+    if (comparison <= 0 && !right.descend()) return false
+  } while (left.prefix.size != right.prefix.size)
+  return true
+}
+
+private class Segment<A>(var prefix: ChainNode<A>, var suffix: ChainNode<A>) {
+  fun descend(): Boolean {
+    val node = prefix as? ChainNode.Concat ?: return false
+    prefix = node.left
+    suffix = if (suffix is ChainNode.Empty) node.right else ChainNode.Concat(node.right, suffix)
+    return true
+  }
 }
