@@ -111,18 +111,11 @@ effects into an effect containing a structure of `Maybe` values. It then uses th
 `filterA` as members. `Maybe` and `ListK` have `catMaybes` on their companions. For `Chain` and
 `LazyList`, call `catMaybes` on a `ChainFilterable` or `LazyListFilterable` instance.
 
-`Either<L, _>` also has a `Witherable` instance when `L` is a `Monoid`. Its `mapFilter`, `filter`,
-`collect`, `wither` and `filterA` extensions take the monoid class so a dropped `Right` becomes
-`Left(mzero)`.
-
 ```kotlin
-import com.github.kotlinz.kotlinz.data.either.Either
-import com.github.kotlinz.kotlinz.data.either.filter
 import com.github.kotlinz.kotlinz.data.listk.ListK
 import com.github.kotlinz.kotlinz.data.listk.listKOf
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.maybe.MaybeApplicative
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 
 fun parse(s: String): Maybe<Int> = s.toIntOrNull()?.let { Maybe.Just(it) } ?: Maybe.None()
 
@@ -136,9 +129,37 @@ val maybe = object : MaybeApplicative {}
 val keepSmall = { n: Int -> if (n < 0) Maybe.None() else Maybe.Just(n < 10) }
 check(Maybe.narrow(listKOf(1, 20, 3).filterA(maybe, keepSmall)) == Maybe.Just(listKOf(1, 3)))
 check(Maybe.narrow(listKOf(1, -1, 3).filterA(maybe, keepSmall)) == Maybe.None<ListK<Int>>())
+```
+
+For `Either<L, _>`, the `mapFilter`, `filter`, `collect`, `wither` and `filterA` extensions use a
+monoid for `L`. A discarded `Right` becomes a `Left` containing the monoid's identity. An existing
+`Left` keeps its value without running the supplied function.
+
+When `L` implements `Monoid`, pass its class token to use `EitherWitherable<L>` and its `mzero` identity.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.either.filter
+import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 
 val right: Either<StringMonoid, Int> = Either.Right(1)
 check(right.filter(StringMonoid::class.java) { it > 5 } == Either.Left<StringMonoid, Int>(StringMonoid("")))
+```
+
+For a plain left type such as `String`, pass a `MonoidOf<L>` dictionary to use `EitherWitherableOf<L>`.
+The dictionary's `empty` value supplies the identity, here the empty string.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.either.Either
+import com.github.kotlinz.kotlinz.data.either.filter
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+
+val strings: MonoidOf<String> = MonoidOf("") { a, b -> a + b }
+val right: Either<String, Int> = Either.Right(3)
+val left: Either<String, Int> = Either.Left("error")
+
+check(right.filter(strings) { it > 3 } == Either.Left<String, Int>(""))
+check(left.filter(strings) { error("Unexpected predicate call") } == left)
 ```
 
 Use the `Filterable` instances to unwrap and keep the present values in a `Chain` or `LazyList`.

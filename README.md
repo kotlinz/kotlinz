@@ -313,7 +313,7 @@ Core data types × type classes (✓ = instance provided, `*` = an instance take
 
 Starred instances accept a `Monoid` or `Semigroup` class token. For plain value types, you can also pass a
 `MonoidOf` dictionary for `Writer` logs or a `SemigroupOf` dictionary for `Ior` warnings and `Validated` errors.
-The `Witherable` instance for `Either` requires a `Monoid` class token for its left type.
+The `Witherable` instance for `Either` accepts either a `Monoid` class token or a `MonoidOf` dictionary for its left type.
 
 | | Functor | Applicative | Monad | Traversable | Comonad | Other |
 |---|---|---|---|---|---|---|
