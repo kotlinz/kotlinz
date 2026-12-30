@@ -27,6 +27,26 @@ class TreeTest : DescribeSpec({
         val f = { x: Int -> tree(x, Tree.leaf(x * 10)) }
         val g = { x: Int -> if (x > 5) Tree.leaf(-x) else tree(x, Tree.leaf(x + 1), Tree.leaf(x + 2)) }
 
+        context("toString") {
+            it("should render a nullable leaf with an empty child list") {
+                Tree.leaf<Int?>(null).toString() shouldBe "Tree(root=null, children=[])"
+            }
+
+            it("should render each occurrence of a shared branch in order") {
+                val branch = tree(2, Tree.leaf(3))
+                val text = "Tree(root=2, children=[Tree(root=3, children=[])])"
+
+                tree(1, branch, Tree.leaf(4), branch).toString() shouldBe
+                    "Tree(root=1, children=[$text, Tree(root=4, children=[]), $text])"
+            }
+
+            it("should render a long chain of single children") {
+                val chain = (1..500).fold(Tree.leaf(0)) { child, _ -> tree(0, child) }
+
+                chain.toString() shouldBe "Tree(root=0, children=[".repeat(501) + "])".repeat(501)
+            }
+        }
+
         context("child snapshots") {
             it("should preserve the constructor's children in order") {
                 val children = mutableListOf(Tree.leaf(2), Tree.leaf(3))
