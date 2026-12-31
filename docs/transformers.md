@@ -558,5 +558,22 @@ check(State.narrow(WriterT.narrow(program).run).run(1) == Pair(Pair(1, listOf("i
 - Capabilities are lifted only through `MaybeT`, `EitherT`, `ReaderT`, `StateT`, `WriterT` and `IdentityT` (see
   [above](#lifted-mtl-instances)); other transformers need an explicit `lift`.
 - `MaybeT` has no `Alternative` / `MonadPlus` instance.
-- Stack safety depends on the inner monad's `bind`; transformers themselves are not trampolined, and `ContT`,
-  `ListT`, `LogicT` and `FreeT` can overflow on very deep programs.
+
+### Stack safety
+
+- **StateT** — When you call `run(initial)` on a chain of `bind` calls, each transition calls the
+  preceding transition directly before passing its result to the base monad's `bind`. In a
+  left-nested chain such as `(a bind f) bind g`, the stack grows with the number of binds.
+  Even over `IO`, a deep chain can overflow during `run` before the stack-safe `IO` interpreter starts.
+- **ListT** — With a `MonadRec` base, `fmap` and `bind` use a tail-recursive descent through nested
+  transformations and `tailRecM` to advance the stream. The tests cover chains of 100,000 maps
+  and 100,000 binds over `IdentityMonadRec`. Collecting results with `toList()` also uses `tailRecM`.
+  Without `MonadRec`, deep transformations and long collections can overflow.
+- **LogicT** — Backtracking through `fromList` is trampolined. Each retry returns a `More` step
+  that a tail-recursive loop advances until it reaches `Done`. This lets a search skip many
+  rejected candidates. Deeply nested `bind` or `defer` calls can still overflow before the first
+  retry. To collect results, `observeAllT` and `observeManyT` use `tailRecM` with `MonadRec` or a
+  loop with `IdentityMonad`. Their recursive fallback can overflow on long searches.
+- **ContT** — Running deeply nested binds can overflow because each continuation calls the next directly.
+- **FreeT** — `iterT` and `foldMap` recurse inside the base monad's `bind` and can overflow on
+  deep programs when the base executes callbacks immediately.

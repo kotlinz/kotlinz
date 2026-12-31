@@ -16,7 +16,8 @@ import com.github.kotlinz.kotlinz.type.monad.MonadIO
  * Besides depth-first `bind` / `orElse`, it supports fair disjunction ([interleave]), fair conjunction
  * ([fairBind]), soft cut ([ifte]), pruning ([once]) and negation ([lnot]), all derived from [msplit].
  * Failure continuations are thunks, so infinite searches work when built with [defer] and consumed with
- * [observeManyT]. Deep searches are not stack-safe.
+ * [observeManyT]. Backtracking through [fromList] is trampolined, but deeply nested calls to
+ * [bind] or [defer] can overflow the stack before reaching the first result.
  *
  * Instances: Functor, Applicative, Monad, Alternative, MonadPlus, MonadLogic, MonadTrans, MonadIO.
  * See [Logic] for the variant over `Identity`.
