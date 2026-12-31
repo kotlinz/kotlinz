@@ -2,7 +2,6 @@ package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.either.Either
-import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.type.profunctor.Choice
 import com.github.kotlinz.kotlinz.type.profunctor.Strong
@@ -55,8 +54,7 @@ fun <S, T, A, B> Optional.Companion.matching(match: (S) -> Either<T, A>, set: (S
   }
 
 /** Returns the focus if present. */
-fun <S, T, A, B> Optional<S, T, A, B>.getMaybe(s: S): Maybe<A> =
-  Forget.narrow(runOptional(firstForget<A>(), Forget<Maybe<A>, A, B> { Maybe.Just(it) })).run(s)
+fun <S, T, A, B> Optional<S, T, A, B>.getMaybe(s: S): Maybe<A> = preview(s)
 
 /** Replaces the focus with [b] if present. */
 fun <S, T, A, B> Optional<S, T, A, B>.set(b: B): (S) -> T = modify { b }

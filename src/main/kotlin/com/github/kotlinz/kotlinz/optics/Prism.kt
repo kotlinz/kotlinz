@@ -2,7 +2,6 @@ package com.github.kotlinz.kotlinz.optics
 
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.data.either.Either
-import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.tagged.Tagged
 import com.github.kotlinz.kotlinz.data.tagged.TaggedChoice
@@ -58,8 +57,7 @@ fun <S, T, A, B> Prism.Companion.matching(match: (S) -> Either<T, A>, reverseGet
   }
 
 /** Returns the focus if this case matches. */
-fun <S, T, A, B> Prism<S, T, A, B>.getMaybe(s: S): Maybe<A> =
-  Forget.narrow(runChoice(firstForget<A>(),Forget<Maybe<A>, A, B> { Maybe.Just(it) })).run(s)
+fun <S, T, A, B> Prism<S, T, A, B>.getMaybe(s: S): Maybe<A> = preview(s)
 
 /** Builds a `T` from a `B`. */
 fun <S, T, A, B> Prism<S, T, A, B>.reverseGet(b: B): T =
