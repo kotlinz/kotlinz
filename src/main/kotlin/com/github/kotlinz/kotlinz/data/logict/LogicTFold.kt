@@ -4,6 +4,7 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.type.monad.Monad
 
 internal sealed interface FoldStep<F, R> {
+    class Pure<F, R>(val monad: Monad<F>, val value: R) : FoldStep<F, R>
     class Done<F, R>(val result: K1<F, R>) : FoldStep<F, R>
     class More<F, R>(val next: () -> FoldStep<F, R>) : FoldStep<F, R>
 }
@@ -23,7 +24,8 @@ internal fun <F, A, R> LogicT<F, A>.fold(success: Success<F, A, R>, failure: Fai
     if (this is LogicTFold) fold(success, failure)
     else FoldStep.Done(run({ a, next -> success(a) { FoldStep.Done(next()) }.finish() }, { failure().finish() }))
 
-private tailrec fun <F, R> FoldStep<F, R>.finish(): K1<F, R> = when (this) {
+internal tailrec fun <F, R> FoldStep<F, R>.finish(): K1<F, R> = when (this) {
+    is FoldStep.Pure -> monad.pure(value)
     is FoldStep.Done -> result
     is FoldStep.More -> next().finish()
 }
