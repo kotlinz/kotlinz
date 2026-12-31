@@ -3,6 +3,8 @@ package com.github.kotlinz.kotlinz.data.rws
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.K4
+import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
+import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.runFx
@@ -52,7 +54,7 @@ class RWS<R, W, S, A>(
     fun <R, W: Monoid<*, W>, S, A> fx(type: Class<W>, block: suspend MonadScope<K3<T, R, W, S>>.() -> A): RWS<R, W, S, A> = fx<R, W, S, A>(MonoidOf.fromClass(type), block)
     fun <R, W, S, A> fx(logMonoid: MonoidOf<W>, block: suspend MonadScope<K3<T, R, W, S>>.() -> A): RWS<R, W, S, A> = RWS(logMonoid) { environment, initial ->
       val scope = RWSFxScope(logMonoid, environment, initial)
-      Triple(scope.runFx(block), scope.state, scope.log)
+      Triple(scope.runFx(block), scope.state, scope.log.finish())
     }
 
     // ApplicativeOps
@@ -131,19 +133,36 @@ class RWS<R, W, S, A>(
 }
 
 private class RWSFxScope<R, W, S>(
-  private val logMonoid: MonoidOf<W>,
+  logMonoid: MonoidOf<W>,
   private val environment: R,
   initial: S,
 ) : MonadScope<K3<RWS.T, R, W, S>> {
   var state: S = initial
     private set
-  var log: W = logMonoid.empty
-    private set
+  val log = logMonoid.accumulator()
 
   override suspend fun <A> K1<K3<RWS.T, R, W, S>, A>.bind(): A {
     val (value, nextState, nextLog) = RWS.narrow(this).run(environment, state)
-    log = logMonoid.combine(log, nextLog)
+    log.append(nextLog)
     state = nextState
     return value
   }
 }
+
+private class LogAccumulator<W>(val append: (W) -> Unit, val finish: () -> W)
+
+private fun <W> MonoidOf<W>.accumulator(): LogAccumulator<W> =
+  when (val type = reductionClass) {
+    StringMonoid::class.java -> {
+      val text = StringBuilder()
+      LogAccumulator({ text.append((it as StringMonoid).value) }) { type.cast(StringMonoid(text.toString())) }
+    }
+    ListMonoid::class.java -> {
+      val elements = mutableListOf<Any?>()
+      LogAccumulator({ elements.addAll((it as ListMonoid).value) }) { type.cast(ListMonoid(elements.toList())) }
+    }
+    else -> {
+      var log = empty
+      LogAccumulator({ log = combine(log, it) }) { log }
+    }
+  }
