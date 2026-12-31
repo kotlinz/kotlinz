@@ -18,6 +18,17 @@ interface ValidatedApplicative<E: Semigroup<*, E>>: Applicative<K1<Validated.T, 
     applyValidated(f, v) { a, b -> SemigroupOf.from(type).combine(a, b) }
 }
 
+internal val ValidatedApplicative<*>.reductionClass: Class<*>?
+  get() = if (javaClass.hasCustomValidation()) null else type
+
+// Kotlin emits bridge methods for inherited defaults. Check their parents for actual overrides.
+private fun Class<*>.hasCustomValidation(): Boolean {
+  if (this == ValidatedApplicative::class.java || this == ValidatedFunctor::class.java) return false
+  return declaredMethods.any {
+    !it.isBridge && (it.name == "ap" || it.name == "pure" || it.name == "fmap")
+  } || superclass?.hasCustomValidation() == true || interfaces.any { it.hasCustomValidation() }
+}
+
 internal fun <E, A, B> ValidatedFunctor<E>.applyValidated(
   f: K1<K1<Validated.T, E>, (A) -> B>,
   v: K1<K1<Validated.T, E>, A>,

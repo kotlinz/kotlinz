@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.validated.Validated
 import com.github.kotlinz.kotlinz.data.validated.ValidatedApplicative
 import com.github.kotlinz.kotlinz.data.validated.ValidatedApplicativeOf
+import com.github.kotlinz.kotlinz.data.validated.reductionClass
 import com.github.kotlinz.kotlinz.type.Foldable
 import com.github.kotlinz.kotlinz.type.Traversable
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
@@ -22,7 +23,7 @@ internal fun <T, G, A, B> Foldable<T>.traverseToChain(
   v: K1<T, A>
 ): K1<G, Chain<B>> {
   val errorType = when (applicative) {
-    is ValidatedApplicative<*> -> applicative.type
+    is ValidatedApplicative<*> -> applicative.reductionClass
     is ValidatedApplicativeOf<*> -> applicative.reductionClass
     else -> null
   }

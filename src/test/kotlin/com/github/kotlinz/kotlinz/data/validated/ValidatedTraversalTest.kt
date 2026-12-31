@@ -16,6 +16,11 @@ class ValidatedTraversalTest : DescribeSpec({
         val strings = object : ValidatedApplicative<StringMonoid> { override val type = StringMonoid::class.java }
         val input = listOf(1, 2, 3, 4)
 
+        it("recognizes inherited defaults for batched accumulation") {
+            lists.reductionClass shouldBe ListMonoid::class.java
+            strings.reductionClass shouldBe StringMonoid::class.java
+        }
+
         it("collects 100,000 singleton list errors in order") {
             val values = (0 until 100_000).toList()
             listOf(lists, ValidatedApplicativeOf(SemigroupOf.from(lists.type))).forEach { app ->
@@ -52,6 +57,18 @@ class ValidatedTraversalTest : DescribeSpec({
             val expected = input.map { it * 2 }
             ListK(input).traverse(app) { Validated.valid(it * 2) } shouldBe Validated.valid(ListK(expected))
             Chain.fromList(input).traverse(app) { Validated.valid(it * 2) } shouldBe Validated.valid(Chain.fromList(expected))
+        }
+
+        it("honors an overridden ap even for a built-in error type") {
+            val app = object : ValidatedApplicative<StringMonoid> {
+                override val type = StringMonoid::class.java
+
+                override fun <A, B> ap(
+                    f: K1<K1<Validated.T, StringMonoid>, (A) -> B>,
+                    v: K1<K1<Validated.T, StringMonoid>, A>
+                ): Validated<StringMonoid, B> = applyValidated(f, v) { a, b -> StringMonoid(b.value + a.value) }
+            }
+            assertErrors(input, app, StringMonoid("4321")) { Validated.invalid(StringMonoid(it.toString())) }
         }
 
         it("uses the custom dictionary on each pair of failures in right-fold order") {
