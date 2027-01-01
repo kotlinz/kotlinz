@@ -136,7 +136,7 @@ check(result.run == Pair(Unit, listOf("start", "finish")))
 Pass instances explicitly whenever a function is generic in the type constructor (`traverse`, `Free.foldMap`,
 transformers, `Compose`, `Kleisli`, ...).
 
-For day-to-day use, data types also expose the most common operations directly, already narrowed:
+For day-to-day use, data types also expose common operations directly:
 
 - **members** (often `infix`): `fmap`, `ap`, `bind`, `foldl`, `foldr`, `foldMap`, `traverse`, `orElse`,
   `handleErrorWith`, `extract`, `extend`, ...
@@ -152,8 +152,22 @@ check(viaMembers == Maybe.Just(7))
 check(viaLift == Maybe.Just(3))
 ```
 
-Not every instance has a helper. If a member or companion function is missing (for example `MonadRec.tailRecM`, or
-`Kleisli`'s `Strong` instance), call the operation on the type-class instance directly.
+Some helpers return higher-kinded values. For example, `Kleisli` has both `first()` and `second()` members.
+Each applies the arrow to one component of a pair and leaves the other unchanged. `first()` returns a
+`Kleisli`, so you can call `run` directly. `second()` returns a `K3`, so use `Kleisli.narrow` before calling `run`.
+
+```kotlin
+import com.github.kotlinz.kotlinz.data.kleisli.Kleisli
+import com.github.kotlinz.kotlinz.data.maybe.Maybe
+import com.github.kotlinz.kotlinz.data.maybe.MaybeMonad
+
+val increment = Kleisli.arr(object : MaybeMonad {}) { n: Int -> n + 1 }
+check(increment.first<String>().run(2 to "a") == Maybe.Just(3 to "a"))
+check(Kleisli.narrow(increment.second<String>()).run("a" to 2) == Maybe.Just("a" to 3))
+```
+
+If an operation has no member or companion helper, call it on the type-class instance directly, as with
+`MonadRec.tailRecM`.
 
 ## Passing monoids and semigroups: `Class<M>`
 
