@@ -21,6 +21,24 @@ class LogicTest : DescribeSpec({
                 Logic.of(1, 2, 3).observeAll() shouldBe listOf(1, 2, 3)
             }
 
+            it("should observe through 100,000 nested deferrals") {
+                val deferred = (1..100_000).fold(Logic.pure(42)) { search, _ -> Logic.defer { search } }
+
+                deferred.observe() shouldBe Maybe.Just(42)
+            }
+
+            it("should observe the leftmost result through 100,000 alternatives") {
+                val alternatives = (1..100_000).fold(Logic.pure(42)) { search, _ -> search orElse Logic.empty() }
+
+                alternatives.observe() shouldBe Maybe.Just(42)
+            }
+
+            it("should backtrack through 100,000 empty alternatives before succeeding") {
+                val empty = (1..100_000).fold(Logic.empty<Int>()) { search, _ -> search orElse Logic.empty() }
+
+                (empty orElse Logic.pure(42)).observe() shouldBe Maybe.Just(42)
+            }
+
             it("should take from infinite searches lazily") {
                 nats(0).observeMany(5) shouldBe listOf(0, 1, 2, 3, 4)
                 (nats(0) bind { if (it % 3 == 0) Logic.pure(it) else Logic.empty() }).observeMany(3) shouldBe listOf(0, 3, 6)
@@ -70,6 +88,7 @@ class LogicTest : DescribeSpec({
                 val search = Logic.of(1, 2) orElse deferred
                 deferred.observeMany(0) shouldBe emptyList<Int>()
                 deferred.observeMany(-1) shouldBe emptyList<Int>()
+                search.observe() shouldBe Maybe.Just(1)
                 search.observeMany(2) shouldBe listOf(1, 2)
                 runs shouldBe 0
                 search.observeMany(4) shouldBe listOf(1, 2, 3)

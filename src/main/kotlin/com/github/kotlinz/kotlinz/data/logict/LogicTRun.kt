@@ -25,7 +25,7 @@ internal fun <F, A> listSearch(monad: Monad<F>, values: List<A>): LogicT<F, A> {
 
 internal fun <F, A> deferLogic(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F, A> = object : LogicTFold<F, A>(monad) {
     override fun <R> fold(success: Success<F, A, R>, failure: Failure<F, R>): FoldStep<F, R> =
-        f().fold(success, failure)
+        FoldStep.More { f().fold(success, failure) }
 }
 
 internal fun <F, A> splitStep(v: LogicT<F, A>): K1<F, Step<F, A>> {
