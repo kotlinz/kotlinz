@@ -164,6 +164,17 @@ class MapEntryLensTest : DescribeSpec({
       }
     }
 
+    it("should prefer the comparator over a single equal key in a wrapped descending map") {
+      val stored = String(charArrayOf('x'))
+      val query = String(charArrayOf('x'))
+      val source = TreeMap<String, Int>(compareBy { it === stored }).apply {
+        put(stored, 1)
+        put("other", 2)
+      }.descendingMap()
+
+      Lens.at<String, Int>(query).get(Collections.unmodifiableMap(source)) shouldBe Maybe.Just(2)
+    }
+
     it("should satisfy lens laws for comparator-equivalent keys") {
       val entry = Lens.at<String, Int>("abc")
       val source = sortedMapOf(String.CASE_INSENSITIVE_ORDER, "ABC" to 1)

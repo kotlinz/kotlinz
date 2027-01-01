@@ -95,9 +95,10 @@ private fun <K, V> Map<K, V>.readEntry(key: K): Maybe<V> {
 
   if (this is SortedMap<K, V>) return Maybe.Just(getValue(key))
 
-  // Wrapped descending maps can also be ORDERED without SORTED. Let the map resolve ambiguous matches.
+  // Unlike LinkedHashMap, a descending TreeMap has ORDERED keys without SUBSIZED, even through wrappers.
   val keySpliterator = keys.spliterator()
-  if (keySpliterator.hasCharacteristics(Spliterator.ORDERED) && !keySpliterator.hasCharacteristics(Spliterator.SORTED)) {
+  val linkedOrder = keySpliterator.hasCharacteristics(Spliterator.ORDERED or Spliterator.SUBSIZED)
+  if (linkedOrder && !keySpliterator.hasCharacteristics(Spliterator.SORTED)) {
     entries.singleOrNull { key == it.key }?.let { return Maybe.Just(it.value) }
   }
   return Maybe.Just(getValue(key))
