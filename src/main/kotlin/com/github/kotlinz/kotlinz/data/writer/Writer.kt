@@ -4,7 +4,6 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K2
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fx
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 
@@ -50,7 +49,7 @@ class Writer<W, A> internal constructor(
             WriterInstance(logMonoid).join(v)
 
         fun <W, A> fx(logMonoid: MonoidOf<W>, block: suspend MonadScope<K1<T, W>>.() -> A): Writer<W, A> =
-            narrow(instance(logMonoid).fx(block))
+            writerFx(logMonoid, null, block)
 
         fun <W, A> writer(logMonoid: MonoidOf<W>, v: Pair<A, W>): Writer<W, A> = Writer(logMonoid, v)
 
@@ -66,7 +65,8 @@ class Writer<W, A> internal constructor(
         fun <W: Monoid<*, W>, A> join(type: Class<W>, v: K1<K1<T, W>, K1<K1<T, W>, A>>): Writer<W, A> = monad(type).join(v)
         private fun <W: Monoid<*, W>> monad(type: Class<W>) = object: WriterMonad<W> { override val type = type }
         /** Runs a monad comprehension block in the [Writer] monad. */
-        fun <W: Monoid<*, W>, A> fx(type: Class<W>, block: suspend MonadScope<K1<T, W>>.() -> A): Writer<W, A> = narrow(monad(type).fx(block))
+        fun <W: Monoid<*, W>, A> fx(type: Class<W>, block: suspend MonadScope<K1<T, W>>.() -> A): Writer<W, A> =
+            writerFx(MonoidOf.fromClass(type), type, block)
 
         // ApplicativeOps
         /** Lifts a unary function into [Writer] applicatively. */
