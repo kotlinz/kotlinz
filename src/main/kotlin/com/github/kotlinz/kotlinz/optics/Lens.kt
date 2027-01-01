@@ -9,6 +9,7 @@ import com.github.kotlinz.kotlinz.type.profunctor.Choice
 import com.github.kotlinz.kotlinz.type.profunctor.Strong
 import java.util.IdentityHashMap
 import java.util.SortedMap
+import java.util.Spliterator
 import java.util.TreeMap
 
 /**
@@ -69,17 +70,12 @@ fun <A, B, C> Lens.Companion.second(): Lens<Pair<C, A>, Pair<C, B>, A, B> = obje
  * [Maybe.None] removes it. Updates preserve the comparator of a [SortedMap] and the reference
  * equality of keys in an [IdentityHashMap]. For other maps, updates retry with reference equality
  * if a regular copy merges entries or changes whether [key] is present. If neither copy preserves
- * both, the update throws [IllegalArgumentException]. Reads scan [LinkedHashMap] entries to preserve access order.
+ * both, the update throws [IllegalArgumentException]. Reads preserve the access order
+ * of a [LinkedHashMap] even through standard map wrappers.
  */
 fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe<V>> =
   Lens(
-    get = { map ->
-      when {
-        !map.containsKey(key) -> Maybe.None()
-        map is LinkedHashMap<K, V> -> Maybe.Just(map.entries.first { key == it.key }.value)
-        else -> Maybe.Just(map.getValue(key))
-      }
-    },
+    get = { map -> map.readEntry(key) },
     set = { map, entry ->
       val copy = when (map) {
         is SortedMap<K, V> -> TreeMap(map)
@@ -93,6 +89,17 @@ fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe
       copy
     }
   )
+
+private fun <K, V> Map<K, V>.readEntry(key: K): Maybe<V> {
+  if (!containsKey(key)) return Maybe.None()
+
+  // Standard wrappers retain the key order characteristics even when they hide the map type.
+  val keySpliterator = keys.spliterator()
+  if (keySpliterator.hasCharacteristics(Spliterator.ORDERED) && !keySpliterator.hasCharacteristics(Spliterator.SORTED)) {
+    entries.firstOrNull { key == it.key }?.let { return Maybe.Just(it.value) }
+  }
+  return Maybe.Just(getValue(key))
+}
 
 private fun <K, V> Map<K, V>.copyForUpdate(key: K): MutableMap<K, V> {
   val present = containsKey(key)

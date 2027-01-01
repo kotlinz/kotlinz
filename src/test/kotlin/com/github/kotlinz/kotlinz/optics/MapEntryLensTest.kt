@@ -39,28 +39,40 @@ class MapEntryLensTest : DescribeSpec({
     }
 
     describe("with an access-ordered LinkedHashMap") {
-      fun source() = LinkedHashMap<String, String?>(16, 0.75f, true).apply {
-        put("theme", "light")
+      fun source(value: String? = "light") = LinkedHashMap<String, String?>(16, 0.75f, true).apply {
+        put("theme", value)
         put("locale", "en")
       }
 
+      fun assertOrderPreserved(operation: (Map<String, String?>) -> Unit) {
+        val direct = source()
+        operation(direct)
+        direct.keys.toList() shouldBe listOf("theme", "locale")
+
+        val backing = source()
+        operation(Collections.unmodifiableMap(backing))
+        backing.keys.toList() shouldBe listOf("theme", "locale")
+      }
+
       it("should read without changing the source order") {
-        val map = source()
-        theme.get(map) shouldBe Maybe.Just("light")
+        assertOrderPreserved { map -> theme.get(map) shouldBe Maybe.Just("light") }
+      }
+
+      it("should read a wrapped null without changing the source order") {
+        val map = source(null)
+        theme.get(Collections.unmodifiableMap(map)) shouldBe Maybe.Just(null)
         map.keys.toList() shouldBe listOf("theme", "locale")
       }
 
       it("should set without changing the source order") {
-        val map = source()
-        theme.set(Maybe.Just(null))(map) shouldBe presentNull
-        map.keys.toList() shouldBe listOf("theme", "locale")
+        assertOrderPreserved { map -> theme.set(Maybe.Just(null))(map) shouldBe presentNull }
       }
 
       it("should modify without changing the source order") {
-        val map = source()
-        theme.modify { it fmap { value -> value?.uppercase() } }(map) shouldBe
-          mapOf("theme" to "LIGHT", "locale" to "en")
-        map.keys.toList() shouldBe listOf("theme", "locale")
+        assertOrderPreserved { map ->
+          theme.modify { it fmap { value -> value?.uppercase() } }(map) shouldBe
+            mapOf("theme" to "LIGHT", "locale" to "en")
+        }
       }
     }
 
@@ -71,6 +83,12 @@ class MapEntryLensTest : DescribeSpec({
       val source = IdentityHashMap<String, Int>().apply {
         put(a, 1)
         put(b, 2)
+      }
+
+      it("should read each wrapped entry by reference") {
+        val wrapped = Collections.unmodifiableMap(source)
+        entry.get(wrapped) shouldBe Maybe.Just(1)
+        Lens.at<String, Int>(b).get(wrapped) shouldBe Maybe.Just(2)
       }
 
       it("should preserve wrapped entries when inserting an unrelated key") {
@@ -137,6 +155,7 @@ class MapEntryLensTest : DescribeSpec({
       val missing = sortedMapOf<String, Int>(String.CASE_INSENSITIVE_ORDER)
 
       entry.get(source) shouldBe Maybe.Just(1)
+      entry.get(Collections.unmodifiableMap(source)) shouldBe Maybe.Just(1)
       LensLaw(entry).assertSatisfyingLensLaw(
         listOf(source, missing),
         listOf(Maybe.None(), Maybe.Just(2))
