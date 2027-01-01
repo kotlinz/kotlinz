@@ -83,6 +83,22 @@ class RWSFxTest : DescribeSpec({
             }.forEach { program -> shouldThrow<ArithmeticException> { program.run(0, 0) } }
         }
 
+        it("discards the entire bind when the block catches a multiset overflow") {
+            val initial = MultisetMonoid(mapOf(1 to 2, 2 to Int.MAX_VALUE))
+            val overflow = MultisetMonoid(mapOf(1 to 1, 3 to 1, 2 to 1))
+            programs(multisets) {
+                RWS.tell<Int, MultisetMonoid<Int>, Int>(multisets, initial).bind()
+                try {
+                    RWS.tell<Int, MultisetMonoid<Int>, Int>(multisets, overflow).bind()
+                    error("Expected overflow")
+                } catch (_: ArithmeticException) {
+                    RWS.tell<Int, MultisetMonoid<Int>, Int>(multisets, MultisetMonoid(mapOf(4 to 1))).bind()
+                }
+            }.forEach { program ->
+                program.run(0, 0).third.counts.toList() shouldBe listOf(1 to 2, 2 to Int.MAX_VALUE, 4 to 1)
+            }
+        }
+
         it("returns the identity and initial state for empty blocks") {
             programs(sets) {}.forEach { it.run(1, 2) shouldBe Triple(Unit, 2, SetMonoid<Int>()) }
             programs(multisets) {}.forEach { it.run(1, 2) shouldBe Triple(Unit, 2, MultisetMonoid<Int>()) }

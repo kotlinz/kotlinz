@@ -55,7 +55,12 @@ private fun <R> collectionReduction(type: Class<R>?): Reduction<R>? =
     MultisetMonoid::class.java -> Reduction {
       val counts = LinkedHashMap<Any?, Int>()
       Accumulator({ multiset ->
-        (multiset as MultisetMonoid<*>).counts.forEach { (key, count) ->
+        val additions = (multiset as MultisetMonoid<*>).counts
+        // A caller can catch overflow and keep using the accumulator.
+        if (additions.size > 1) {
+          additions.forEach { (key, count) -> Math.addExact(counts[key] ?: 0, count) }
+        }
+        additions.forEach { (key, count) ->
           counts[key] = Math.addExact(counts[key] ?: 0, count)
         }
       }) { type.cast(MultisetMonoid(counts)) }
