@@ -3,9 +3,8 @@ package com.github.kotlinz.kotlinz.data.rws
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.K3
 import com.github.kotlinz.kotlinz.K4
-import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
+import com.github.kotlinz.kotlinz.data.monoidof.accumulator
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.runFx
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -148,21 +147,3 @@ private class RWSFxScope<R, W, S>(
     return value
   }
 }
-
-private class LogAccumulator<W>(val append: (W) -> Unit, val finish: () -> W)
-
-private fun <W> MonoidOf<W>.accumulator(): LogAccumulator<W> =
-  when (val type = reductionClass) {
-    StringMonoid::class.java -> {
-      val text = StringBuilder()
-      LogAccumulator({ text.append((it as StringMonoid).value) }) { type.cast(StringMonoid(text.toString())) }
-    }
-    ListMonoid::class.java -> {
-      val elements = mutableListOf<Any?>()
-      LogAccumulator({ elements.addAll((it as ListMonoid).value) }) { type.cast(ListMonoid(elements.toList())) }
-    }
-    else -> {
-      var log = empty
-      LogAccumulator({ log = combine(log, it) }) { log }
-    }
-  }
