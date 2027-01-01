@@ -30,7 +30,9 @@ loop bodies, and requires parentheses when mixing `&&` and `||`, as in
 `a || (b && c)`. If one branch of an `if` expression uses braces, all branches
 must use them. ktlint also rejects redundant labeled returns at the end of a
 lambda while allowing early returns. Omit the redundant `: Unit` return type
-on functions with block bodies. The build runs the same lint check.
+on functions with block bodies. Omit empty parentheses before a trailing lambda
+when it is the only argument, as in `items.map { it.id }`. The build runs the
+same lint check.
 
 Run `./gradlew spotlessApply` to remove trailing whitespace and normalize Kotlin
 source and Gradle Kotlin script endings to a single newline. Run
