@@ -1,6 +1,7 @@
 package com.github.kotlinz.kotlinz.data.ior
 
 import com.github.kotlinz.kotlinz.K1
+import com.github.kotlinz.kotlinz.data.monoidof.concatenationReduction
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
 import com.github.kotlinz.kotlinz.syntax.ShortCircuitFx
@@ -10,7 +11,17 @@ internal class IorFx<L, R>(private val semigroup: SemigroupOf<L>) : ShortCircuit
 
   fun run(block: suspend MonadScope<K1<Ior.T, L>>.() -> R): Ior<L, R> {
     val result = runShortCircuit(block) { Ior.Right(it) }
-    return warnings.foldRight(result) { warning, ior -> ior.prependLeft(semigroup, warning) }
+    if (warnings.isEmpty()) return result
+    val reduction = concatenationReduction(semigroup.reductionClass)
+      ?: return warnings.foldRight(result) { warning, ior -> ior.prependLeft(semigroup, warning) }
+    if (result is Ior.Left) {
+      return Ior.Left(reduction.reduce { append ->
+        warnings.forEach(append)
+        append(result.value)
+      })
+    }
+    val prefix = warnings.singleOrNull() ?: reduction.reduce(warnings::forEach)
+    return result.prependLeft(semigroup, prefix)
   }
 
   override suspend fun <A> K1<K1<Ior.T, L>, A>.bind(): A = when (val ior = Ior.narrow(this)) {
