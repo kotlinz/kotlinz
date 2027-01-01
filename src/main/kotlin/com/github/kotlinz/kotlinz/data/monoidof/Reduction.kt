@@ -18,6 +18,9 @@ internal fun <R> MonoidOf<R>.reduceMapped(visit: ((R) -> Unit) -> Unit): R {
 }
 
 internal fun <R> MonoidOf<R>.specializedReduction(): Reduction<R>? =
+  concatenationReduction() ?: collectionReduction(reductionClass)
+
+internal fun <R> MonoidOf<R>.concatenationReduction(): Reduction<R>? =
   when (val type = reductionClass) {
     StringMonoid::class.java -> Reduction { visit ->
       type.cast(StringMonoid(buildString {
@@ -29,7 +32,7 @@ internal fun <R> MonoidOf<R>.specializedReduction(): Reduction<R>? =
         visit { addAll((it as ListMonoid).value) }
       }))
     }
-    else -> collectionReduction(type)
+    else -> null
   }
 
 internal fun <R> reduceCollection(type: Class<R>?, visit: ((R) -> Unit) -> Unit, fallback: () -> R): R {
