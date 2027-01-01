@@ -93,10 +93,12 @@ fun <K, V> Lens.Companion.at(key: K): Lens<Map<K, V>, Map<K, V>, Maybe<V>, Maybe
 private fun <K, V> Map<K, V>.readEntry(key: K): Maybe<V> {
   if (!containsKey(key)) return Maybe.None()
 
-  // Standard wrappers retain the key order characteristics even when they hide the map type.
+  if (this is SortedMap<K, V>) return Maybe.Just(getValue(key))
+
+  // Wrapped descending maps can also be ORDERED without SORTED. Let the map resolve ambiguous matches.
   val keySpliterator = keys.spliterator()
   if (keySpliterator.hasCharacteristics(Spliterator.ORDERED) && !keySpliterator.hasCharacteristics(Spliterator.SORTED)) {
-    entries.firstOrNull { key == it.key }?.let { return Maybe.Just(it.value) }
+    entries.singleOrNull { key == it.key }?.let { return Maybe.Just(it.value) }
   }
   return Maybe.Just(getValue(key))
 }

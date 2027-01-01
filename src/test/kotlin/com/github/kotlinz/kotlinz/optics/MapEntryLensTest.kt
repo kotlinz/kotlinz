@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.SortedMap
+import java.util.TreeMap
 
 class MapEntryLensTest : DescribeSpec({
   val theme = Lens.at<String, String?>("theme")
@@ -146,6 +147,20 @@ class MapEntryLensTest : DescribeSpec({
       val source = Collections.unmodifiableMap(sortedMapOf(String.CASE_INSENSITIVE_ORDER, "ABC" to 1))
       shouldThrow<IllegalArgumentException> {
         Lens.at<String, Int>("abc").set(Maybe.None())(source)
+      }
+    }
+
+    it("should distinguish equal keys by comparator in direct and wrapped descending maps") {
+      val a = String(charArrayOf('x'))
+      val b = String(charArrayOf('x'))
+      val source = TreeMap<String, Int>(compareBy { it === b }).apply {
+        put(a, 1)
+        put(b, 2)
+      }.descendingMap()
+
+      listOf(source, Collections.unmodifiableMap(source)).forEach { map ->
+        Lens.at<String, Int>(a).get(map) shouldBe Maybe.Just(1)
+        Lens.at<String, Int>(b).get(map) shouldBe Maybe.Just(2)
       }
     }
 
