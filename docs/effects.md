@@ -65,11 +65,15 @@ value, runs `f` and its resulting `IO`, then releases the value even if either s
 For manual cleanup, `resource.allocate.unsafeRun()` returns a `Pair<A, IO<Unit>>`. After a successful
 acquisition, the caller must run the second element (`release.unsafeRun()`) when finished with the value.
 
-Resources composed with `bind` or `fx` are acquired in order and released in reverse order. If acquisition
-fails, both `use` and `allocate` release the resources already acquired. Cleanup continues even if a release
-throws. The acquisition or use failure remains primary, with release failures attached as suppressed
-exceptions. If only cleanup fails, the first release failure is primary.
+Resources composed with `bind` or `fx` are acquired in order and released in reverse order. If the overall
+acquisition fails, both `use` and `allocate` release all remaining resources. Cleanup continues even if a
+release throws. The acquisition or use failure remains primary, with release failures attached as
+suppressed exceptions. If only cleanup fails, the first release failure is primary.
 Both `use` and `allocate` evaluate deep chains of `bind`, `fmap` and `ap` with bounded JVM stack use.
+
+Inside `Resource.fx`, a failed `.bind()` releases only the resources acquired by that call before
+control reaches a local `catch`. Resources from earlier successful binds remain available. For example,
+if a single `.bind()` acquires a lock and then fails to open a file, the handler can reacquire the lock.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO
