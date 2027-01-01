@@ -2,7 +2,7 @@
 
 Kotlin cannot abstract over a type constructor such as `List` or `Maybe` directly: you can write
 `Functor<List<A>>`, but not `Functor<List>`. Kotlinz works around this with the
-*lightweight higher-kinded polymorphism* encoding (also used by [highj](https://github.com/DanielGronau/highj)
+*lightweight higher-kinded polymorphism* encoding (also used by [highj](https://github.com/highj/highj)
 and early versions of Arrow). This page explains the encoding and the conventions that every other guide relies on.
 
 ## `K1` and the `T` tag
