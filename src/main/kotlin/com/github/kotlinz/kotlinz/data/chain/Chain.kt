@@ -5,7 +5,7 @@ import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.maybe.Maybe
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fxReplay
+import com.github.kotlinz.kotlinz.syntax.fxEagerReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.group.Monoid
 
@@ -56,7 +56,7 @@ class Chain<A> internal constructor(internal val node: ChainNode<A>): K1<Chain.T
     /** Flattens a chain of chains. */
     fun <A> join(v: K1<T, K1<T, A>>): Chain<A> = monad.join(v)
     /** Runs a monad comprehension; the block is replayed for every bound element (non-deterministic choice). */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Chain<A> = narrow(monad.fxReplay(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Chain<A> = narrow(monad.fxEagerReplay(block))
 
     // Traversable
     /** Turns a chain of `G` effects into a `G` effect of a chain. */
