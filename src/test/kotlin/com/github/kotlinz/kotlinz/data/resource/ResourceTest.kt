@@ -183,6 +183,12 @@ class ResourceTest : DescribeSpec({
                 verifyBoth((1..depth).fold(Resource.pure(0)) { acc, _ -> acc bind { Resource.pure(it + 1) } })
             }
 
+            it("should evaluate nested fx blocks through use and allocate") {
+                verifyBoth((1..depth).fold(Resource.pure(0)) { previous, _ ->
+                    Resource.fx { previous.bind() + 1 }
+                })
+            }
+
             it("should evaluate deep fmap chains through use and allocate") {
                 verifyBoth((1..depth).fold(Resource.pure(0)) { acc, _ -> acc fmap { it + 1 } })
             }
@@ -193,6 +199,26 @@ class ResourceTest : DescribeSpec({
             }
 
             listOf("use", "allocate").forEach { operation ->
+                it("should release each nested fx acquisition once in reverse order during $operation") {
+                    val released = mutableListOf<Int>()
+                    val program = (1..depth).fold(Resource.pure(0)) { previous, index ->
+                        Resource.fx {
+                            val value = previous.bind()
+                            Resource.make(IO.pure(index)) { IO { released += it } }.bind()
+                            value + 1
+                        }
+                    }
+
+                    if (operation == "use") {
+                        program.use { IO { released.isEmpty() shouldBe true } }.unsafeRun()
+                    } else {
+                        val (_, release) = program.allocate.unsafeRun()
+                        released.isEmpty() shouldBe true
+                        release.unsafeRun()
+                    }
+                    released shouldBe (depth downTo 1).toList()
+                }
+
                 it("should release in reverse order after a late acquisition fails during $operation") {
                     val releaseFailures = listOf("a", "b").map(::IllegalArgumentException)
                     val acquisitionFailure = IllegalStateException("acquire c")
@@ -353,6 +379,31 @@ class ResourceTest : DescribeSpec({
 
                     run(program) shouldBe 42
                     log shouldBe listOf("release b", "release a")
+                }
+
+                it("should roll back nested fx binds before recovery during $operation") {
+                    val failure = IllegalStateException("acquire")
+                    val releases = listOf("a", "b").map(::IllegalArgumentException)
+                    val broken = releases.asReversed().fold(Resource.liftIO(IO<Int> { throw failure })) { inner, error ->
+                        Resource.fx {
+                            Resource.make(IO.pure(Unit)) { IO { log += "release ${error.message}"; throw error } }.bind()
+                            (inner fmap { it + 1 }).bind()
+                        }
+                    }
+                    val program = Resource.fx {
+                        tracked("outer").bind()
+                        try {
+                            broken.bind()
+                        } catch (error: IllegalStateException) {
+                            (error === failure) shouldBe true
+                            error.suppressed.toList() shouldBe releases.asReversed()
+                            log += "recover"
+                            Resource.pure(42).bind()
+                        }
+                    }
+
+                    run(program) shouldBe 42
+                    log shouldBe listOf("acquire outer", "release b", "release a", "recover", "release outer")
                 }
 
                 it("should run finally and release in reverse order after an uncaught failure during $operation") {
