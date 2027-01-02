@@ -14,24 +14,25 @@ internal class ReplayCoroutine<T, A>(
   private val history: ReplayHistory
 ) : MonadScope<T>, Continuation<A> {
   private val values = history.iterator()
-  private lateinit var result: K1<T, A>
+  private lateinit var next: () -> K1<T, A>
 
   override val context = EmptyCoroutineContext
 
   fun run(): K1<T, A> {
     block.startCoroutine(this, this)
-    return result
+    return next()
   }
 
   override fun resumeWith(result: Result<A>) {
-    this.result = monad.pure(result.getOrThrow())
+    next = { monad.pure(result.getOrThrow()) }
   }
 
   @Suppress("UNCHECKED_CAST")
   override suspend fun <B> K1<T, B>.bind(): B {
     if (values.hasNext()) return values.next() as B
     return suspendCoroutineUninterceptedOrReturn { _ ->
-      result = monad.bind({ value: B -> replayWith(value) }, this)
+      // Let the current bind suspend before eager callbacks replay the block.
+      next = { monad.bind({ value: B -> replayWith(value) }, this) }
       COROUTINE_SUSPENDED
     }
   }
