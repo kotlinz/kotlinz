@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.chain
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.const.traverseConst
+import com.github.kotlinz.kotlinz.data.ior.traverseIor
 import com.github.kotlinz.kotlinz.data.writer.traverseWriter
 import com.github.kotlinz.kotlinz.type.Foldable
 import com.github.kotlinz.kotlinz.type.Traversable
@@ -21,6 +22,7 @@ internal fun <T, G, A, B> Foldable<T>.traverseToChain(
   val initial = applicative.pure(Chain.empty<B>())
   traverseConst(applicative, initial, f, v)?.let { return it }
   traverseWriter(applicative, initial, f, v)?.let { return it }
+  traverseIor(applicative, f, v)?.let { return it }
   return foldr(initial, { a, acc ->
     applicative.ap(applicative.fmap({ b: B -> { suffix: Chain<B> -> suffix.prepend(b) } }, f(a)), acc)
   }, v)
