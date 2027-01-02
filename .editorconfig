@@ -11,3 +11,4 @@ ktlint_standard_if-else-bracing = enabled
 ktlint_standard_lambda-return = enabled
 ktlint_standard_no-unit-return = enabled
 ktlint_standard_unnecessary-parentheses-before-trailing-lambda = enabled
+ktlint_standard_modifier-order = enabled
