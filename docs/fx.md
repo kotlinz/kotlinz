@@ -37,7 +37,7 @@ fun <T, A> Monad<T>.fxReplay(block: suspend MonadScope<T>.() -> A): K1<T, A>
 | `Maybe.fx` | Maybe-specific | |
 | `Either.fx` | Either-specific | |
 | `Try.fx` | Shared synchronous `runFx` with `TryFxScope` | |
-| `IO.fx` | Synchronous `bind()` inside a lazy `IO` | |
+| `IO.fx` | `IOFxScope` suspends at each bind and resumes in the `IO` interpreter | |
 | `Reader.fx`, `State.fx`, `Function1.fx`, `IndexedState.fx` (state type unchanged) | Synchronous `runFx` | |
 | `Gen.fx` | Synchronous `runFx` | |
 | `Resource.fx` | Shared synchronous `runFx` with `ResourceFxScope` | |
@@ -185,9 +185,13 @@ each bound generator synchronously, so its exception is thrown at the `.bind()` 
 `try`/`catch` around that call can recover and let the sample complete.
 
 `State.fx` and `Reader.fx` defer the block until the computation runs. Each run starts a fresh coroutine.
-`IO.fx` also starts a fresh coroutine on each run. It defers the block until `unsafeRun()`, and each
-`.bind()` runs the bound `IO` synchronously in the same interpreter loop. This keeps deeply nested
-`IO.fx` blocks stack-safe.
+
+Each `unsafeRun()` starts a fresh coroutine for the `IO.fx` block. The interpreter runs synchronously,
+but each `.bind()` suspends the block while the interpreter evaluates the bound `IO`. When the block
+resumes, `.bind()` returns the value or throws the original failure.
+
+Use `inner.bind()` inside `IO.fx` to keep deeply nested effects in the same stack-safe interpreter loop.
+Calling `inner.unsafeRun()` starts another loop on the JVM call stack.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.io.IO
