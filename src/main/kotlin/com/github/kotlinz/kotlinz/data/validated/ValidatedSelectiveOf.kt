@@ -7,7 +7,7 @@ import com.github.kotlinz.kotlinz.type.applicative.Selective
 
 /** Selective instance for [Validated] that uses [semigroup] to accumulate errors in [ap]. */
 class ValidatedSelectiveOf<E>(semigroup: SemigroupOf<E>): Selective<K1<Validated.T, E>>, ValidatedFunctor<E> {
-  private val applicative = ValidatedApplicativeOf(semigroup)
+  internal val applicative = ValidatedApplicativeOf(semigroup)
 
   override fun <A> pure(v: A): Validated<E, A> = applicative.pure(v)
 
