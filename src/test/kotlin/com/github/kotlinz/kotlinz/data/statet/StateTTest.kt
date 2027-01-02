@@ -34,6 +34,27 @@ class StateTTest : DescribeSpec({
             val f = { x: Int -> StateT<IO.T, Int, Int>(io) { s -> IO { Pair(x + s, s + 1) } } }
 
             it("should satisfy laws") { law.assertSatisfyingMonadLaw(1, StateT.pure(io, 1), f, f) }
+
+            it("should enter the first transition during run and defer the next until IO executes") {
+                val events = mutableListOf<String>()
+                val first = StateT<IO.T, Int, Int>(io) { state ->
+                    events.add("first transition")
+                    IO {
+                        events.add("effect")
+                        Pair(1, state)
+                    }
+                }
+                val program = first bind { value ->
+                    events.add("next transition")
+                    StateT.pure<IO.T, Int, Int>(io, value + 1)
+                }
+
+                events shouldBe emptyList<String>()
+                val result = program.run(3)
+                events shouldBe listOf("first transition")
+                IO.narrow(result).unsafeRun() shouldBe Pair(2, 3)
+                events shouldBe listOf("first transition", "effect", "next transition")
+            }
         }
 
         context("as MonadState") {
