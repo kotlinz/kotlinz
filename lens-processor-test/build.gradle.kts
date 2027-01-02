@@ -9,6 +9,9 @@ repositories {
 
 kotlin {
     jvmToolchain(17)
+    if (providers.gradleProperty("includeInvalidMarkers").isPresent) {
+        sourceSets.test { kotlin.srcDir("src/invalid/kotlin") }
+    }
 }
 
 tasks.compileTestKotlin {
