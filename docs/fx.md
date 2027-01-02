@@ -220,9 +220,10 @@ check(recovered.unsafeRun() == 42)
 `Resource.fx` defers the block until the resulting resource is acquired, for example when the `IO`
 from `use` or `allocate` runs. The shared synchronous runner executes the block, and
 `ResourceFxScope` acquires each bound resource synchronously at its `.bind()` call, using the
-current release stack. If acquisition throws, the exception surfaces at that call.
-A local `catch` around the bind can return a recovery value,
-and the enclosing `finally` runs as usual, even if the exception escapes the block.
+current release stack. If acquisition throws, the scope releases resources acquired by that call
+in reverse order before a local `catch` runs. The handler receives the acquisition exception with
+any [cleanup failures](effects.md#resource) attached as suppressed exceptions. Earlier successful
+binds keep their resources, and the enclosing `finally` runs as usual.
 
 `Eval.fx` defers the block until the first read of `value`. If the block throws, the exception propagates
 to the caller and the next read starts a fresh coroutine from the beginning of the block. Once a read
