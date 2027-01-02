@@ -53,7 +53,7 @@ class NonEmptyListSetReduceMapTest : DescribeSpec({
             }
         }
 
-        it("checks accumulated counts for overflow with classes and dictionaries") {
+        it("rejects overflow in foldMap and reduceMap with classes and dictionaries") {
             val input = nonEmptyListOf(Int.MAX_VALUE - 1, 1, 1)
             val multiset = { n: Int -> MultisetMonoid(mapOf(1 to n)) }
 
