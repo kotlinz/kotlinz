@@ -5,7 +5,7 @@ import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.type.monad.MonadWriter
 
 internal class WriterInstance<W>(
-  private val logMonoid: MonoidOf<W>,
+  val logMonoid: MonoidOf<W>,
   private val type: Class<W>? = null
 ) : MonadWriter<K1<Writer.T, W>, W> {
   override fun <A, B> fmap(f: (A) -> B, v: K1<K1<Writer.T, W>, A>): Writer<W, B> =
