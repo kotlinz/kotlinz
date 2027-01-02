@@ -106,7 +106,7 @@ class AccumT<F, W, A>(
 
     // Monad
     /** Maps the value. */
-    infix fun <B> fmap(f: (A) -> B): AccumT<F, W, B> = instance().fmap(f, this)
+    infix fun <B> fmap(f: (A) -> B): AccumT<F, W, B> = mapResult(monad, f)
     /** Applies the function produced by [f]; the value side sees the output added by [f]. */
     infix fun <B> ap(f: AccumT<F, W, (A) -> B>): AccumT<F, W, B> = instance().ap(f, this)
     /** Sequences [f]; it sees the output added by this computation. */
@@ -114,12 +114,8 @@ class AccumT<F, W, A>(
 
     // MFunctor
     /** Swaps the base monad using [nt]; [target] is the monad of the new base. */
-    fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): AccumT<G, W, A> {
-        return object: AccumTMFunctorWithMonoid<F, G, W> {
-            override val target = target
-            override val logMonoid = this@AccumT.logMonoid
-        }.hoist(nt, this)
-    }
+    fun <G> hoist(target: Monad<G>, nt: NaturalTransformation<F, G>): AccumT<G, W, A> =
+        AccumT(target, logMonoid) { w -> nt(run(w)) }
 
     /** Runs from accumulated output [w] and returns only the value. */
     fun eval(w: W): K1<F, A> = monad.fmap({ pair: Pair<A, W> -> pair.first }, run(w))
@@ -133,6 +129,9 @@ class AccumT<F, W, A>(
     @Deprecated("Retains the JVM signature for callers compiled against the bounded output type.", level = DeprecationLevel.HIDDEN)
     @Suppress("UNCHECKED_CAST")
     fun exec(w: Monoid<*, *>): K1<F, W> = exec(w as W)
+
+    internal fun <B> mapResult(base: Monad<F>, f: (A) -> B): AccumT<F, W, B> =
+        AccumT(base, logMonoid) { w -> base.fmap({ (a, output) -> Pair(f(a), output) }, run(w)) }
 
     private fun instance() = instance(monad, logMonoid)
 }
