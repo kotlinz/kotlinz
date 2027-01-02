@@ -26,9 +26,11 @@ import java.util.Collections
  * listKOf(1, 2) mzip listKOf("a", "b")             // ListK([(1, a), (2, b)])
  * ```
  */
-class ListK<A>(value: List<A>): K1<ListK.T, A> {
+class ListK<A> private constructor(owned: ArrayList<A>): K1<ListK.T, A> {
+  constructor(value: List<A>): this(owned = ArrayList(value))
+
   /** A read-only snapshot of the supplied list. */
-  val value: List<A> = Collections.unmodifiableList(ArrayList(value))
+  val value: List<A> = Collections.unmodifiableList(owned)
 
   operator fun component1(): List<A> = value
 
@@ -46,6 +48,10 @@ class ListK<A>(value: List<A>): K1<ListK.T, A> {
   class T
 
   companion object {
+    /** Takes exclusive ownership of [buffer]. Callers must not retain a mutable alias. */
+    @JvmSynthetic
+    internal fun <A> fromOwnedBuffer(buffer: ArrayList<A>): ListK<A> = ListK(owned = buffer)
+
     /** Downcasts a higher-kinded `K1<ListK.T, A>` back to [ListK]. */
     fun <A> narrow(v: K1<T, A>): ListK<A> = v as ListK<A>
 

@@ -73,6 +73,18 @@ class ListKTest : DescribeSpec({
                 it("should satisfy laws") { law.assertSatisfyingMonadLaw("Monad Law") }
             }
 
+            it("should map nullable values once in order and return a read-only result") {
+                val visited = mutableListOf<Int?>()
+                val result = listKOf(2, null, 1) fmap {
+                    visited.add(it)
+                    it?.times(2)
+                }
+
+                visited shouldBe listOf(2, null, 1)
+                result shouldBe listKOf(4, null, 2)
+                shouldThrow<UnsupportedOperationException> { (result.value as MutableList<Int?>).clear() }
+            }
+
             it("should bind each input once in order and preserve the order of branch elements") {
                 val visited = mutableListOf<Int>()
                 val result = listKOf(3, 2, 1, 4) bind {
@@ -115,6 +127,12 @@ class ListKTest : DescribeSpec({
                 calls shouldBe listOf("increment" to 1, "increment" to 2, "double" to 1, "double" to 2)
                 result shouldBe listKOf(2, 3, 2, 4)
                 shouldThrow<UnsupportedOperationException> { (result.value as MutableList<Int>).clear() }
+            }
+
+            it("should preserve nullable results in the product") {
+                val functions = listKOf<(Int) -> Int?>({ null }, { it })
+
+                (listKOf(1, 2) ap functions) shouldBe listKOf(null, null, 1, 2)
             }
 
             it("should return before narrowing the functions when values are empty") {

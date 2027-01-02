@@ -14,6 +14,6 @@ interface ListKApplicative: Applicative<ListK.T>, ListKFunctor {
     val functions = ListK.narrow(f).value
     val product = ArrayList<B>()
     functions.forEach { function -> values.mapTo(product, function) }
-    return ListK(product)
+    return ListK.fromOwnedBuffer(product)
   }
 }
