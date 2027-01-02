@@ -78,6 +78,34 @@ class MuNuTest : DescribeSpec({
             take(3, prefixed) shouldBe listOf(-1, 0, 1)
         }
 
+        it("should defer an embedded child's coalgebra until the child is projected") {
+            var evaluations = 0
+            val child = Nu.unfold({ n: Int ->
+                evaluations++
+                ListF.Cons(n, n + 1)
+            }, 1)
+            val parent = Nu.embed(listFunctor, ListF.Cons(0, child))
+
+            val layer = ListF.narrow(parent.project(listFunctor)) as ListF.Cons
+            evaluations shouldBe 0
+            layer.tail shouldBe child
+            take(1, layer.tail) shouldBe listOf(1)
+            evaluations shouldBe 1
+        }
+
+        it("should project only the outermost of deeply embedded layers") {
+            val nested = (1..10_000).fold(naturals) { tail, head ->
+                Nu.embed(listFunctor, ListF.Cons(head, tail))
+            }
+            take(1, nested) shouldBe listOf(10_000)
+        }
+
+        it("should fold and convert an embedded layer with a finite child") {
+            val nested = Nu.embed(listFunctor, ListF.Cons(3, Nu.unfold(countDown, 2)))
+            nested.cata(listFunctor, sum) shouldBe 6
+            nested.toFix(listFunctor) shouldBe fixListOf(3, 2, 1)
+        }
+
         it("should agree with Mu on finite values") {
             Nu.unfold(countDown, 5).cata(listFunctor, sum) shouldBe Mu.ana(listFunctor, countDown, 5).cata(sum)
         }
