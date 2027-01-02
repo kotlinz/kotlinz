@@ -3,7 +3,6 @@ package com.github.kotlinz.kotlinz.data.resource
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.io.IO
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.runFx
 
 /**
  * A resource that is safely acquired and released around its use, built on [IO].
@@ -24,7 +23,7 @@ import com.github.kotlinz.kotlinz.syntax.runFx
  * @property allocate acquires the value and returns it with its release action.
  */
 class Resource<A> private constructor(
-  private val acquisition: Acquisition<A>,
+  internal val acquisition: Acquisition<A>,
   val allocate: IO<Pair<A, IO<Unit>>>
 ): K1<Resource.T, A> {
   constructor(allocate: IO<Pair<A, IO<Unit>>>): this(Acquisition.Step { releases ->
@@ -37,7 +36,7 @@ class Resource<A> private constructor(
 
   private constructor(acquisition: Acquisition<A>): this(acquisition, IO {
     val releases = ArrayDeque<IO<Unit>>()
-    val value = runCatching { acquisition.run(releases) }.getOrElse {
+    val value = runCatching { ResourceFxScope(releases).run(acquisition) }.getOrElse {
       releaseAll(releases, it)
       throw it
     }
@@ -64,9 +63,7 @@ class Resource<A> private constructor(
     fun <A> join(v: K1<T, K1<T, A>>): Resource<A> = monad.join(v)
     private val monad = object: ResourceMonad {}
     /** Builds a [Resource] with monad comprehension syntax. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Resource<A> = Resource { releases ->
-      ResourceFxScope(releases).runFx(block)
-    }
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Resource<A> = Resource(Acquisition.Fx(block))
   }
 
   // Monad
@@ -81,40 +78,11 @@ class Resource<A> private constructor(
   /** Acquires the resource, runs [f] with it and releases it afterwards, whether [f] succeeds or fails. */
   fun <B> use(f: (A) -> IO<B>): IO<B> = IO {
     val releases = ArrayDeque<IO<Unit>>()
-    val result = runCatching { f(acquire(releases)).unsafeRun() }
+    val result = runCatching { f(ResourceFxScope(releases).run(acquisition)).unsafeRun() }
     releaseAll(releases, result.exceptionOrNull())?.let { throw it }
     result.getOrThrow()
   }
 
-  internal fun acquire(releases: ArrayDeque<IO<Unit>>): A = acquisition.run(releases)
-
   internal fun <B> andThen(next: (A) -> Resource<B>): Resource<B> =
     Resource(Acquisition.Bind(acquisition) { next(it).acquisition })
-
-  private sealed interface Acquisition<A> {
-    class Step<A>(val acquire: (ArrayDeque<IO<Unit>>) -> A) : Acquisition<A>
-
-    class Bind<A, B>(val source: Acquisition<A>, val next: (A) -> Acquisition<B>) : Acquisition<B>
-
-    @Suppress("UNCHECKED_CAST")
-    fun run(releases: ArrayDeque<IO<Unit>>): A {
-      val pending = ArrayDeque<(Any?) -> Acquisition<*>>()
-      var current: Acquisition<*> = this
-
-      while (true) {
-        when (val step = current) {
-          is Bind<*, *> -> {
-            // This continuation consumes the result of its source.
-            pending.addLast((step as Bind<Any?, *>).next)
-            current = step.source
-          }
-          is Step -> {
-            val value = step.acquire(releases)
-            val next = pending.removeLastOrNull() ?: return value as A
-            current = next(value)
-          }
-        }
-      }
-    }
-  }
 }
