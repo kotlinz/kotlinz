@@ -1,5 +1,6 @@
 package com.github.kotlinz.kotlinz.optics
 
+import com.github.kotlinz.kotlinz.data.forget.Forget
 import com.github.kotlinz.kotlinz.law.IsoLaw
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -15,6 +16,21 @@ class IsoTest : DescribeSpec({
       IsoLaw(chars.reverse()).assertSatisfyingIsoLaw(listOf(listOf('z')), strings)
       IsoLaw(chars andThen Iso({ cs: List<Char> -> cs.size to cs }, { p: Pair<Int, List<Char>> -> p.second }))
         .assertSatisfyingIsoLaw(strings, listOf(1 to listOf('q')))
+    }
+
+    it("should call runGetter once per get or view") {
+      var reads = 0
+      val tracked = object : Iso<String, String, List<Char>, List<Char>> by chars {
+        override fun <R> runGetter(pab: Forget<R, List<Char>, List<Char>>): Forget<R, String, String> {
+          reads++
+          return chars.runGetter(pab)
+        }
+      }
+
+      tracked.get("ab") shouldBe listOf('a', 'b')
+      reads shouldBe 1
+      tracked.view("ab") shouldBe listOf('a', 'b')
+      reads shouldBe 2
     }
 
     it("should view and rebuild") {

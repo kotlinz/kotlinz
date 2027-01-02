@@ -107,8 +107,7 @@ private fun <K, V> Map<K, V>.copyForUpdate(key: K): MutableMap<K, V> {
 }
 
 /** Reads the focus. */
-fun <S, T, A, B> Lens<S, T, A, B>.get(s: S): A =
-  Forget.narrow(runStrong(object : ForgetStrong<A> {}, Forget<A, A, B> { it })).run(s)
+fun <S, T, A, B> Lens<S, T, A, B>.get(s: S): A = view(s)
 
 /** Replaces the focus with [b]. */
 fun <S, T, A, B> Lens<S, T, A, B>.set(b: B): (S) -> T = modify { b }
