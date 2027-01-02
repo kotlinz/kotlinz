@@ -126,6 +126,9 @@ private fun renderLenses(
     .first { it !in names && it.escaped() != sourceType.substringBefore('.') }
   appendLine("import $opticsPackage.Lens as $lensAlias")
   appendLine()
+  if (properties.any { "WARNING" in it.readDeprecationLevels() }) {
+    appendLine("@kotlin.Suppress(\"DEPRECATION\")")
+  }
   optInMarkers.forEach { marker ->
     appendLine("@" + marker.split('.').joinToString(".") { it.escaped() })
   }
@@ -167,14 +170,17 @@ private fun KSDeclaration.isAccessible(): Boolean =
   getVisibility() in setOf(Visibility.PUBLIC, Visibility.INTERNAL)
 
 private fun KSPropertyDeclaration.hasProhibitedRead(): Boolean =
-  hasProhibitedDeprecation() || getter?.hasProhibitedDeprecation() == true
+  readDeprecationLevels().any { it == "ERROR" || it == "HIDDEN" }
 
-private fun KSAnnotated.hasProhibitedDeprecation(): Boolean {
+private fun KSPropertyDeclaration.readDeprecationLevels(): List<String> =
+  listOfNotNull(deprecationLevel(), getter?.deprecationLevel())
+
+private fun KSAnnotated.deprecationLevel(): String? {
   val deprecated = annotations.firstOrNull {
     it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.Deprecated"
-  } ?: return false
+  } ?: return null
   val level = deprecated.arguments.firstOrNull { it.name?.asString() == "level" }?.value as? KSClassDeclaration
-  return level?.simpleName?.asString() in setOf("ERROR", "HIDDEN")
+  return level?.simpleName?.asString() ?: "WARNING"
 }
 
 private fun String.escaped(): String = "`$this`"
