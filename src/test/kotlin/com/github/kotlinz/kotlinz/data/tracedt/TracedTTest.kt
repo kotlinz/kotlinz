@@ -6,6 +6,7 @@ import com.github.kotlinz.kotlinz.data.env.EnvComonad
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityComonad
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.law.ComonadLaw
 import com.github.kotlinz.kotlinz.law.ComonadTracedLaw
 import com.github.kotlinz.kotlinz.law.ComonadTransLaw
@@ -54,9 +55,48 @@ class TracedTTest : DescribeSpec({
             it("should satisfy laws") { law.assertSatisfyingComonadTracedLaw(StringMonoid("ab"), StringMonoid("c"), tracedT) }
         }
 
+        context("with an offset dictionary") {
+            val identity = object : IdentityComonad {}
+            val concat = MonoidOf("") { a, b -> a + b }
+            val reversed = MonoidOf("") { a, b -> b + a }
+
+            it("should query plain strings") {
+                val lengths = TracedT(identity, concat, Identity { m: String -> m.length })
+                lengths.extract() shouldBe 0
+                lengths.trace("abc") shouldBe 3
+            }
+
+            it("should use the supplied identity") {
+                val product = MonoidOf(1) { a, b -> a * b }
+                val value = TracedT(identity, product, Identity { m: Int -> m })
+                value.extract() shouldBe 1
+                value.lower() shouldBe Identity(1)
+                TracedTInstance(identity, product).lower(value) shouldBe Identity(1)
+            }
+
+            listOf(concat to "ab", reversed to "ba").forEach { (offsets, expected) ->
+                it("should combine outer a and inner b as $expected") {
+                    val value = TracedT(identity, offsets, Identity { m: String -> m })
+                    val mapped = value fmap { it }
+                    val inner = TracedT.narrow(mapped.duplicate().trace("a"))
+                    inner.trace("b") shouldBe expected
+                    inner.offsetMonoid shouldBe offsets
+
+                    val extended = mapped extend { TracedT.narrow(it).trace("b") }
+                    extended.trace("a") shouldBe expected
+                    extended.offsetMonoid shouldBe offsets
+                }
+            }
+        }
+
         context("operations") {
             val identity = object : IdentityComonad {}
             val simple = TracedT(identity, type, Identity { m: StringMonoid -> m.value.length })
+
+            it("should preserve the offset class through duplicate") {
+                val inner = TracedT.narrow(simple.duplicate().trace(StringMonoid("a")))
+                inner.type shouldBe type
+            }
 
             it("should extract at mzero") { simple.extract() shouldBe 0 }
             it("should trace at an offset") { simple.trace(StringMonoid("abc")) shouldBe 3 }

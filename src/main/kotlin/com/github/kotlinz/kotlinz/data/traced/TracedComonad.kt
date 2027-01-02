@@ -4,13 +4,15 @@ import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.type.group.Monoid
 import com.github.kotlinz.kotlinz.type.monad.Comonad
 
-/** Comonad instance for [Traced]; requires the Monoid class via [type]. */
-interface TracedComonad<M: Monoid<*, M>>: Comonad<K1<Traced.T, M>>, TracedCopointed<M>, TracedFunctor<M> {
-  override val type: Class<M>
+/** Class-backed TracedComonad instance. */
+interface TracedComonad<M: Monoid<*, M>> : TracedComonadWithMonoid<M>, TracedCopointed<M>, TracedFunctor<M>
 
+/** Comonad instance for [Traced]. */
+interface TracedComonadWithMonoid<M> : Comonad<K1<Traced.T, M>>, TracedCopointedWithMonoid<M>, TracedFunctorWithMonoid<M> {
   override fun <A> duplicate(v: K1<K1<Traced.T, M>, A>): Traced<M, K1<K1<Traced.T, M>, A>> {
     val traced = Traced.narrow(v)
-    return Traced(type) { m -> Traced(type) { m2 -> traced.run(Monoid.op(type, m, m2)) } }
+    val offsets = offsetMonoid
+    return Traced(offsets) { outer -> Traced(offsets) { inner -> traced.run(offsets.combine(outer, inner)) } }
   }
 
   override fun <A, B> extend(f: (K1<K1<Traced.T, M>, A>) -> B, v: K1<K1<Traced.T, M>, A>): Traced<M, B> {

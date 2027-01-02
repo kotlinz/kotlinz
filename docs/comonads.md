@@ -59,19 +59,21 @@ check(priced.local { 20 }.asks { "$it%" } == "20%")
 ## Traced
 
 `Traced<M, A>` is a function from a monoid `M`; `extract` applies it to the monoid's identity, and `trace` applies
-it to any other value. Like `Writer`, it takes the monoid as a `Class<M>`.
+it to any other value. Pass a `MonoidOf<M>` dictionary for plain offsets or a `Class<M>` for offsets that
+implement `Monoid`. Both `duplicate` and `extend` call `combine(outer, inner)` in that order.
 
 ```kotlin
-import com.github.kotlinz.kotlinz.data.monoid.SumMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.traced.Traced
 
-val position = Traced(SumMonoid::class.java) { offset: SumMonoid -> 100 + offset.value }
+val sum = MonoidOf(0) { a, b -> a + b }
+val position = Traced(sum) { offset -> 100 + offset }
 
 check(position.extract() == 100)
-check(position.trace(SumMonoid(5)) == 105)
+check(position.trace(5) == 105)
 
-val lookAhead = position extend { t -> Traced.narrow(t).trace(SumMonoid(10)) }
-check(lookAhead.trace(SumMonoid(1)) == 111)
+val lookAhead = position extend { t -> Traced.narrow(t).trace(10) }
+check(lookAhead.trace(1) == 111)
 ```
 
 ## Cofree
@@ -174,12 +176,12 @@ check(readings.local { 5 }.ask() == 5)
 ```
 
 `StoreT` and `TracedT` work like `Store` and `Traced`, but their lookup functions live inside `W`. `TracedT` takes the
-monoid class, like `Traced`:
+same offset dictionary or monoid class as `Traced`. Its `lower` runs each function at the identity.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.identity.Identity
 import com.github.kotlinz.kotlinz.data.identity.IdentityComonad
-import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
+import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.storet.StoreT
 import com.github.kotlinz.kotlinz.data.tracedt.TracedT
 
@@ -190,9 +192,11 @@ check(storeT.extract() == 20)
 check(storeT.seek(4).extract() == 40)
 check(Identity.narrow(storeT.lower()) == Identity(20))
 
-val tracedT = TracedT(identity, StringMonoid::class.java, Identity { m: StringMonoid -> m.value.length })
+val offsets = MonoidOf("") { a, b -> a + b }
+val tracedT = TracedT(identity, offsets, Identity { m: String -> m.length })
 check(tracedT.extract() == 0)
-check(tracedT.trace(StringMonoid("abc")) == 3)
+check(tracedT.trace("abc") == 3)
+check(Identity.narrow(tracedT.lower()) == Identity(0))
 ```
 
 `CofreeT<F, W, A>` is a `Cofree` whose every layer is wrapped in `W`. `CofreeT.coiterT` unfolds a (possibly infinite)
