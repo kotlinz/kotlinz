@@ -11,6 +11,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
@@ -80,7 +81,13 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
   private val generatedNames = mutableSetOf<String>()
 }
 
-private fun KSClassDeclaration.optInMarkers(): List<String> =
+private fun KSType.optInMarkers(): List<String> {
+  val type = declaration
+  val expanded = if (type is KSTypeAlias) type.type.resolve().optInMarkers() else emptyList()
+  return type.optInMarkers() + expanded + arguments.flatMap { it.type?.resolve()?.optInMarkers().orEmpty() }
+}
+
+private fun KSDeclaration.optInMarkers(): List<String> =
   annotations.map { it.annotationType.resolve().declaration }
     .filter { marker ->
       marker.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.RequiresOptIn" }
@@ -126,9 +133,7 @@ private fun renderLenses(
     .first { it !in names && it.escaped() != sourceType.substringBefore('.') }
   appendLine("import $opticsPackage.Lens as $lensAlias")
   appendLine()
-  optInMarkers.forEach { marker ->
-    appendLine("@" + marker.split('.').joinToString(".") { it.escaped() })
-  }
+  appendOptIns(optInMarkers, properties)
   appendLine("$visibility object ${objectName.escaped()} {")
   val members = names.map { it.escaped() }
   // Internal getters can have a module suffix after '$'.
@@ -157,6 +162,17 @@ private fun renderLenses(
   appendLine("  private fun <S, A> fieldLens(get: (S) -> A, set: (S, A) -> S): $lensAlias<S, S, A, A> =")
   appendLine("    $lensAlias(get, set)")
   appendLine("}")
+}
+
+private fun StringBuilder.appendOptIns(modelMarkers: List<String>, properties: List<KSPropertyDeclaration>) {
+  fun String.qualifiedName() = split('.').joinToString(".") { it.escaped() }
+
+  modelMarkers.forEach { appendLine("@${it.qualifiedName()}") }
+  val typeMarkers = properties.flatMap { it.type.resolve().optInMarkers() }.toSet() - modelMarkers
+  if (typeMarkers.isNotEmpty()) {
+    val markers = typeMarkers.joinToString(", ") { "${it.qualifiedName()}::class" }
+    appendLine("@kotlin.OptIn($markers)")
+  }
 }
 
 private fun String.jvmGetterName(): String =
