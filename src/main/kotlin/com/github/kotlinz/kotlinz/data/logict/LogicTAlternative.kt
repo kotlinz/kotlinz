@@ -11,6 +11,10 @@ interface LogicTAlternative<F> : Alternative<K1<LogicT.T, F>>, LogicTApplicative
 
     override fun <A> orElse(v1: K1<K1<LogicT.T, F>, A>, v2: K1<K1<LogicT.T, F>, A>): LogicT<F, A> = object : LogicTFold<F, A>(monad) {
         override fun <R> fold(success: Success<F, A, R>, failure: Failure<F, R>): FoldStep<F, R> =
-            LogicT.narrow(v1).fold(success) { LogicT.narrow(v2).fold(success, failure) }
+            FoldStep.More {
+                LogicT.narrow(v1).fold(success) {
+                    FoldStep.More { LogicT.narrow(v2).fold(success, failure) }
+                }
+            }
     }
 }
