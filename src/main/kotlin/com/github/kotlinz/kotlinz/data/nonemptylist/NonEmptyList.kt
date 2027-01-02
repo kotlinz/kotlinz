@@ -5,7 +5,7 @@ import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fxReplay
+import com.github.kotlinz.kotlinz.syntax.fxEagerReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -57,7 +57,7 @@ class NonEmptyList<A> private constructor(ownedTail: List<A>, val head: A): K1<N
     fun <A> join(v: K1<T, K1<T, A>>): NonEmptyList<A> = monad.join(v)
     private val monad = object: NonEmptyListMonad {}
     /** Runs a monad comprehension; the block is replayed for every element (non-deterministic choice). */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): NonEmptyList<A> = narrow(monad.fxReplay(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): NonEmptyList<A> = narrow(monad.fxEagerReplay(block))
 
     // ApplicativeOps
     /** Lifts a unary function into [NonEmptyList] using the Applicative instance. */

@@ -5,7 +5,7 @@ import com.github.kotlinz.kotlinz.data.ior.Ior
 import com.github.kotlinz.kotlinz.data.monoidof.MonoidOf
 import com.github.kotlinz.kotlinz.data.semigroupof.SemigroupOf
 import com.github.kotlinz.kotlinz.syntax.MonadScope
-import com.github.kotlinz.kotlinz.syntax.fxReplay
+import com.github.kotlinz.kotlinz.syntax.fxEagerReplay
 import com.github.kotlinz.kotlinz.type.applicative.Applicative
 import com.github.kotlinz.kotlinz.type.applicative.Apply
 import com.github.kotlinz.kotlinz.type.group.Monoid
@@ -67,7 +67,7 @@ class Tree<A>(val root: A, children: List<Tree<A>> = listOf()): K1<Tree.T, A> {
     /** Flattens a tree of trees, grafting each inner tree in place of its node. */
     fun <A> join(v: K1<T, K1<T, A>>): Tree<A> = monad.join(v)
     /** Runs a monad comprehension; the block is replayed for every node of every bound tree. */
-    fun <A> fx(block: suspend MonadScope<T>.() -> A): Tree<A> = narrow(monad.fxReplay(block))
+    fun <A> fx(block: suspend MonadScope<T>.() -> A): Tree<A> = narrow(monad.fxEagerReplay(block))
 
     // Traversable
     /** Turns a tree of `G` effects into a `G` effect of a tree. */
