@@ -555,8 +555,12 @@ check(State.narrow(WriterT.narrow(program).run).run(1) == Pair(Pair(1, listOf("i
 
 - `MonadTrans` / `MFunctor` instances fix the base monad, so generic code over "any transformer" is not possible;
   each stack is spelled out.
-- Capabilities are lifted only through `MaybeT`, `EitherT`, `ReaderT`, `StateT`, `WriterT` and `IdentityT` (see
-  [above](#lifted-mtl-instances)); other transformers need an explicit `lift`.
+- Only the six transformers in the [lifted MTL table](#lifted-mtl-instances) lift instances of
+  `MonadState`, `MonadReader`, `MonadWriter` or `MonadError` from the base. Where a lifted instance is
+  missing, use `lift` to embed a base action.
+- With a [`MonadIO` base](type-classes/mtl.md#monadio), every transformer except `FreeT`, `SelectT` and
+  `IndexedStateT` supports `liftIO`. For those three, call `liftIO` on the base instance and pass the
+  resulting action to the transformer's [companion `lift`](#companion-helpers).
 - `MaybeT` has no `Alternative` / `MonadPlus` instance.
 - Stack safety depends on the inner monad's `bind`; transformers themselves are not trampolined, and `ContT`,
   `ListT`, `LogicT` and `FreeT` can overflow on very deep programs.
