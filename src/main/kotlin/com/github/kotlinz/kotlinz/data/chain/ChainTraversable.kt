@@ -17,9 +17,10 @@ internal fun <T, G, A, B> Foldable<T>.traverseToChain(
   f: (A) -> K1<G, B>,
   v: K1<T, A>
 ): K1<G, Chain<B>> {
-  val initial = applicative.pure(Chain.empty<B>())
-  traverseWriter(applicative, initial, f, v)?.let { return it }
-  return foldr(initial, { a, acc ->
+  applicative.traverseWriter(f, reverse = true) { transform ->
+    foldr(Chain.empty<B>(), { a, suffix -> suffix.prepend(transform(a)) }, v)
+  }?.let { return it }
+  return foldr(applicative.pure(Chain.empty<B>()), { a, acc ->
     applicative.ap(applicative.fmap({ b: B -> { suffix: Chain<B> -> suffix.prepend(b) } }, f(a)), acc)
   }, v)
 }
