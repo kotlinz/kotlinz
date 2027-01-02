@@ -36,9 +36,16 @@ data class ParseError(val position: Int, val expected: Set<String>) {
     val expectations = expected.joinToString(" or ").ifEmpty { "nothing" }
     if (position < 0) return "invalid offset $position: expected $expectations"
 
-    val before = input.take(position)
-    val line = before.count { it == '\n' } + 1
-    val column = position.toLong() - before.lastIndexOf('\n')
+    var line = 1
+    var lastBreak = -1
+    (0 until minOf(position, input.length)).forEach { index ->
+      val char = input[index]
+      if (char == '\r' || char == '\n') {
+        if (char != '\n' || input.getOrNull(index - 1) != '\r') line++
+        lastBreak = index
+      }
+    }
+    val column = position.toLong() - lastBreak
     return "line $line, column $column: expected $expectations"
   }
 }
