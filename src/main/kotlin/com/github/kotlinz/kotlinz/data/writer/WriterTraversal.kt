@@ -2,6 +2,7 @@ package com.github.kotlinz.kotlinz.data.writer
 
 import com.github.kotlinz.kotlinz.K1
 import com.github.kotlinz.kotlinz.data.chain.Chain
+import com.github.kotlinz.kotlinz.data.chain.usesTraversalDefaults
 import com.github.kotlinz.kotlinz.data.monoid.ListMonoid
 import com.github.kotlinz.kotlinz.data.monoid.StringMonoid
 import com.github.kotlinz.kotlinz.data.monoidof.specializedReduction
@@ -30,16 +31,8 @@ internal fun <T, G, A, B> Foldable<T>.traverseWriter(
   return seed.mapRun { values to reduction.reduce(logs::forEach) } as K1<G, Chain<B>>
 }
 
-// Class-backed instances are open interfaces. Keep overrides on the ordinary applicative path.
 private fun Applicative<*>.usesWriterDefaults(): Boolean = when (this) {
   is WriterInstance<*> -> true
-  is WriterApplicative<*> -> javaClass.methods.all {
-    // Kotlin also emits forwarding bridges for inherited interface methods.
-    it.isBridge || when (it.name) {
-      "pure", "ap" -> it.declaringClass == WriterApplicative::class.java
-      "fmap" -> it.declaringClass == WriterFunctor::class.java
-      else -> true
-    }
-  }
+  is WriterApplicative<*> -> usesTraversalDefaults(WriterApplicative::class.java, WriterFunctor::class.java)
   else -> false
 }

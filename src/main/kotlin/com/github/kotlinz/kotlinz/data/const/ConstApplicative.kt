@@ -10,12 +10,7 @@ interface ConstApplicative<S: Monoid<*, S>>: Applicative<K1<Const.T, S>>, ConstF
   companion object {
     /** Builds a [Const] applicative that accumulates values using [monoid]. */
     fun <S> from(monoid: MonoidOf<S>): Applicative<K1<Const.T, S>> =
-      object : Applicative<K1<Const.T, S>>, ConstFunctor<S> {
-        override fun <A> pure(v: A): Const<S, A> = constPure(monoid.empty)
-
-        override fun <A, B> ap(f: K1<K1<Const.T, S>, (A) -> B>, v: K1<K1<Const.T, S>, A>): Const<S, B> =
-          constAp(f, v, monoid.combine)
-      }
+      ConstInstance(monoid)
   }
 
   /** Class of the monoid used to combine values. */
@@ -27,6 +22,13 @@ interface ConstApplicative<S: Monoid<*, S>>: Applicative<K1<Const.T, S>>, ConstF
     val monoidType = type
     return constAp(f, v) { a, b -> Monoid.op(monoidType, a, b) }
   }
+}
+
+internal class ConstInstance<S>(val monoid: MonoidOf<S>) : Applicative<K1<Const.T, S>>, ConstFunctor<S> {
+  override fun <A> pure(v: A): Const<S, A> = constPure(monoid.empty)
+
+  override fun <A, B> ap(f: K1<K1<Const.T, S>, (A) -> B>, v: K1<K1<Const.T, S>, A>): Const<S, B> =
+    constAp(f, v, monoid.combine)
 }
 
 private fun <S, A> constPure(empty: S): Const<S, A> = Const(empty)
