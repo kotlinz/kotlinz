@@ -130,8 +130,9 @@ check(Either.Left<String, Int>("e").toValidated() == Validated.invalid<String, I
 
 Inclusive-or: `Ior.Left(a)`, `Ior.Right(b)` or `Ior.Both(a, b)`. Useful for "succeeded with warnings". It is a
 `Bifunctor`, `Bifoldable` and `Bitraversable`, and the left side of `Semialign.align`. Its
-`Monad` accumulates warnings from left to right and stops on a pure `Left`. Pass a `SemigroupOf` dictionary
-or a `Semigroup` implementation class to `ap`, `bind`, `fx` and the lifting helpers.
+`Monad` accumulates warnings from left to right. Calling `bind` on a `Left` skips the callback.
+Pass a `SemigroupOf` dictionary or a `Semigroup` implementation class to `ap`, `bind`, `fx` and the lifting
+helpers.
 
 ```kotlin
 import com.github.kotlinz.kotlinz.data.ior.Ior
@@ -145,6 +146,11 @@ fun step(n: Int): Ior<String, Int> =
 check(step(20).bind(warnings) { step(it * 2) } == Ior.both("20 is large; 40 is large", 40))
 check(Ior.left<String, Int>("fatal").bind(warnings) { step(it) } == Ior.left<String, Int>("fatal"))
 ```
+
+When [traversing](type-classes/foldable-traversable.md#traversable) a `ListK` or `Chain` with `IorMonadOf`,
+the callback runs for every element from right to left. The result combines warnings in input order
+up to and including the first `Left`. For example, if the results in input order are `Both("early", 1)`,
+`Left("fatal")` and `Both("late", 3)`, the `warnings` dictionary above produces `Left("early; fatal")`.
 
 ## Laziness and effects
 
