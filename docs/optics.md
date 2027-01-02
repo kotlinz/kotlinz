@@ -138,7 +138,9 @@ if the property or its getter is deprecated at level `ERROR` or `HIDDEN`. Annota
 their enclosing declarations, and their primary constructors must be public or
 internal. The processor supports non-generic data classes.
 If a model carries a Kotlin opt-in marker, the generated lens object carries the
-same marker. Callers can use `@OptIn` locally to access the lenses.
+same marker. A marker on a constructor property applies only to the corresponding
+lens. Callers can use `@OptIn` locally to access that lens and update other fields
+without opting in, even when the generated setter reads an experimental field.
 
 Setters pass all accessible constructor properties to `copy`. If a class has
 inaccessible constructor properties and a custom `copy` overload that accepts
