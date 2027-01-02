@@ -33,7 +33,7 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
   }
 
   private fun processModel(model: KSClassDeclaration, resolver: Resolver) {
-    val scopes = generateSequence<KSDeclaration>(model) { it.parentDeclaration }.toList()
+    val scopes = model.scopes().toList()
     val constructor = model.primaryConstructor
     val file = model.containingFile
     if (file == null || constructor == null || scopes.any { !it.isAccessible() } || !constructor.isAccessible()) {
@@ -42,6 +42,14 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     }
     if (model.typeParameters.isNotEmpty()) {
       environment.logger.error("@GenerateLenses does not support generic data classes.", model)
+      return
+    }
+
+    val markers = model.optInMarkers()
+    val inaccessible = markers.firstOrNull { marker -> marker.scopes().any { !it.isAccessible() } }
+    if (inaccessible != null) {
+      val name = inaccessible.qualifiedName?.asString() ?: inaccessible.simpleName.asString()
+      environment.logger.error("@GenerateLenses cannot access opt-in marker $name from the generated file.", model)
       return
     }
 
@@ -72,20 +80,21 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
     val sourceType = (packageName.split('.').filter { it.isNotEmpty() } + names).joinToString(".") { it.escaped() }
     environment.codeGenerator.createNewFile(Dependencies(false, file), packageName, objectName)
       .bufferedWriter().use {
-        val markers = model.optInMarkers()
-        it.write(renderLenses(packageName, objectName, sourceType, visibility, markers, properties, useNamedArguments))
+        val markerNames = markers.mapNotNull { marker -> marker.qualifiedName?.asString() }
+        it.write(renderLenses(packageName, objectName, sourceType, visibility, markerNames, properties, useNamedArguments))
       }
   }
 
   private val generatedNames = mutableSetOf<String>()
 }
 
-private fun KSClassDeclaration.optInMarkers(): List<String> =
+private fun KSDeclaration.scopes(): Sequence<KSDeclaration> = generateSequence(this) { it.parentDeclaration }
+
+private fun KSClassDeclaration.optInMarkers(): List<KSDeclaration> =
   annotations.map { it.annotationType.resolve().declaration }
     .filter { marker ->
       marker.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.RequiresOptIn" }
     }
-    .mapNotNull { it.qualifiedName?.asString() }
     .toList()
 
 private fun KSClassDeclaration.hasCopyOverload(properties: List<KSPropertyDeclaration>): Boolean {

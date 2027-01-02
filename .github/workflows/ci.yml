@@ -32,6 +32,19 @@ jobs:
         run: |
           ./gradlew build publishToMavenLocal -Dmaven.repo.local="$PWD/build/test-maven-local"
           ./gradlew -p .github/tests/maven-consumer check -Dmaven.repo.local="$PWD/build/test-maven-local"
+      - name: Reject inaccessible opt-in markers
+        run: |
+          if ./gradlew :lens-processor-test:kspTestKotlin -PincludeInvalidMarkers > build/invalid-markers.log 2>&1; then
+            echo "Expected KSP to reject inaccessible opt-in markers"
+            exit 1
+          fi
+          cat build/invalid-markers.log
+          for marker in ExperimentalModel Markers.ExperimentalOwner; do
+            grep -F "@GenerateLenses cannot access opt-in marker consumer.invalid.$marker from the generated file." build/invalid-markers.log
+          done
+          generated=lens-processor-test/build/generated/ksp/test/kotlin/consumer/invalid
+          test ! -e "$generated/AccountLenses.kt"
+          test ! -e "$generated/OwnerLenses.kt"
       - name: Verify the Maven version matches the release tag
         if: github.ref_type == 'tag'
         env:
