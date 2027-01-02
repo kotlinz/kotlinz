@@ -43,11 +43,11 @@ class MonoidOf<A> private constructor(
     internal fun <A: Monoid<*, A>> fromClass(type: Class<A>): MonoidOf<A> =
       MonoidOf({ a, b -> Monoid.op(type, a, b) }, { Monoid.mzero(type) }, type)
 
-    // The legacy JVM constructors erased the self-bound on the log type.
+    // The legacy JVM constructors erased the self-bound on the value type.
     @Suppress("UNCHECKED_CAST")
-    internal fun <A> fromLegacyClass(type: Class<A>): MonoidOf<A> {
+    internal fun <A> fromLegacyClass(type: Class<A>, role: String = "log"): MonoidOf<A> {
       require(Monoid::class.java.isAssignableFrom(type)) {
-        "Log class ${type.name} must implement Monoid. Supply a MonoidOf dictionary for plain log types."
+        "${role.replaceFirstChar { it.uppercase() }} class ${type.name} must implement Monoid. Supply a MonoidOf dictionary for plain $role types."
       }
       return fromClass(type as Class<LegacyMonoid>) as MonoidOf<A>
     }
