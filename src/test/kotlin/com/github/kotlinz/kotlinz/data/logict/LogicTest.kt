@@ -92,6 +92,33 @@ class LogicTest : DescribeSpec({
                 (repeatOf(1) interleave repeatOf(2)).observeMany(4) shouldBe listOf(1, 2, 1, 2)
             }
 
+            it("should fairly skip 99,999 empty branches before the first result") {
+                val source = LogicT.fromList(Logic.monad, (0 until 100_000).toList())
+                val search = source fairBind { n -> if (n == 99_999) Logic.pure(n) else Logic.empty() }
+
+                search.observe() shouldBe Maybe.Just(99_999)
+            }
+
+            it("should exhaust 100,000 empty branches with fairBind") {
+                val source = LogicT.fromList(Logic.monad, (0 until 100_000).toList())
+                val search = source fairBind { Logic.empty<Int>() }
+
+                search.observe() shouldBe Maybe.None()
+            }
+
+            it("should resume in fair order after empty branches and stop at the limit") {
+                val source = LogicT.fromList(Logic.monad, (0..100_001).toList())
+                val search = source fairBind { n ->
+                    when (n) {
+                        0, 100_000 -> Logic.of(n, n + 1)
+                        100_001 -> error("Evaluated a candidate beyond the limit")
+                        else -> Logic.defer { Logic.empty() }
+                    }
+                }
+
+                search.observeMany(3) shouldBe listOf(0, 100_000, 1)
+            }
+
             it("should fairly bind into infinite searches") {
                 val shifted = { x: Int -> nats(x * 100) }
                 (Logic.of(0, 1) fairBind shifted).observeMany(4) shouldBe listOf(0, 100, 1, 101)

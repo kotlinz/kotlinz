@@ -11,5 +11,5 @@ import com.github.kotlinz.kotlinz.type.monad.MonadLogic
  */
 interface LogicTMonadLogic<F> : MonadLogic<K1<LogicT.T, F>>, LogicTMonadPlus<F>, LogicTMonadTrans<F> {
     override fun <A> msplit(v: K1<K1<LogicT.T, F>, A>): LogicT<F, Maybe<Pair<A, K1<K1<LogicT.T, F>, A>>>> =
-        deferLogic(monad) { lift(splitStep(LogicT.narrow(v))) fmap { it.fmap<Pair<A, K1<K1<LogicT.T, F>, A>>> { pair -> pair } } }
+        splitStep(LogicT.narrow(v)) fmap { it.fmap<Pair<A, K1<K1<LogicT.T, F>, A>>> { pair -> pair } }
 }

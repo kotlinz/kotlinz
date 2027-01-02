@@ -28,10 +28,23 @@ internal fun <F, A> deferLogic(monad: Monad<F>, f: () -> LogicT<F, A>): LogicT<F
         f().fold(success, failure)
 }
 
-internal fun <F, A> splitStep(v: LogicT<F, A>): K1<F, Step<F, A>> {
+internal fun <F, A> splitStep(v: LogicT<F, A>): LogicT<F, Step<F, A>> = object : LogicTFold<F, Step<F, A>>(v.monad) {
+    override fun <R> fold(success: Success<F, Step<F, A>, R>, failure: Failure<F, R>): FoldStep<F, R> {
+        // Keep pure splits on the trampoline when fairBind skips an empty branch.
+        fun resume(step: FoldStep<F, Step<F, A>>): FoldStep<F, R> = when (step) {
+            is FoldStep.Pure -> FoldStep.More { success(step.value, failure) }
+            is FoldStep.More -> FoldStep.More { resume(step.next()) }
+            is FoldStep.Done -> LogicT.lift(monad, step.result).fold(success, failure)
+        }
+
+        return resume(splitFold(v))
+    }
+}
+
+private fun <F, A> splitFold(v: LogicT<F, A>): FoldStep<F, Step<F, A>> {
     if (v is SplitRemainder) return v.next()
     val m = v.monad
-    return v.run({ a, next -> m.pure(Maybe.Just(Pair(a, SplitRemainder(m, next)))) }, { m.pure(Maybe.None()) })
+    return v.fold({ a, next -> FoldStep.Pure(m, Maybe.Just(a to SplitRemainder(m, next))) }, { FoldStep.Pure(m, Maybe.None()) })
 }
 
 internal fun <F, A> firstResult(v: LogicT<F, A>): K1<F, Maybe<A>> =
@@ -93,14 +106,14 @@ private fun <F, A> collectSteps(n: Int, m: Monad<F>, steps: K1<F, ObservationSte
         }
     }, steps)
 
-private class SplitRemainder<F, A>(monad: Monad<F>, val next: () -> K1<F, Step<F, A>>) : LogicT<F, A>(monad) {
+private class SplitRemainder<F, A>(monad: Monad<F>, val next: Failure<F, Step<F, A>>) : LogicT<F, A>(monad) {
     override fun <R> run(success: (A, () -> K1<F, R>) -> K1<F, R>, failure: () -> K1<F, R>): K1<F, R> =
         monad.bind({ step ->
             when (step) {
                 is Maybe.Just -> success(step.value.first) { step.value.second.run(success, failure) }
                 is Maybe.None -> failure()
             }
-        }, next())
+        }, next().finish())
 }
 
 private class ObservationStep<F, A>(val value: A, val next: () -> K1<F, ObservationStep<F, A>?>)
