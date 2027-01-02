@@ -34,6 +34,8 @@ private class LensProcessor(private val environment: SymbolProcessorEnvironment)
 
   private fun processModel(model: KSClassDeclaration, resolver: Resolver) {
     val scopes = generateSequence<KSDeclaration>(model) { it.parentDeclaration }.toList()
+    if (scopes.any { it.hasProhibitedDeprecation() }) return
+
     val constructor = model.primaryConstructor
     val file = model.containingFile
     if (file == null || constructor == null || scopes.any { !it.isAccessible() } || !constructor.isAccessible()) {
