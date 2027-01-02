@@ -362,7 +362,7 @@ The website is built with [VitePress](https://vitepress.dev/) from `docs/`. To p
 
 - [Scalaz](https://github.com/scalaz/scalaz)
 - [Swiftz](https://github.com/typelift/Swiftz)
-- [highj](https://github.com/DanielGronau/highj)
+- [highj](https://github.com/highj/highj)
 
 ## License
 
