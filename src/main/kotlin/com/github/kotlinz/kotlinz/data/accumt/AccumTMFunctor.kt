@@ -18,11 +18,9 @@ interface AccumTMFunctor<F, G, W: Monoid<*, W>> : AccumTMFunctorWithMonoid<F, G,
 interface AccumTMFunctorWithMonoid<F, G, W> : MFunctor<F, G, K2<AccumT.T, F, W>, K2<AccumT.T, G, W>> {
     /** The monad of the target base `G`. */
     val target: Monad<G>
-    /** Supplies the identity and combination operation for the accumulated output. */
+    /** Retained for compatibility. Hoisting keeps the source output dictionary. */
     val logMonoid: MonoidOf<W>
 
-    override fun <A> hoist(nt: NaturalTransformation<F, G>, v: K1<K2<AccumT.T, F, W>, A>): AccumT<G, W, A> {
-        val accum = AccumT.narrow(v)
-        return AccumT(target, logMonoid) { w -> nt(accum.run(w)) }
-    }
+    override fun <A> hoist(nt: NaturalTransformation<F, G>, v: K1<K2<AccumT.T, F, W>, A>): AccumT<G, W, A> =
+        AccumT.narrow(v).hoist(target, nt)
 }
