@@ -121,6 +121,34 @@ class ListTTest : DescribeSpec({
                 observe(stream) shouldBe listOf(42)
             }
 
+            it("should preserve limit scopes across 100,000 alternating take and concat calls") {
+                val base = object : IdentityMonadRec {}
+                val stream = (1..100_000).fold(ListT.pure(base, 0)) { xs, n ->
+                    xs.take(1) concat ListT.pure(base, n)
+                }
+
+                observe(stream.take(1)) shouldBe listOf(0)
+                observe(stream) shouldBe listOf(0, 100_000)
+            }
+
+            it("should skip unused right-hand steps inside and after a bounded read") {
+                val base = object : IdentityMonadRec {}
+                val unread = ListT.defer<Identity.T, Int>(base) { error("Unexpected step") }
+                val prefix = (ListT.pure(base, 1) concat unread).take(1)
+                val stream = (prefix concat ListT.fromList(base, listOf(2, 3))).take(2) concat unread
+
+                observe(stream.take(2)) shouldBe listOf(1, 2)
+            }
+
+            it("should resume the outer limit when the inner stream ends early") {
+                val base = object : IdentityMonadRec {}
+                val empty = ListT.empty<Identity.T, Int>(base)
+                val prefix = (ListT.pure(base, 1) concat empty).take(3)
+                val stream = (prefix concat ListT.fromList(base, listOf(2, 3))).take(2)
+
+                observe(stream concat ListT.pure(base, 4)) shouldBe listOf(1, 2, 4)
+            }
+
             it("should keep the smallest limit without reading past it") {
                 val unread = ListT.defer<Identity.T, Int>(identity) { error("Unexpected step") }
                 val stream = ids(1, 2) concat unread
